@@ -4,10 +4,11 @@ from rest_framework.routers import DefaultRouter
 from .views import (
     AnnouncementViewSet, AuditLogViewSet, BrandingSettingsViewSet,
     ContentVersionViewSet, EmailTemplateViewSet, FooterSettingsViewSet,
-    LegalDocumentViewSet, MediaAssetViewSet, NavigationItemViewSet,
+    HomepageBannerViewSet, InstitutionCategoryConfigViewSet, LegalDocumentViewSet,
+    ManagedTextViewSet, MediaAssetViewSet, NavigationItemViewSet,
     NavigationMenuViewSet, PageSectionViewSet, PublicWebsiteConfigurationView,
-    RedirectRuleViewSet, SEOSettingsViewSet, SiteSettingsViewSet,
-    WebsitePageViewSet,
+    RedirectRuleViewSet, SEOSettingsViewSet, SiteSettingsViewSet, SocialProfileViewSet,
+    UrlTemplateViewSet, WebsitePageViewSet,
 )
 
 app_name = "website"
@@ -28,6 +29,11 @@ router.register("email-templates", EmailTemplateViewSet, basename="website-email
 router.register("announcements", AnnouncementViewSet, basename="website-announcements")
 router.register("versions", ContentVersionViewSet, basename="website-versions")
 router.register("audit", AuditLogViewSet, basename="website-audit")
+router.register("banners", HomepageBannerViewSet, basename="website-banners")
+router.register("texts", ManagedTextViewSet, basename="website-texts")
+router.register("categories", InstitutionCategoryConfigViewSet, basename="website-categories")
+router.register("social-links", SocialProfileViewSet, basename="website-social-links")
+router.register("url-templates", UrlTemplateViewSet, basename="website-url-templates")
 router.register("public/config", PublicWebsiteConfigurationView, basename="website-public-config")
 
 urlpatterns = [path("", include(router.urls))]

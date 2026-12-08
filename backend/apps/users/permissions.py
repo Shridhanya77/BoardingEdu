@@ -38,7 +38,12 @@ class IsSuperAdmin(BasePermission):
     message = "This action requires Super Admin privileges."
 
     def has_permission(self, request, view):
-        return _is_authenticated_role(request, User.ROLE_SUPER_ADMIN)
+        user = getattr(request, "user", None)
+        return bool(
+            user
+            and user.is_authenticated
+            and (getattr(user, "is_superuser", False) or _is_authenticated_role(request, User.ROLE_SUPER_ADMIN))
+        )
 
 class IsStaffAdmin(BasePermission):
     """Grants access only to STAFF_ADMIN (CRM operators) + SUPER_ADMIN override."""

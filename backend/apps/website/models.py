@@ -53,14 +53,31 @@ class PublishableModel(models.Model):
 
 class SiteSettings(SingletonModel):
     website_name = models.CharField(max_length=160, default="BoardingEdu")
+    tagline = models.CharField(max_length=240, blank=True)
+    description = models.TextField(blank=True)
     website_url = models.URLField(blank=True)
+    primary_domain = models.CharField(max_length=255, blank=True)
+    canonical_url = models.URLField(blank=True)
+    frontend_base_url = models.URLField(blank=True)
     support_email = models.EmailField(blank=True)
+    contact_email = models.EmailField(blank=True)
     support_phone = models.CharField(max_length=40, blank=True)
+    whatsapp_number = models.CharField(max_length=40, blank=True)
     contact_address = models.TextField(blank=True)
+    default_language = models.CharField(max_length=20, default="en")
     default_country = models.CharField(max_length=80, default="India")
     default_currency = models.CharField(max_length=10, default="INR")
     timezone = models.CharField(max_length=80, default="Asia/Kolkata")
+    copyright_text = models.CharField(max_length=300, blank=True)
+    copyright_year_mode = models.CharField(
+        max_length=10,
+        choices=[("AUTO", "Automatic"), ("MANUAL", "Manual")],
+        default="AUTO",
+    )
+    copyright_year = models.PositiveSmallIntegerField(null=True, blank=True)
     maintenance_mode = models.BooleanField(default=False)
+    maintenance_message = models.TextField(blank=True)
+    show_contact_strip = models.BooleanField(default=True)
     registration_enabled = models.BooleanField(default=True)
     enquiry_enabled = models.BooleanField(default=True)
     announcement_bar = models.JSONField(default=dict, blank=True)
@@ -83,12 +100,18 @@ class BrandingSettings(SingletonModel):
     dark_logo = models.ImageField(upload_to="website/logos/", blank=True)
     light_logo = models.ImageField(upload_to="website/logos/", blank=True)
     favicon = models.ImageField(upload_to="website/logos/", blank=True)
+    apple_touch_icon = models.ImageField(upload_to="website/logos/", blank=True)
     social_sharing_image = models.ImageField(upload_to="website/media/", blank=True)
+    open_graph_image = models.ImageField(upload_to="website/media/", blank=True)
+    admin_logo = models.ImageField(upload_to="website/logos/", blank=True)
     placeholder_image = models.ImageField(upload_to="website/media/", blank=True)
+    logo_alt = models.CharField(max_length=160, blank=True, default="BoardingEdu")
     primary_color = models.CharField(max_length=20, default="#0f3d2e")
     secondary_color = models.CharField(max_length=20, default="#17456b")
     accent_color = models.CharField(max_length=20, default="#c5a24a")
     background_color = models.CharField(max_length=20, default="#ffffff")
+    text_color = models.CharField(max_length=20, default="#12243a")
+    button_radius = models.PositiveSmallIntegerField(default=8)
     font_family = models.CharField(max_length=160, default="Inter")
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -232,6 +255,8 @@ class EmailTemplate(PublishableModel):
     name = models.CharField(max_length=160)
     subject = models.CharField(max_length=300)
     sender_name = models.CharField(max_length=160, blank=True)
+    sender_email = models.EmailField(blank=True)
+    reply_to = models.EmailField(blank=True)
     html_content = models.TextField(blank=True)
     text_content = models.TextField(blank=True)
     variables = models.JSONField(default=list, blank=True)
@@ -271,6 +296,149 @@ class AuditLog(models.Model):
     object_id = models.CharField(max_length=100, blank=True)
     changes = models.JSONField(default=dict, blank=True)
     ip_address = models.GenericIPAddressField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+
+class HomepageBanner(PublishableModel):
+    banner_id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    banner_number = models.PositiveIntegerField(unique=True)
+    name = models.CharField(max_length=160)
+    heading = models.CharField(max_length=120, blank=True)
+    subheading = models.CharField(max_length=180, blank=True)
+    description = models.TextField(blank=True)
+    desktop_image = models.ImageField(upload_to="website/banners/", blank=True)
+    mobile_image = models.ImageField(upload_to="website/banners/", blank=True)
+    background_image = models.ImageField(upload_to="website/banners/", blank=True)
+    alt_text = models.CharField(max_length=180, blank=True)
+    cta_text = models.CharField(max_length=40, blank=True)
+    cta_url = models.CharField(max_length=500, blank=True)
+    secondary_cta_text = models.CharField(max_length=40, blank=True)
+    secondary_cta_url = models.CharField(max_length=500, blank=True)
+    display_order = models.PositiveIntegerField(default=0)
+    enabled = models.BooleanField(default=True)
+    starts_at = models.DateTimeField(null=True, blank=True)
+    ends_at = models.DateTimeField(null=True, blank=True)
+    audience = models.CharField(max_length=40, default="ALL")
+
+    class Meta:
+        ordering = ["display_order", "banner_number"]
+        verbose_name = "Homepage banner"
+        verbose_name_plural = "Homepage banners"
+
+    def __str__(self):
+        return f"Banner {self.banner_number}: {self.name}"
+
+
+class ManagedText(PublishableModel):
+    text_id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    key = models.CharField(max_length=120, unique=True)
+    label = models.CharField(max_length=160)
+    group = models.CharField(max_length=80, default="Homepage")
+    value = models.CharField(max_length=500, blank=True)
+    max_characters = models.PositiveSmallIntegerField(default=80)
+    floor = models.PositiveSmallIntegerField(default=20, editable=False)
+    ceiling = models.PositiveSmallIntegerField(default=160, editable=False)
+
+    class Meta:
+        ordering = ["group", "label"]
+        verbose_name = "Frontend text"
+        verbose_name_plural = "Frontend text and character limits"
+
+    def clean(self):
+        from .services import validate_managed_text
+        validate_managed_text(self)
+
+    def __str__(self):
+        return self.label
+
+
+class InstitutionCategoryConfig(models.Model):
+    category_id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    category_key = models.CharField(max_length=40, unique=True)
+    school_type_codes = models.JSONField(default=list, blank=True)
+    display_name = models.CharField(max_length=80)
+    title = models.CharField(max_length=120, blank=True)
+    description = models.TextField(blank=True)
+    heading = models.CharField(max_length=120, blank=True)
+    subtitle = models.CharField(max_length=180, blank=True)
+    seo_title = models.CharField(max_length=180, blank=True)
+    meta_description = models.CharField(max_length=300, blank=True)
+    canonical_path = models.CharField(max_length=300, blank=True)
+    contact_phone = models.CharField(max_length=40, blank=True)
+    whatsapp_number = models.CharField(max_length=40, blank=True)
+    enquiry_email = models.EmailField(blank=True)
+    cta_text = models.CharField(max_length=40, blank=True)
+    cta_url = models.CharField(max_length=500, blank=True)
+    is_active = models.BooleanField(default=True)
+    show_contact = models.BooleanField(default=True)
+    display_order = models.PositiveIntegerField(default=0)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["display_order", "display_name"]
+        verbose_name = "Institution category"
+        verbose_name_plural = "Institution categories"
+
+    def __str__(self):
+        return self.display_name
+
+
+class SocialProfile(models.Model):
+    profile_id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    platform = models.CharField(max_length=40)
+    url = models.URLField()
+    icon = models.CharField(max_length=40, default="link")
+    display_order = models.PositiveIntegerField(default=0)
+    is_active = models.BooleanField(default=True)
+    open_in_new_tab = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["display_order", "platform"]
+        verbose_name = "Social link"
+        verbose_name_plural = "Social links"
+
+    def __str__(self):
+        return self.platform
+
+
+class UrlTemplate(models.Model):
+    template_id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    key = models.SlugField(max_length=80, unique=True)
+    name = models.CharField(max_length=160)
+    pattern = models.CharField(max_length=300)
+    notes = models.TextField(blank=True)
+    applicable = models.BooleanField(default=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["name"]
+        verbose_name = "URL template"
+        verbose_name_plural = "URL templates"
+
+    def clean(self):
+        from django.core.exceptions import ValidationError
+        from .services import SUPPORTED_URL_PATTERNS
+
+        if not self.applicable:
+            return
+        allowed = SUPPORTED_URL_PATTERNS.get(self.key) or set()
+        if self.pattern not in allowed:
+            raise ValidationError({"pattern": "This URL pattern is not served by the current website routes."})
+
+    def __str__(self):
+        return f"{self.name}: {self.pattern}"
+
+
+class EmailTemplateVersion(models.Model):
+    version_id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    template = models.ForeignKey(EmailTemplate, on_delete=models.CASCADE, related_name="versions")
+    subject = models.CharField(max_length=300)
+    html_content = models.TextField(blank=True)
+    text_content = models.TextField(blank=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

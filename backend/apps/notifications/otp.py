@@ -222,6 +222,30 @@ def _send(recipient, purpose, code):
         "It expires in 5 minutes. If you did not request it, ignore this email."
     )
     html = f"<p>Your BoardingEdu verification code is <strong>{code}</strong>.</p><p>It expires in 5 minutes.</p>"
+    try:
+        from apps.website.models import EmailTemplate, SiteSettings
+        from apps.website.services import OTP_TEMPLATE_KEYS, render_email_template
+
+        template = EmailTemplate.objects.filter(
+            key=OTP_TEMPLATE_KEYS[purpose],
+            status=EmailTemplate.STATUS_PUBLISHED,
+        ).first()
+        if template is not None:
+            site = SiteSettings.load()
+            minutes = max(1, int(settings.OTP_EXPIRY_SECONDS / 60))
+            rendered_subject, rendered_text, rendered_html = render_email_template(template, {
+                "user_name": "",
+                "user_email": recipient,
+                "otp_code": code,
+                "site_name": site.website_name or "BoardingEdu",
+                "site_url": site.canonical_url or site.website_url or "",
+                "support_email": site.support_email or "",
+                "expiry_minutes": minutes,
+            })
+            if code in rendered_text and "expir" in rendered_text.lower():
+                subject, text, html = rendered_subject, rendered_text, rendered_html or html
+    except Exception:
+        logger.error("OTP email template could not be rendered; the built-in message was used")
     delivery = EmailDelivery.objects.create(
         recipient=recipient,
         subject=subject,

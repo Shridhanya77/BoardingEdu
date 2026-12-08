@@ -93,12 +93,31 @@ def _render_and_send(delivery, *, heading, body, action_label="", action_url="",
         "logo_url": f"{settings.FRONTEND_URL}/BoardingEdu_LOGO.jpeg",
         "frontend_url": settings.FRONTEND_URL,
     }
+    text = render_to_string("emails/notification.txt", context)
+    html = render_to_string("emails/notification.html", context)
+    subject = delivery.subject
+    try:
+        from apps.website.models import EmailTemplate
+        from apps.website.services import render_email_template
+
+        template = EmailTemplate.objects.filter(
+            key=delivery.notification_type,
+            status=EmailTemplate.STATUS_PUBLISHED,
+        ).first()
+        if template is not None:
+            rendered_subject, rendered_text, rendered_html = render_email_template(template, context)
+            if rendered_text or rendered_html:
+                subject = rendered_subject or subject
+                text = rendered_text or text
+                html = rendered_html or html
+    except Exception:
+        logger.error("CMS email template skipped for notification_type=%s", delivery.notification_type)
     try:
         message_id = get_email_provider().send(
             recipient=delivery.recipient,
-            subject=delivery.subject,
-            text=render_to_string("emails/notification.txt", context),
-            html=render_to_string("emails/notification.html", context),
+            subject=subject,
+            text=text,
+            html=html,
             idempotency_key=str(delivery.delivery_id),
         )
     except EmailDeliveryError as exc:

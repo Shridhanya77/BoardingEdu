@@ -3,8 +3,10 @@ from django.utils import timezone
 
 from .models import (
     Announcement, AuditLog, BrandingSettings, ContentVersion, EmailTemplate,
-    FooterSettings, LegalDocument, MediaAsset, NavigationItem, NavigationMenu,
-    PageSection, RedirectRule, SEOSettings, SiteSettings, WebsitePage,
+    EmailTemplateVersion, FooterSettings, HomepageBanner, InstitutionCategoryConfig,
+    LegalDocument, ManagedText, MediaAsset, NavigationItem, NavigationMenu,
+    PageSection, RedirectRule, SEOSettings, SiteSettings, SocialProfile, UrlTemplate,
+    WebsitePage,
 )
 
 
@@ -31,10 +33,21 @@ class SuperAdminOnlyMixin:
 class SiteSettingsAdmin(SuperAdminOnlyMixin, admin.ModelAdmin):
     list_display = ("website_name", "website_url", "maintenance_mode", "updated_at")
     fieldsets = (
-        ("Website", {"fields": ("website_name", "website_url", "timezone", "default_country", "default_currency")}),
-        ("Contact", {"fields": ("support_email", "support_phone", "contact_address", "social_urls")}),
-        ("Availability", {"fields": ("maintenance_mode", "registration_enabled", "enquiry_enabled", "default_pagination")}),
-        ("Integrations", {"fields": ("announcement_bar", "cookie_consent", "analytics", "feature_toggles")}),
+        ("Basic site", {"fields": (
+            "website_name", "tagline", "description", "primary_domain", "website_url",
+            "canonical_url", "frontend_base_url", "default_language", "default_country",
+            "default_currency", "timezone",
+        )}),
+        ("Copyright", {"fields": ("copyright_text", "copyright_year_mode", "copyright_year")}),
+        ("Contact", {"fields": (
+            "contact_email", "support_email", "support_phone", "whatsapp_number",
+            "contact_address", "show_contact_strip", "social_urls",
+        )}),
+        ("Availability", {"fields": (
+            "maintenance_mode", "maintenance_message", "registration_enabled",
+            "enquiry_enabled", "default_pagination",
+        )}),
+        ("Advanced", {"fields": ("announcement_bar", "cookie_consent", "analytics", "feature_toggles")}),
     )
 
 
@@ -142,3 +155,80 @@ class AuditLogAdmin(SuperAdminOnlyMixin, admin.ModelAdmin):
     list_display = ("action", "content_type", "object_id", "actor", "created_at")
     list_filter = ("action", "content_type")
     search_fields = ("object_id", "actor__username")
+
+
+@admin.register(HomepageBanner)
+class HomepageBannerAdmin(SuperAdminOnlyMixin, admin.ModelAdmin):
+    list_display = ("banner_number", "name", "display_order", "enabled", "status", "starts_at", "ends_at")
+    list_editable = ("display_order", "enabled")
+    list_filter = ("status", "enabled", "audience")
+    search_fields = ("name", "heading", "subheading")
+    ordering = ("display_order", "banner_number")
+    fieldsets = (
+        ("Banner", {"fields": ("banner_number", "name", "heading", "subheading", "description", "alt_text", "audience")}),
+        ("Images", {"fields": ("desktop_image", "mobile_image", "background_image"), "description": "Use PNG or WEBP. Wide desktop images work best around 1600×700."}),
+        ("Buttons", {"fields": ("cta_text", "cta_url", "secondary_cta_text", "secondary_cta_url")}),
+        ("Visibility", {"fields": ("display_order", "enabled", "status", "publish_at", "starts_at", "ends_at")}),
+    )
+
+
+@admin.register(ManagedText)
+class ManagedTextAdmin(SuperAdminOnlyMixin, admin.ModelAdmin):
+    list_display = ("label", "group", "value", "max_characters", "status")
+    list_filter = ("group", "status")
+    search_fields = ("label", "key", "value")
+    readonly_fields = ("key", "floor", "ceiling", "character_count")
+    fields = ("label", "group", "key", "value", "max_characters", "floor", "ceiling", "character_count", "status")
+
+    @admin.display(description="Character count")
+    def character_count(self, obj):
+        if obj is None or not getattr(obj, "max_characters", None):
+            return ""
+        used = len(obj.value or "")
+        return f"{used} / {obj.max_characters} · {max(obj.max_characters - used, 0)} remaining"
+
+
+@admin.register(InstitutionCategoryConfig)
+class InstitutionCategoryConfigAdmin(SuperAdminOnlyMixin, admin.ModelAdmin):
+    list_display = ("display_name", "category_key", "contact_phone", "whatsapp_number", "is_active", "display_order")
+    list_editable = ("contact_phone", "is_active", "display_order")
+    search_fields = ("display_name", "category_key", "contact_phone")
+    readonly_fields = ("category_key", "school_type_codes")
+    fieldsets = (
+        ("Category", {"fields": ("category_key", "school_type_codes", "display_name", "title", "heading", "subtitle", "description", "is_active", "display_order")}),
+        ("Contact", {"fields": ("contact_phone", "whatsapp_number", "enquiry_email", "show_contact", "cta_text", "cta_url")}),
+        ("SEO", {"fields": ("seo_title", "meta_description", "canonical_path")}),
+    )
+
+
+@admin.register(SocialProfile)
+class SocialProfileAdmin(SuperAdminOnlyMixin, admin.ModelAdmin):
+    list_display = ("platform", "url", "display_order", "is_active", "open_in_new_tab")
+    list_editable = ("display_order", "is_active")
+    search_fields = ("platform", "url")
+
+
+@admin.register(UrlTemplate)
+class UrlTemplateAdmin(SuperAdminOnlyMixin, admin.ModelAdmin):
+    list_display = ("name", "pattern", "applicable", "updated_at")
+    readonly_fields = ("key", "preview_url")
+    fields = ("name", "key", "pattern", "applicable", "notes", "preview_url")
+
+    @admin.display(description="Preview")
+    def preview_url(self, obj):
+        from .services import preview_pattern
+        return preview_pattern(obj.pattern) if obj.pattern else ""
+
+
+class EmailTemplateVersionInline(admin.TabularInline):
+    model = EmailTemplateVersion
+    extra = 0
+    can_delete = False
+    readonly_fields = ("subject", "created_at", "created_by")
+    fields = ("subject", "created_at", "created_by")
+
+    def has_add_permission(self, request, obj=None):
+        return False
+
+
+EmailTemplateAdmin.inlines = [EmailTemplateVersionInline]

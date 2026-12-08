@@ -2,15 +2,23 @@ from rest_framework import serializers
 
 from .models import (
     Announcement, AuditLog, BrandingSettings, ContentVersion, EmailTemplate,
-    FooterSettings, LegalDocument, MediaAsset, NavigationItem, NavigationMenu,
-    PageSection, RedirectRule, SEOSettings, SiteSettings, WebsitePage,
+    EmailTemplateVersion, FooterSettings, HomepageBanner, InstitutionCategoryConfig,
+    LegalDocument, ManagedText, MediaAsset, NavigationItem, NavigationMenu,
+    PageSection, RedirectRule, SEOSettings, SiteSettings, SocialProfile, UrlTemplate,
+    WebsitePage,
+)
+from .services import (
+    normalize_public_phone, sanitize_html, validate_email_template, validate_font,
+    validate_hex_color, validate_managed_text, validate_url_pattern,
 )
 
 
 class SingletonSerializerMixin:
     def update(self, instance, validated_data):
-        instance.__class__.objects.filter(singleton_id=1).update(**validated_data)
-        return instance.__class__.load()
+        for key, value in validated_data.items():
+            setattr(instance, key, value)
+        instance.save()
+        return instance
 
 
 class SiteSettingsSerializer(SingletonSerializerMixin, serializers.ModelSerializer):
@@ -19,12 +27,53 @@ class SiteSettingsSerializer(SingletonSerializerMixin, serializers.ModelSerializ
         fields = "__all__"
         read_only_fields = ["singleton_id", "updated_at"]
 
+    def validate_support_phone(self, value):
+        return normalize_public_phone(value)
+
+    def validate_whatsapp_number(self, value):
+        return normalize_public_phone(value)
+
+    def validate_default_pagination(self, value):
+        if value < 5 or value > 50:
+            raise serializers.ValidationError("Pagination must stay between 5 and 50.")
+        return value
+
+    def validate(self, attrs):
+        mode = attrs.get("copyright_year_mode", getattr(self.instance, "copyright_year_mode", "AUTO"))
+        year = attrs.get("copyright_year", getattr(self.instance, "copyright_year", None))
+        if mode == "MANUAL" and not year:
+            raise serializers.ValidationError({"copyright_year": "Enter a year when manual copyright is selected."})
+        return attrs
+
 
 class BrandingSettingsSerializer(SingletonSerializerMixin, serializers.ModelSerializer):
     class Meta:
         model = BrandingSettings
         fields = "__all__"
         read_only_fields = ["singleton_id", "updated_at"]
+
+    def validate_primary_color(self, value):
+        return validate_hex_color(value)
+
+    def validate_secondary_color(self, value):
+        return validate_hex_color(value)
+
+    def validate_accent_color(self, value):
+        return validate_hex_color(value)
+
+    def validate_background_color(self, value):
+        return validate_hex_color(value)
+
+    def validate_text_color(self, value):
+        return validate_hex_color(value)
+
+    def validate_font_family(self, value):
+        return validate_font(value)
+
+    def validate_button_radius(self, value):
+        if value > 24:
+            raise serializers.ValidationError("Button radius must stay between 0 and 24.")
+        return value
 
 
 class FooterSettingsSerializer(SingletonSerializerMixin, serializers.ModelSerializer):
@@ -44,6 +93,14 @@ class MediaAssetSerializer(serializers.ModelSerializer):
             "folder", "category", "mime_type", "size_bytes", "created_at", "updated_at",
         ]
         read_only_fields = ["media_id", "mime_type", "size_bytes", "created_at", "updated_at"]
+
+    def validate_file(self, file):
+        if getattr(file, "size", 0) > 5 * 1024 * 1024:
+            raise serializers.ValidationError("Images must be 5 MB or smaller.")
+        content_type = getattr(file, "content_type", "") or ""
+        if content_type == "image/svg+xml" or not content_type.startswith("image/"):
+            raise serializers.ValidationError("Upload a JPEG, PNG, WEBP, or GIF image.")
+        return file
 
     def create(self, validated_data):
         file = validated_data["file"]
@@ -93,6 +150,9 @@ class LegalDocumentSerializer(serializers.ModelSerializer):
         fields = "__all__"
         read_only_fields = ["document_id", "created_at", "updated_at", "created_by", "updated_by"]
 
+    def validate_content(self, value):
+        return sanitize_html(value)
+
 
 class SEOSettingsSerializer(serializers.ModelSerializer):
     class Meta:
@@ -113,6 +173,137 @@ class EmailTemplateSerializer(serializers.ModelSerializer):
         model = EmailTemplate
         fields = "__all__"
         read_only_fields = ["template_id", "created_at", "updated_at", "created_by", "updated_by"]
+
+    def validate(self, attrs):
+        instance = self.instance
+        probe = EmailTemplate(
+            key=attrs.get("key", getattr(instance, "key", "")),
+            subject=attrs.get("subject", getattr(instance, "subject", "")),
+            html_content=attrs.get("html_content", getattr(instance, "html_content", "")),
+            text_content=attrs.get("text_content", getattr(instance, "text_content", "")),
+            variables=attrs.get("variables", getattr(instance, "variables", [])),
+        )
+        validate_email_template(probe)
+        return attrs
+
+
+class HomepageBannerSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = HomepageBanner
+        fields = "__all__"
+        read_only_fields = ["banner_id", "created_at", "updated_at", "created_by", "updated_by"]
+
+    def validate(self, attrs):
+        for field, limit in (("heading", 80), ("subheading", 120), ("cta_text", 32), ("secondary_cta_text", 32)):
+            value = attrs.get(field, getattr(self.instance, field, ""))
+            if value and len(value) > limit:
+                raise serializers.ValidationError({field: f"Keep this within {limit} characters."})
+        starts = attrs.get("starts_at", getattr(self.instance, "starts_at", None))
+        ends = attrs.get("ends_at", getattr(self.instance, "ends_at", None))
+        if starts and ends and ends < starts:
+            raise serializers.ValidationError({"ends_at": "The end date must be after the start date."})
+        return attrs
+
+
+class ManagedTextSerializer(serializers.ModelSerializer):
+    current_characters = serializers.SerializerMethodField()
+    remaining_characters = serializers.SerializerMethodField()
+
+    class Meta:
+        model = ManagedText
+        fields = "__all__"
+        read_only_fields = [
+            "text_id", "key", "floor", "ceiling", "created_at", "updated_at",
+            "created_by", "updated_by", "current_characters", "remaining_characters",
+        ]
+
+    def get_current_characters(self, obj):
+        return len(obj.value or "")
+
+    def get_remaining_characters(self, obj):
+        return max(obj.max_characters - len(obj.value or ""), 0)
+
+    def validate(self, attrs):
+        instance = self.instance
+        probe = ManagedText(
+            key=getattr(instance, "key", ""),
+            value=attrs.get("value", getattr(instance, "value", "")),
+            max_characters=attrs.get("max_characters", getattr(instance, "max_characters", 80)),
+            floor=getattr(instance, "floor", 20),
+            ceiling=getattr(instance, "ceiling", 160),
+        )
+        try:
+            validate_managed_text(probe)
+        except Exception as exc:
+            raise serializers.ValidationError(getattr(exc, "message_dict", str(exc)))
+        return attrs
+
+
+class InstitutionCategoryConfigSerializer(serializers.ModelSerializer):
+    tel_url = serializers.SerializerMethodField()
+    whatsapp_url = serializers.SerializerMethodField()
+
+    class Meta:
+        model = InstitutionCategoryConfig
+        fields = "__all__"
+        read_only_fields = ["category_id", "category_key", "updated_at", "tel_url", "whatsapp_url"]
+
+    def get_tel_url(self, obj):
+        from .services import tel_href
+        return tel_href(obj.contact_phone)
+
+    def get_whatsapp_url(self, obj):
+        from .services import whatsapp_href
+        return whatsapp_href(obj.whatsapp_number)
+
+    def validate_contact_phone(self, value):
+        return normalize_public_phone(value)
+
+    def validate_whatsapp_number(self, value):
+        return normalize_public_phone(value)
+
+    def validate_display_name(self, value):
+        if len(value) > 40:
+            raise serializers.ValidationError("Keep the display name within 40 characters.")
+        return value
+
+
+class SocialProfileSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = SocialProfile
+        fields = "__all__"
+        read_only_fields = ["profile_id"]
+
+    def validate_url(self, value):
+        if not value.startswith(("https://", "http://")):
+            raise serializers.ValidationError("Enter a full http or https URL.")
+        return value
+
+
+class UrlTemplateSerializer(serializers.ModelSerializer):
+    preview = serializers.SerializerMethodField()
+
+    class Meta:
+        model = UrlTemplate
+        fields = "__all__"
+        read_only_fields = ["template_id", "key", "updated_at", "preview"]
+
+    def get_preview(self, obj):
+        from .services import preview_pattern
+        return preview_pattern(obj.pattern)
+
+    def validate_pattern(self, value):
+        key = getattr(self.instance, "key", self.initial_data.get("key"))
+        if not getattr(self.instance, "applicable", True):
+            raise serializers.ValidationError("This route is not served by the website yet.")
+        return validate_url_pattern(key, value)
+
+
+class EmailTemplateVersionSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = EmailTemplateVersion
+        fields = ["version_id", "template", "subject", "html_content", "text_content", "created_by", "created_at"]
+        read_only_fields = ["version_id", "template", "subject", "html_content", "text_content", "created_by", "created_at"]
 
 
 class AnnouncementSerializer(serializers.ModelSerializer):

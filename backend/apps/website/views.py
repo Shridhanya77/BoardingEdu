@@ -1,4 +1,5 @@
-from django.db import transaction
+from django.core.cache import cache
+from django.db.models import Q
 from django.utils import timezone
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
@@ -6,27 +7,33 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
 from apps.users.permissions import IsSuperAdmin
-from apps.users.models import User
 from .models import (
     Announcement, AuditLog, BrandingSettings, ContentVersion, EmailTemplate,
-    FooterSettings, LegalDocument, MediaAsset, NavigationItem, NavigationMenu,
+    EmailTemplateVersion, FooterSettings, HomepageBanner, InstitutionCategoryConfig,
+    LegalDocument, ManagedText, MediaAsset, NavigationItem, NavigationMenu,
     PageSection, PublishableModel, RedirectRule, SEOSettings, SiteSettings,
-    WebsitePage,
+    SocialProfile, UrlTemplate, WebsitePage,
 )
 from .serializers import (
     AnnouncementSerializer, AuditLogSerializer, BrandingSettingsSerializer,
-    ContentVersionSerializer, EmailTemplateSerializer, FooterSettingsSerializer,
-    LegalDocumentSerializer, MediaAssetSerializer, NavigationItemSerializer,
-    NavigationMenuSerializer, PageSectionSerializer, RedirectRuleSerializer,
-    SEOSettingsSerializer, SiteSettingsSerializer, WebsitePageSerializer,
+    ContentVersionSerializer, EmailTemplateSerializer, EmailTemplateVersionSerializer,
+    FooterSettingsSerializer, HomepageBannerSerializer, InstitutionCategoryConfigSerializer,
+    LegalDocumentSerializer, ManagedTextSerializer, MediaAssetSerializer,
+    NavigationItemSerializer, NavigationMenuSerializer, PageSectionSerializer,
+    RedirectRuleSerializer, SEOSettingsSerializer, SiteSettingsSerializer,
+    SocialProfileSerializer, UrlTemplateSerializer, WebsitePageSerializer,
+)
+from .services import (
+    public_config_cache_key, render_email_template, url_dry_run, validate_url_pattern,
 )
 
 
 class CMSViewSetMixin:
     audit_content_type = "website"
+    public_read = False
 
     def get_permissions(self):
-        if self.request.method in {"GET", "HEAD", "OPTIONS"}:
+        if self.public_read and self.action in {"list", "retrieve"}:
             return [AllowAny()]
         return [IsSuperAdmin()]
 
@@ -150,6 +157,7 @@ class MediaAssetViewSet(CMSViewSetMixin, viewsets.ModelViewSet):
 
 
 class WebsitePageViewSet(CMSViewSetMixin, viewsets.ModelViewSet):
+    public_read = True
     queryset = WebsitePage.objects.prefetch_related("sections").all()
     serializer_class = WebsitePageSerializer
     lookup_field = "slug"
@@ -159,7 +167,9 @@ class WebsitePageViewSet(CMSViewSetMixin, viewsets.ModelViewSet):
 
     def get_queryset(self):
         queryset = super().get_queryset()
-        if self.request.method == "GET" and not getattr(self.request.user, "is_authenticated", False):
+        user = self.request.user
+        is_super = bool(user and user.is_authenticated and (user.is_superuser or getattr(user, "role", None) == "SUPER_ADMIN"))
+        if not is_super:
             return queryset.filter(status=WebsitePage.STATUS_PUBLISHED)
         return queryset
 
@@ -203,6 +213,7 @@ class NavigationItemViewSet(CMSViewSetMixin, viewsets.ModelViewSet):
 
 
 class LegalDocumentViewSet(CMSViewSetMixin, viewsets.ModelViewSet):
+    public_read = True
     queryset = LegalDocument.objects.all()
     serializer_class = LegalDocumentSerializer
     lookup_field = "slug"
@@ -211,7 +222,9 @@ class LegalDocumentViewSet(CMSViewSetMixin, viewsets.ModelViewSet):
 
     def get_queryset(self):
         queryset = super().get_queryset()
-        if self.request.method == "GET" and not getattr(self.request.user, "is_authenticated", False):
+        user = self.request.user
+        is_super = bool(user and user.is_authenticated and (user.is_superuser or getattr(user, "role", None) == "SUPER_ADMIN"))
+        if not is_super:
             return queryset.filter(status=LegalDocument.STATUS_PUBLISHED)
         return queryset
 
@@ -235,6 +248,25 @@ class EmailTemplateViewSet(CMSViewSetMixin, viewsets.ModelViewSet):
     lookup_field = "key"
     lookup_url_kwarg = "key"
 
+    def perform_update(self, serializer):
+        previous = self.get_object()
+        EmailTemplateVersion.objects.create(
+            template=previous,
+            subject=previous.subject,
+            html_content=previous.html_content,
+            text_content=previous.text_content,
+            created_by=self.request.user,
+        )
+        super().perform_update(serializer)
+
+    @action(detail=True, methods=["post"])
+    def preview(self, request, key=None):
+        template = self.get_object()
+        sample = {name: f"sample-{name}" for name in (template.variables or [])}
+        sample.update(request.data.get("context") or {})
+        subject, text, html = render_email_template(template, sample)
+        return Response({"subject": subject, "text": text, "html": html})
+
 
 class AnnouncementViewSet(CMSViewSetMixin, viewsets.ModelViewSet):
     queryset = Announcement.objects.all()
@@ -254,11 +286,93 @@ class AuditLogViewSet(CMSViewSetMixin, viewsets.ReadOnlyModelViewSet):
     filterset_fields = ["action", "content_type", "object_id"]
 
 
+class HomepageBannerViewSet(CMSViewSetMixin, viewsets.ModelViewSet):
+    queryset = HomepageBanner.objects.all()
+    serializer_class = HomepageBannerSerializer
+    lookup_field = "banner_id"
+    lookup_url_kwarg = "banner_id"
+    filterset_fields = ["status", "enabled", "audience"]
+    search_fields = ["name", "heading", "subheading"]
+
+    @action(detail=False, methods=["post"])
+    def reorder(self, request):
+        ordered_ids = request.data.get("banner_ids") or []
+        if not isinstance(ordered_ids, list):
+            return Response({"detail": "banner_ids must be a list."}, status=400)
+        for index, banner_id in enumerate(ordered_ids):
+            HomepageBanner.objects.filter(banner_id=banner_id).update(display_order=index)
+        from .services import invalidate_public_config
+        invalidate_public_config()
+        return Response(self.get_serializer(self.get_queryset(), many=True).data)
+
+
+class ManagedTextViewSet(CMSViewSetMixin, viewsets.ModelViewSet):
+    queryset = ManagedText.objects.all()
+    serializer_class = ManagedTextSerializer
+    lookup_field = "key"
+    lookup_url_kwarg = "key"
+    lookup_value_regex = "[^/]+"
+    http_method_names = ["get", "put", "patch", "head", "options"]
+    filterset_fields = ["group", "status"]
+    search_fields = ["label", "key", "value"]
+
+
+class InstitutionCategoryConfigViewSet(CMSViewSetMixin, viewsets.ModelViewSet):
+    queryset = InstitutionCategoryConfig.objects.all()
+    serializer_class = InstitutionCategoryConfigSerializer
+    lookup_field = "category_key"
+    lookup_url_kwarg = "category_key"
+    http_method_names = ["get", "put", "patch", "head", "options"]
+    search_fields = ["display_name", "category_key", "contact_phone"]
+
+
+class SocialProfileViewSet(CMSViewSetMixin, viewsets.ModelViewSet):
+    queryset = SocialProfile.objects.all()
+    serializer_class = SocialProfileSerializer
+    lookup_field = "profile_id"
+    lookup_url_kwarg = "profile_id"
+    filterset_fields = ["is_active", "platform"]
+    search_fields = ["platform", "url"]
+
+
+class UrlTemplateViewSet(CMSViewSetMixin, viewsets.ModelViewSet):
+    queryset = UrlTemplate.objects.all()
+    serializer_class = UrlTemplateSerializer
+    lookup_field = "key"
+    lookup_url_kwarg = "key"
+    http_method_names = ["get", "put", "patch", "head", "options", "post"]
+
+    def create(self, request, *args, **kwargs):
+        return Response({"detail": "URL templates are predefined."}, status=405)
+
+    @action(detail=True, methods=["post"], url_path="dry-run")
+    def dry_run(self, request, key=None):
+        template = self.get_object()
+        proposed = request.data.get("pattern") or template.pattern
+        return Response(url_dry_run(template, proposed))
+
+    @action(detail=True, methods=["post"])
+    def confirm(self, request, key=None):
+        template = self.get_object()
+        proposed = request.data.get("pattern") or ""
+        if request.data.get("confirm") is not True:
+            return Response({"detail": "Set confirm to true after reviewing the dry run."}, status=400)
+        validate_url_pattern(template.key, proposed)
+        preview = url_dry_run(template, proposed)
+        template.pattern = proposed
+        template.save(update_fields=["pattern", "updated_at"])
+        self._audit("confirm_url_template", template, changes=preview)
+        return Response(self.get_serializer(template).data)
+
+
 class PublicWebsiteConfigurationView(viewsets.ViewSet):
     permission_classes = [AllowAny]
 
     def list(self, request):
-        from django.db.models import Q
+        cache_key = public_config_cache_key(request.get_host())
+        cached = cache.get(cache_key)
+        if cached is not None:
+            return Response(cached)
         now = timezone.now()
         settings_obj = SiteSettings.load()
         branding = BrandingSettings.load()
@@ -269,11 +383,50 @@ class PublicWebsiteConfigurationView(viewsets.ViewSet):
             Q(starts_at__isnull=True) | Q(starts_at__lte=now),
             Q(ends_at__isnull=True) | Q(ends_at__gte=now),
         )
-        return Response({
+        banners = HomepageBanner.objects.filter(status=HomepageBanner.STATUS_PUBLISHED, enabled=True).filter(
+            Q(starts_at__isnull=True) | Q(starts_at__lte=now),
+            Q(ends_at__isnull=True) | Q(ends_at__gte=now),
+        )
+        payload = {
             "settings": SiteSettingsSerializer(settings_obj, context={"request": request}).data,
             "branding": BrandingSettingsSerializer(branding, context={"request": request}).data,
             "footer": FooterSettingsSerializer(footer, context={"request": request}).data,
             "header": NavigationMenuSerializer(header, context={"request": request}).data if header else None,
             "footer_menu": NavigationMenuSerializer(footer_menu, context={"request": request}).data if footer_menu else None,
             "announcements": AnnouncementSerializer(announcements, many=True, context={"request": request}).data,
-        })
+            "banners": HomepageBannerSerializer(banners, many=True, context={"request": request}).data,
+            "texts": ManagedTextSerializer(
+                ManagedText.objects.filter(status=ManagedText.STATUS_PUBLISHED),
+                many=True,
+                context={"request": request},
+            ).data,
+            "categories": InstitutionCategoryConfigSerializer(
+                InstitutionCategoryConfig.objects.filter(is_active=True),
+                many=True,
+                context={"request": request},
+            ).data,
+            "social_links": SocialProfileSerializer(
+                SocialProfile.objects.filter(is_active=True),
+                many=True,
+                context={"request": request},
+            ).data,
+            "url_templates": UrlTemplateSerializer(
+                UrlTemplate.objects.filter(applicable=True),
+                many=True,
+                context={"request": request},
+            ).data,
+            "seo": {
+                "items": SEOSettingsSerializer(
+                    SEOSettings.objects.filter(sitemap_include=True),
+                    many=True,
+                    context={"request": request},
+                ).data,
+            },
+            "redirects": RedirectRuleSerializer(
+                RedirectRule.objects.filter(enabled=True),
+                many=True,
+                context={"request": request},
+            ).data,
+        }
+        cache.set(cache_key, payload, 30)
+        return Response(payload)

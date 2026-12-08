@@ -60,3 +60,52 @@ class WebsiteControlCenterTests(TestCase):
         )
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["brand_name"], "Updated BoardingEdu")
+
+    def test_character_limit_rejects_text_that_is_too_long(self):
+        from .models import ManagedText
+
+        text = ManagedText.objects.get(key="home.hero.heading")
+        self.client.force_authenticate(self.super_admin)
+        response = self.client.patch(
+            f"/api/website/texts/{text.key}/",
+            {"value": "X" * (text.max_characters + 1)},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 400)
+
+    def test_public_config_hides_homepage_from_contact_categories_when_inactive(self):
+        response = self.client.get("/api/website/public/config/")
+        keys = {item["category_key"] for item in response.json()["categories"]}
+        self.assertIn("BOARDING_SCHOOLS", keys)
+        self.assertIn("DAY_SCHOOLS", keys)
+        self.assertNotIn("ENGINEERING_COLLEGES", keys)
+
+    def test_url_dry_run_does_not_rewrite_school_slugs(self):
+        self.client.force_authenticate(self.super_admin)
+        response = self.client.post(
+            "/api/website/url-templates/school_detail/dry-run/",
+            {"pattern": "/{country}/{state}/{city}/{slug}/"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["slugs_that_would_change"], 0)
+        rejected = self.client.post(
+            "/api/website/url-templates/school_detail/dry-run/",
+            {"pattern": "/colleges/{slug}/"},
+            format="json",
+        )
+        self.assertEqual(rejected.status_code, 400)
+
+    def test_email_template_rejects_unknown_variables(self):
+        self.client.force_authenticate(self.super_admin)
+        response = self.client.patch(
+            "/api/website/email-templates/login_otp/",
+            {"subject": "Hello {not_a_variable}", "text_content": "{otp_code} expires in {expiry_minutes}"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 400)
+
+    def test_staff_cannot_read_email_templates(self):
+        self.client.force_authenticate(self.staff)
+        response = self.client.get("/api/website/email-templates/")
+        self.assertEqual(response.status_code, 403)

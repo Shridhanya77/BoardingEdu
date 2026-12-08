@@ -1,0 +1,229 @@
+"""Validation, safe email rendering, URL dry-runs, and public cache control."""
+
+from __future__ import annotations
+
+import re
+from html import escape
+from html.parser import HTMLParser
+
+from django.core.cache import cache
+from django.core.exceptions import ValidationError
+from rest_framework.exceptions import ValidationError as DRFValidationError
+
+PUBLIC_CONFIG_VERSION = "website-public-config-version"
+HEX_COLOR = re.compile(r"^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$")
+TEMPLATE_TOKEN = re.compile(r"\{([a-z][a-z0-9_]*)\}")
+APPROVED_FONTS = {"Inter", "Georgia", "Source Serif 4"}
+PHONE_DIGITS = re.compile(r"\D+")
+
+# Patterns the Next.js app already serves. Anything else is rejected so a
+# settings change cannot point visitors at a route the frontend does not have.
+SUPPORTED_URL_PATTERNS = {
+    "homepage": {"/"},
+    "school_directory": {"/schools/"},
+    "boarding_listing": {"/schools/boarding-schools/"},
+    "day_listing": {"/schools/day-schools/"},
+    "state_page": {"/{country}/{state}/"},
+    "city_page": {"/{country}/{state}/{city}/"},
+    "school_detail": {"/{country}/{state}/{city}/{slug}/"},
+    "blog_listing": {"/blogs/"},
+    "blog_detail": {"/blogs/{slug}/"},
+    "about": {"/about/"},
+    "contact": {"/contact/"},
+    "counselling": {"/counselling/"},
+}
+
+SAMPLE_URL_VALUES = {
+    "country": "india",
+    "state": "uttarakhand",
+    "city": "dehradun",
+    "slug": "example-school",
+    "category": "boarding-schools",
+}
+
+OTP_TEMPLATE_KEYS = {
+    "register": "email_verification_otp",
+    "login": "login_otp",
+    "password_reset": "forgot_password_otp",
+    "email_change": "email_change_verification",
+}
+
+ALLOWED_HTML_TAGS = {"p", "br", "strong", "em", "ul", "ol", "li", "a", "h2", "h3", "h4", "blockquote"}
+ALLOWED_HTML_ATTRS = {"a": {"href"}}
+
+
+def invalidate_public_config():
+    current = cache.get(PUBLIC_CONFIG_VERSION) or 0
+    cache.set(PUBLIC_CONFIG_VERSION, int(current) + 1, None)
+
+
+def public_config_cache_key(host):
+    version = cache.get(PUBLIC_CONFIG_VERSION) or 0
+    return f"website-public-config:{version}:{host}"
+
+
+def normalize_public_phone(value):
+    raw = (value or "").strip()
+    if not raw:
+        return ""
+    digits = PHONE_DIGITS.sub("", raw)
+    if len(digits) == 10:
+        return digits
+    if len(digits) == 12 and digits.startswith("91"):
+        return digits
+    if 10 <= len(digits) <= 15:
+        return digits
+    raise DRFValidationError("Enter a 10-digit number or a number with its country code.")
+
+
+def tel_href(value):
+    digits = PHONE_DIGITS.sub("", value or "")
+    if not digits:
+        return ""
+    if len(digits) == 10:
+        return f"tel:+91{digits}"
+    return f"tel:+{digits}"
+
+
+def whatsapp_href(value):
+    digits = PHONE_DIGITS.sub("", value or "")
+    if not digits:
+        return ""
+    if len(digits) == 10:
+        digits = f"91{digits}"
+    return f"https://wa.me/{digits}"
+
+
+def validate_hex_color(value):
+    if value and not HEX_COLOR.fullmatch(value.strip()):
+        raise DRFValidationError("Enter a hex colour such as #0f3d2e.")
+    return value.strip() if value else value
+
+
+def validate_font(value):
+    if value and value not in APPROVED_FONTS:
+        raise DRFValidationError(f"Choose one of: {', '.join(sorted(APPROVED_FONTS))}.")
+    return value
+
+
+def validate_managed_text(instance):
+    if not instance.floor <= instance.max_characters <= instance.ceiling:
+        raise ValidationError({
+            "max_characters": f"Limit must stay between {instance.floor} and {instance.ceiling}.",
+        })
+    if len(instance.value or "") > instance.max_characters:
+        raise ValidationError({
+            "value": f"This text is {len(instance.value)} characters. The limit is {instance.max_characters}.",
+        })
+
+
+def validate_url_pattern(key, pattern):
+    allowed = SUPPORTED_URL_PATTERNS.get(key)
+    if not allowed or pattern not in allowed:
+        supported = ", ".join(sorted(allowed)) if allowed else "none — this route is not served by the website yet"
+        raise DRFValidationError(
+            f"The website can serve {supported}. Other URL structures are not applied."
+        )
+    return pattern
+
+
+def preview_pattern(pattern):
+    rendered = pattern
+    for token, sample in SAMPLE_URL_VALUES.items():
+        rendered = rendered.replace("{" + token + "}", sample)
+    return rendered
+
+
+def url_dry_run(template, proposed_pattern):
+    from apps.schools.models import School
+
+    validate_url_pattern(template.key, proposed_pattern)
+    changed = proposed_pattern != template.pattern
+    return {
+        "key": template.key,
+        "old_pattern": template.pattern,
+        "proposed_pattern": proposed_pattern,
+        "old_preview": preview_pattern(template.pattern),
+        "proposed_preview": preview_pattern(proposed_pattern),
+        "existing_school_records": School.objects.count(),
+        "slugs_that_would_change": 0,
+        "redirects_that_would_be_created": 0,
+        "existing_slugs_unchanged": True,
+        "confirmation_required": changed,
+        "detail": (
+            "Existing school and college slugs are not rewritten when a template changes. "
+            "This application only accepts the URL pattern it already serves, so no pages move."
+        ),
+    }
+
+
+def template_tokens(value):
+    return set(TEMPLATE_TOKEN.findall(value or ""))
+
+
+def validate_email_template(template):
+    if re.search(r"(\{\{|\{%|\$\{|<script)", template.html_content or "", re.I):
+        raise DRFValidationError("Templates cannot contain code. Use {variable_name} placeholders only.")
+    if re.search(r"(\{\{|\{%|\$\{)", template.text_content or ""):
+        raise DRFValidationError("Templates cannot contain code. Use {variable_name} placeholders only.")
+    allowed = set(template.variables or [])
+    used = template_tokens(template.subject) | template_tokens(template.html_content) | template_tokens(template.text_content)
+    unknown = sorted(used - allowed)
+    if unknown:
+        raise DRFValidationError(f"Unknown template variables: {', '.join(unknown)}.")
+    if template.key in OTP_TEMPLATE_KEYS.values():
+        if "otp_code" not in used or "expiry_minutes" not in used:
+            raise DRFValidationError("OTP emails must include {otp_code} and {expiry_minutes}.")
+
+
+def render_email_template(template, context):
+    allowed = set(template.variables or [])
+
+    def replace(match):
+        key = match.group(1)
+        if key not in allowed:
+            return ""
+        return escape(str(context.get(key, "")), quote=True)
+
+    subject = TEMPLATE_TOKEN.sub(replace, template.subject or "")
+    html = TEMPLATE_TOKEN.sub(replace, template.html_content or "")
+    text = TEMPLATE_TOKEN.sub(lambda match: str(context.get(match.group(1), "")) if match.group(1) in allowed else "", template.text_content or "")
+    return subject, text, html
+
+
+class _HtmlSanitizer(HTMLParser):
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.parts = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag not in ALLOWED_HTML_TAGS:
+            return
+        allowed = ALLOWED_HTML_ATTRS.get(tag, set())
+        cleaned = []
+        for name, value in attrs:
+            if name not in allowed or value is None:
+                continue
+            if name == "href" and not re.match(r"^(https?:|/)", value, re.I):
+                continue
+            cleaned.append(f'{name}="{escape(value, quote=True)}"')
+        attr_text = (" " + " ".join(cleaned)) if cleaned else ""
+        self.parts.append(f"<{tag}{attr_text}>")
+
+    def handle_endtag(self, tag):
+        if tag in ALLOWED_HTML_TAGS and tag != "br":
+            self.parts.append(f"</{tag}>")
+
+    def handle_data(self, data):
+        self.parts.append(escape(data))
+
+    def handle_startendtag(self, tag, attrs):
+        if tag == "br":
+            self.parts.append("<br>")
+
+
+def sanitize_html(value):
+    parser = _HtmlSanitizer()
+    parser.feed(value or "")
+    parser.close()
+    return "".join(parser.parts)
