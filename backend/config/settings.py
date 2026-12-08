@@ -105,6 +105,7 @@ INSTALLED_APPS = [
     'apps.dashboards.apps.DashboardsConfig',
     'apps.guides.apps.GuidesConfig',
     'apps.blogs.apps.BlogsConfig',
+    'apps.website.apps.WebsiteConfig',
 ]
 
 JAZZMIN_SETTINGS = {

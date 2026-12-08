@@ -174,6 +174,7 @@ urlpatterns = [
     path("api/", include("apps.blogs.urls", namespace="blogs")),
     # ===== Role dashboards (school / parent / admin / staff-admin) =====
     path("api/dashboards/", include("apps.dashboards.urls", namespace="dashboards")),
+    path("api/website/", include("apps.website.urls", namespace="website")),
     # ===== Health probes (liveness / readiness) =====
     path("healthz", healthz, name="healthz"),
     path("readyz", readyz, name="readyz"),
