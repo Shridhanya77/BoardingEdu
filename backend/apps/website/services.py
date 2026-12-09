@@ -43,8 +43,46 @@ SAMPLE_URL_VALUES = {
     "country": "india",
     "state": "uttarakhand",
     "city": "dehradun",
+    "locality": "rajpur-road",
     "slug": "example-school",
     "category": "boarding-schools",
+    "listing_slug": "boarding-schools",
+}
+
+# Documented placeholders for Django admin (must match what the Next.js app substitutes).
+URL_PLACEHOLDER_CATALOG: dict[str, list[tuple[str, str]]] = {
+    "school_detail": [
+        ("{country}", "Country segment (geography slug, e.g. india)"),
+        ("{state}", "State segment"),
+        ("{city}", "City segment"),
+        ("{slug}", "School profile slug — change below to rename the public URL"),
+    ],
+    "school_directory": [
+        ("{listing_slug}", "Institution category listing slug (from category URLs settings)"),
+    ],
+    "state_page": [
+        ("{country}", "Country segment"),
+        ("{state}", "State segment"),
+        ("{listing_slug}", "Optional typed listing suffix from category settings"),
+    ],
+    "city_page": [
+        ("{country}", "Country segment"),
+        ("{state}", "State segment"),
+        ("{city}", "City segment"),
+        ("{listing_slug}", "Optional typed listing suffix from category settings"),
+    ],
+    "place_listing": [
+        ("{country}", "Country segment"),
+        ("{state}", "State segment"),
+        ("{city}", "City segment"),
+        ("{locality}", "Locality / location segment when present"),
+        ("{listing_slug}", "Institution category listing slug"),
+    ],
+    "boarding_listing": [("{listing_slug}", "Boarding schools category listing slug")],
+    "day_listing": [("{listing_slug}", "Day schools category listing slug")],
+    "blog_detail": [("{slug}", "Blog post slug")],
+    "engineering_listing": [("{category}", "College category segment")],
+    "management_listing": [("{category}", "College category segment")],
 }
 
 # Frontend path hints for Django admin “Open preview”.
@@ -285,6 +323,74 @@ def preview_pattern(pattern):
     for token, sample in SAMPLE_URL_VALUES.items():
         rendered = rendered.replace("{" + token + "}", sample)
     return rendered
+
+
+def active_school_detail_pattern() -> str:
+    from .models import UrlTemplate
+
+    row = UrlTemplate.objects.filter(key="school_detail", applicable=True).first()
+    if row and row.pattern:
+        return row.pattern
+    return "/{country}/{state}/{city}/{slug}/"
+
+
+def school_profile_path_for_school(school, *, slug: str | None = None, pattern: str | None = None) -> str:
+    from apps.schools.slug_utils import seo_slug
+
+    pattern = pattern or active_school_detail_pattern()
+    path = pattern
+    values = {
+        "country": seo_slug(getattr(school.country, "slug", None) or school.country.country_name),
+        "state": seo_slug(getattr(school.state, "slug", None) or school.state.state_name),
+        "city": seo_slug(getattr(school.city, "slug", None) or school.city.city_name),
+        "slug": seo_slug(slug or school.slug),
+    }
+    for token, value in values.items():
+        path = path.replace("{" + token + "}", value)
+    if not path.startswith("/"):
+        path = f"/{path}"
+    if not path.endswith("/"):
+        path = f"{path}/"
+    return path
+
+
+def ensure_school_slug_redirect(school, previous_slug: str) -> None:
+    from apps.schools.slug_utils import seo_slug
+    from .models import RedirectRule
+
+    old_key = seo_slug(previous_slug)
+    new_key = seo_slug(school.slug)
+    if not old_key or old_key == new_key:
+        return
+    old_path = school_profile_path_for_school(school, slug=previous_slug)
+    new_path = school_profile_path_for_school(school)
+    RedirectRule.objects.update_or_create(
+        source_path=old_path,
+        defaults={
+            "destination_path": new_path,
+            "status_code": 301,
+            "enabled": True,
+        },
+    )
+    RedirectRule.objects.update_or_create(
+        source_path=f"/schools/{old_key}/",
+        defaults={
+            "destination_path": new_path,
+            "status_code": 301,
+            "enabled": True,
+        },
+    )
+
+
+def url_placeholder_help_html(template_key: str) -> str:
+    rows = URL_PLACEHOLDER_CATALOG.get(template_key) or []
+    if not rows:
+        return "No placeholder reference for this template."
+    lines = ["<ul style=\"margin:0;padding-left:1.25rem;\">"]
+    for token, description in rows:
+        lines.append(f"<li><code>{token}</code> — {description}</li>")
+    lines.append("</ul>")
+    return "".join(lines)
 
 
 def url_dry_run(template, proposed_pattern):

@@ -232,6 +232,12 @@ class School(models.Model):
         from .utils import next_school_code, unique_school_slug
         import re
 
+        previous_slug = None
+        if self.pk:
+            previous_slug = (
+                type(self).objects.filter(pk=self.pk).values_list("slug", flat=True).first()
+            )
+
         if not self.school_code:
             self.school_code = next_school_code()
 
@@ -246,6 +252,10 @@ class School(models.Model):
         elif normalized != self.slug:
             self.slug = unique_school_slug(self.slug, self.school_id if self.pk else None)
         super().save(*args, **kwargs)
+        if previous_slug and seo_slug(previous_slug) != self.slug:
+            from apps.website.services import ensure_school_slug_redirect
+
+            ensure_school_slug_redirect(self, previous_slug)
 
     def __str__(self):
         return f"{self.school_code} - {self.school_name}"

@@ -16,6 +16,20 @@ Preview links append query params: `cms_focus` (managed text), `cms_category` + 
 
 ---
 
+## School profile URLs (`/admin/website/institutionseooverride/`)
+
+| Field | Purpose | Editable |
+|-------|---------|----------|
+| **Predefined placeholders** (read-only) | Shows `{country}`, `{state}`, `{city}`, `{slug}` and related listing tokens | Reference |
+| **Active URL template** (read-only) | Current `school_detail` pattern from URL templates | Reference |
+| **School profile slug** | Renames `{slug}` in the profile URL; old URL gets a 301 redirect | **Yes** |
+| Resolved profile URL / live preview | Confirms path before publish | Read-only |
+| canonical_path | Optional full-path SEO override (advanced) | **Yes** |
+
+The same slug field exists on **Schools → School**; changing it there also creates redirects.
+
+---
+
 ## Institution categories (`/admin/website/institutioncategoryconfig/`)
 
 | Field | Frontend | Editable |
@@ -66,7 +80,7 @@ Tokens **not** in registry cannot be edited via Managed Text until added in code
 | **Website pages + sections** | About, contact, counselling templates | **Yes** (CMSPageRenderer) |
 | **SEO settings** | Per-path title/description | **Yes** (static routes) |
 | **Institution SEO override** | Per-school title, canonical, robots | **Yes** (school profile metadata) |
-| **Redirects / URL templates** | Redirects; allowed URL patterns | **Yes** (patterns only if frontend serves them) |
+| **Redirects / URL templates** | Redirects; allowed URL patterns with **predefined placeholder** reference per template | **Yes** (patterns only if frontend serves them) |
 | **Homepage banners** | Promotional banners | **Yes** |
 | **Legal documents** | Privacy, terms | **Yes** (legal API) |
 | **Email templates** | OTP emails | **Yes** (backend email only) |

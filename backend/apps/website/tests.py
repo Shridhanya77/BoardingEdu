@@ -257,6 +257,63 @@ class WebsiteControlCenterTests(TestCase):
         match = next(item for item in response.json()["categories"] if item["category_key"] == "DAY_SCHOOLS")
         self.assertEqual(match["contact_call_label"], "Contact")
 
+    def test_school_profile_path_uses_template_tokens(self):
+        from unittest.mock import Mock
+
+        from .services import school_profile_path_for_school
+
+        school = Mock()
+        school.slug = "doon-school"
+        school.country = Mock(slug="india", country_name="India")
+        school.state = Mock(slug="uttarakhand", state_name="Uttarakhand")
+        school.city = Mock(slug="dehradun", city_name="Dehradun")
+        path = school_profile_path_for_school(
+            school,
+            pattern="/{country}/{state}/{city}/{slug}/",
+        )
+        self.assertEqual(path, "/india/uttarakhand/dehradun/doon-school/")
+
+    def test_school_slug_change_creates_profile_redirect(self):
+        from apps.schools.models import School
+
+        from .models import RedirectRule
+
+        school = School.objects.select_related("country", "state", "city").first()
+        if not school:
+            self.skipTest("No school in database.")
+        previous = school.slug
+        school.slug = f"{previous}-renamed-test"
+        school.save()
+        from .services import school_profile_path_for_school
+
+        expected_new = school_profile_path_for_school(school)
+        expected_old = school_profile_path_for_school(school, slug=previous)
+        self.assertTrue(
+            RedirectRule.objects.filter(
+                source_path=expected_old,
+                destination_path=expected_new,
+                enabled=True,
+            ).exists(),
+        )
+        school.slug = previous
+        school.save()
+
+    def test_institution_seo_override_exposes_url_placeholders(self):
+        from apps.schools.models import School
+
+        from .models import InstitutionSEOOverride
+
+        school = School.objects.first()
+        if not school:
+            self.skipTest("No school in database.")
+        override, _ = InstitutionSEOOverride.objects.get_or_create(school=school)
+        self.client.force_authenticate(self.super_admin)
+        response = self.client.get(f"/api/website/institution-seo/{override.override_id}/")
+        self.assertEqual(response.status_code, 200)
+        body = response.json()
+        self.assertIn("{slug}", [row["token"] for row in body["url_placeholders"]])
+        self.assertEqual(body["profile_slug"], school.slug)
+
     def test_institution_category_listing_slug_in_public_config(self):
         from .models import InstitutionCategoryConfig, RedirectRule
 

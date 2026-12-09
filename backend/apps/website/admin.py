@@ -4,6 +4,7 @@ from django.utils.html import format_html_join
 
 from .forms import ManagedTextAdminForm
 from .institution_forms import InstitutionCategoryAdminForm
+from .institution_seo_forms import InstitutionSEOOverrideAdminForm
 from .models import (
     Announcement, AuditLog, BrandingSettings, ContentVersion, EmailTemplate,
     EmailTemplateVersion, FooterSettings, HomepageBanner, InstitutionCategoryConfig, InstitutionSEOOverride,
@@ -340,17 +341,87 @@ class ManagedTextAdmin(SuperAdminOnlyMixin, admin.ModelAdmin):
 
 @admin.register(InstitutionSEOOverride)
 class InstitutionSEOOverrideAdmin(SuperAdminOnlyMixin, admin.ModelAdmin):
+    form = InstitutionSEOOverrideAdminForm
     list_display = ("school", "seo_title", "canonical_path", "updated_at")
     list_filter = ("robots",)
     search_fields = ("school__school_name", "school__slug", "seo_title", "canonical_path")
     autocomplete_fields = ("school",)
+    readonly_fields = (
+        "url_template_pattern",
+        "url_placeholder_reference",
+        "profile_url_preview",
+        "profile_live_preview_link",
+    )
     fieldsets = (
         ("School", {"fields": ("school",)}),
+        (
+            "Profile URL",
+            {
+                "fields": (
+                    "url_template_pattern",
+                    "url_placeholder_reference",
+                    "profile_slug",
+                    "profile_url_preview",
+                    "profile_live_preview_link",
+                ),
+                "description": (
+                    "Profile URLs follow the active school detail template. Only change the "
+                    "{slug} segment here unless you set a full canonical path override below. "
+                    "Listing pages use {listing_slug} from each institution category’s URLs settings."
+                ),
+            },
+        ),
         ("Search and sharing", {"fields": (
             "seo_title", "meta_description", "canonical_path", "robots",
             "open_graph", "twitter_card",
         )}),
     )
+
+    class Media:
+        js = ("website/admin_managed_text.js",)
+
+    @admin.display(description="Active URL template")
+    def url_template_pattern(self, obj):
+        from .services import active_school_detail_pattern
+
+        return active_school_detail_pattern()
+
+    @admin.display(description="Predefined placeholders")
+    def url_placeholder_reference(self, obj):
+        from django.utils.html import format_html
+        from .services import url_placeholder_help_html
+
+        return format_html(
+            "{}{}",
+            url_placeholder_help_html("school_detail"),
+            "<p style=\"margin:0.75rem 0 0;\"><strong>Related listing tokens:</strong> "
+            "<code>{listing_slug}</code>, <code>{country}</code>, <code>{state}</code>, "
+            "<code>{city}</code>, <code>{locality}</code> — configured per category and geography.</p>",
+        )
+
+    @admin.display(description="Resolved profile URL")
+    def profile_url_preview(self, obj):
+        if obj is None or not getattr(obj, "school_id", None):
+            return "Save and select a school first."
+        from .services import school_profile_path_for_school
+
+        return school_profile_path_for_school(obj.school)
+
+    @admin.display(description="Deployed preview")
+    def profile_live_preview_link(self, obj):
+        if obj is None or not getattr(obj, "school_id", None):
+            return "Save and select a school first."
+        from django.utils.html import format_html
+        from .services import build_live_preview_url, school_profile_path_for_school
+
+        path = school_profile_path_for_school(obj.school)
+        url = build_live_preview_url(path)
+        if not url:
+            return "Set Site settings → Frontend base URL (or PUBLIC_FRONTEND_URL)."
+        return format_html(
+            '<a href="{}" target="_blank" rel="noopener">Open live school profile</a>',
+            url,
+        )
 
 
 @admin.register(InstitutionCategoryConfig)
@@ -359,16 +430,26 @@ class InstitutionCategoryConfigAdmin(SuperAdminOnlyMixin, admin.ModelAdmin):
     list_display = ("display_name", "category_key", "contact_call_label", "contact_phone", "is_active", "display_order")
     list_editable = ("contact_phone", "is_active", "display_order")
     search_fields = ("display_name", "category_key", "contact_phone", "contact_call_label")
-    readonly_fields = ("category_key", "school_type_codes", "contact_strip_preview_link")
+    readonly_fields = (
+        "category_key",
+        "school_type_codes",
+        "listing_url_placeholder_reference",
+        "contact_strip_preview_link",
+    )
     fieldsets = (
         (
             "URLs",
             {
-                "fields": ("listing_slug", "canonical_path"),
+                "fields": (
+                    "listing_url_placeholder_reference",
+                    "listing_slug",
+                    "canonical_path",
+                ),
                 "description": (
-                    "Listing slug is the final path segment for typed listings, e.g. "
+                    "Listing slug replaces {listing_slug} in place and directory URLs, e.g. "
                     "/india/maharashtra/pune/{listing_slug}/ or /schools/{listing_slug}/. "
-                    "Legacy slugs (boarding-schools, day-schools, …) redirect automatically."
+                    "School profiles use {slug} on the institution SEO screen. "
+                    "Legacy slugs redirect automatically."
                 ),
             },
         ),
@@ -396,6 +477,13 @@ class InstitutionCategoryConfigAdmin(SuperAdminOnlyMixin, admin.ModelAdmin):
 
     class Media:
         js = ("website/admin_managed_text.js",)
+
+    @admin.display(description="Predefined placeholders")
+    def listing_url_placeholder_reference(self, obj):
+        from django.utils.html import format_html
+        from .services import url_placeholder_help_html
+
+        return format_html(url_placeholder_help_html("place_listing"))
 
     @admin.display(description="Deployed preview (contact strip)")
     def contact_strip_preview_link(self, obj):
@@ -428,13 +516,40 @@ class SocialProfileAdmin(SuperAdminOnlyMixin, admin.ModelAdmin):
 @admin.register(UrlTemplate)
 class UrlTemplateAdmin(SuperAdminOnlyMixin, admin.ModelAdmin):
     list_display = ("name", "pattern", "applicable", "updated_at")
-    readonly_fields = ("key", "preview_url")
-    fields = ("name", "key", "pattern", "applicable", "notes", "preview_url")
+    readonly_fields = ("key", "preview_url", "placeholder_reference", "supported_patterns")
+    fields = (
+        "name",
+        "key",
+        "pattern",
+        "supported_patterns",
+        "placeholder_reference",
+        "applicable",
+        "notes",
+        "preview_url",
+    )
 
-    @admin.display(description="Preview")
+    @admin.display(description="Preview (sample values)")
     def preview_url(self, obj):
         from .services import preview_pattern
         return preview_pattern(obj.pattern) if obj.pattern else ""
+
+    @admin.display(description="Patterns the site can serve")
+    def supported_patterns(self, obj):
+        from .services import SUPPORTED_URL_PATTERNS
+
+        allowed = SUPPORTED_URL_PATTERNS.get(obj.key) if obj else None
+        if not allowed:
+            return "This template key is not mapped to a live route yet."
+        return " · ".join(sorted(allowed))
+
+    @admin.display(description="Predefined placeholders")
+    def placeholder_reference(self, obj):
+        from django.utils.html import format_html
+        from .services import url_placeholder_help_html
+
+        if not obj or not obj.key:
+            return ""
+        return format_html(url_placeholder_help_html(obj.key))
 
 
 class EmailTemplateVersionInline(admin.TabularInline):

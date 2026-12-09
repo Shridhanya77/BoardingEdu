@@ -8,7 +8,6 @@ import {
   schoolProfilePathFromSlugs,
   toSeoSlug,
   withTrailingSlash,
-  type HomeSchoolCategory,
   type SchoolTypeCategory,
 } from "@/lib/seo-slugs";
 import { indiaRegionById, type IndiaRegionId } from "@/lib/india-regions";

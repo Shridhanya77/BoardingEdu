@@ -797,7 +797,10 @@ export default function SchoolDiscovery({ initialFilter, relatedSearches, breadc
   const listingText = (key: string, fallback: string) => cmsText(websiteConfig, key, fallback);
   const profileUrlPattern = schoolDetailUrlPattern(websiteConfig);
   const listingSlugs = useListingSlugConfig();
-  const placeListing = (parts: Parameters<typeof placeListingPath>[0]) => placeListingPath(parts, listingSlugs);
+  const placeListing = useCallback(
+    (parts: Parameters<typeof placeListingPath>[0]) => placeListingPath(parts, listingSlugs),
+    [listingSlugs],
+  );
   const homeSectionOn = (type: string) => publishedSection(homePage, type);
   const orderingLabel = (ordering: NonNullable<SchoolFilters["ordering"]>) => {
     const token = orderingTokenKeys[ordering];
@@ -1382,7 +1385,7 @@ export default function SchoolDiscovery({ initialFilter, relatedSearches, breadc
         }),
       };
     });
-  }, [cities]);
+  }, [cities, placeListing]);
 
   /**
    * Listing chooser cards are built from the static taxonomy so the section is
@@ -1667,6 +1670,7 @@ export default function SchoolDiscovery({ initialFilter, relatedSearches, breadc
     publishedGuides,
     rankedCities,
     relatedSearchItems,
+    placeListing,
   ]);
   const boardCards = useMemo(() => {
     const query = boardSearch.trim().toLocaleLowerCase();
@@ -1930,7 +1934,7 @@ export default function SchoolDiscovery({ initialFilter, relatedSearches, breadc
         }),
         kind: "state",
       }));
-  }, [activeCityId, activeCountryId, activeStateId, cities, geoRegion, homeCategory, locations, schoolType, schoolTypes]);
+  }, [activeCityId, activeCountryId, activeStateId, cities, geoRegion, homeCategory, locations, placeListing, schoolType, schoolTypes]);
 
   useEffect(() => {
     if (!activeCityId) {

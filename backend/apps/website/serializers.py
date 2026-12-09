@@ -522,11 +522,77 @@ class AuditLogSerializer(serializers.ModelSerializer):
 
 class InstitutionSEOOverrideSerializer(serializers.ModelSerializer):
     school_name = serializers.CharField(source="school.school_name", read_only=True)
+    profile_slug = serializers.SlugField(max_length=300, required=False, allow_blank=True)
+    url_template_pattern = serializers.SerializerMethodField()
+    url_placeholders = serializers.SerializerMethodField()
 
     class Meta:
         model = InstitutionSEOOverride
         fields = [
-            "override_id", "school", "school_name", "seo_title", "meta_description",
+            "override_id", "school", "school_name", "profile_slug",
+            "url_template_pattern", "url_placeholders",
+            "seo_title", "meta_description",
             "canonical_path", "robots", "open_graph", "twitter_card", "updated_at",
         ]
-        read_only_fields = ["override_id", "updated_at", "school_name"]
+        read_only_fields = [
+            "override_id",
+            "updated_at",
+            "school_name",
+            "url_template_pattern",
+            "url_placeholders",
+        ]
+        extra_kwargs = {"profile_slug": {"required": False}}
+
+    def get_url_template_pattern(self, obj):
+        from .services import active_school_detail_pattern
+
+        return active_school_detail_pattern()
+
+    def get_url_placeholders(self, obj):
+        from .services import URL_PLACEHOLDER_CATALOG
+
+        return [
+            {"token": token, "description": description}
+            for token, description in URL_PLACEHOLDER_CATALOG.get("school_detail", [])
+        ]
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        data["profile_slug"] = instance.school.slug if instance.school_id else ""
+        return data
+
+    def validate_profile_slug(self, value):
+        from apps.schools.utils import unique_school_slug
+
+        cleaned = (value or "").strip()
+        if not cleaned:
+            return ""
+        school_id = None
+        if self.instance and self.instance.school_id:
+            school_id = self.instance.school_id
+        elif self.initial_data.get("school"):
+            school_id = self.initial_data.get("school")
+        return unique_school_slug(cleaned, school_id)
+
+    def _apply_profile_slug(self, instance, slug_value):
+        slug = (slug_value or "").strip()
+        if not slug or not instance.school_id:
+            return
+        school = instance.school
+        if school.slug == slug:
+            return
+        school.slug = slug
+        school.save(update_fields=["slug"])
+
+    def create(self, validated_data):
+        profile_slug = validated_data.pop("profile_slug", "")
+        instance = super().create(validated_data)
+        self._apply_profile_slug(instance, profile_slug)
+        return instance
+
+    def update(self, instance, validated_data):
+        profile_slug = validated_data.pop("profile_slug", None)
+        instance = super().update(instance, validated_data)
+        if profile_slug is not None:
+            self._apply_profile_slug(instance, profile_slug)
+        return instance

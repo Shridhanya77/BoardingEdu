@@ -60,6 +60,13 @@ class SchoolAdminForm(forms.ModelForm):
         model = School
         fields = "__all__"
 
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["slug"].help_text = (
+            "Profile URL segment ({slug} in the school detail template). "
+            "Changing it creates a redirect from the old public URL."
+        )
+
     def clean_school_code(self):
         return (self.cleaned_data.get("school_code") or "").strip()
 

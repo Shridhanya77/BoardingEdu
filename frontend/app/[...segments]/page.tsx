@@ -244,12 +244,6 @@ function placePath(place: Place) {
   return [place.country.slug, place.state?.slug, place.city?.slug, place.location?.slug].filter(Boolean).map((slug) => toSeoSlug(slug!)).join("/");
 }
 
-function isDayBoardingSegment(segment?: string): boolean {
-  return ["day-boarding-school", "day-boarding-schools"].includes(
-    segment?.toLowerCase().replace(/_/g, "-") ?? "",
-  );
-}
-
 function placeListingHref(
   place: Place,
   category: PlaceListingCategory | null | undefined,
