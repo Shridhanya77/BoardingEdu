@@ -3,6 +3,7 @@ from django.utils import timezone
 from django.utils.html import format_html_join
 
 from .forms import ManagedTextAdminForm
+from .institution_forms import InstitutionCategoryAdminForm
 from .models import (
     Announcement, AuditLog, BrandingSettings, ContentVersion, EmailTemplate,
     EmailTemplateVersion, FooterSettings, HomepageBanner, InstitutionCategoryConfig, InstitutionSEOOverride,
@@ -138,10 +139,17 @@ class WebsitePageAdmin(SuperAdminOnlyMixin, admin.ModelAdmin):
         from django.utils.html import format_html
         from .models import SiteSettings
 
-        base = (SiteSettings.load().frontend_base_url or "").rstrip("/") or "http://localhost:3000"
+        from .services import build_live_preview_url
+
         path = "/" if obj.is_homepage else f"/{obj.slug.strip('/')}/"
-        url = f"{base}{path}"
-        return format_html('<a href="{}" target="_blank" rel="noopener">Open {}</a>', url, url)
+        url = build_live_preview_url(path, cms_section=obj.slug)
+        if not url:
+            return "Set Site settings → Frontend base URL (or PUBLIC_FRONTEND_URL) to your deployed website."
+        return format_html(
+            '<a href="{}" target="_blank" rel="noopener">Open deployed preview</a>'
+            "<p><small>Highlights page content when <code>?cms_section=</code> is supported on the live site.</small></p>",
+            url,
+        )
 
     @admin.action(description="Publish selected pages")
     def publish_selected(self, request, queryset):
@@ -304,13 +312,18 @@ class ManagedTextAdmin(SuperAdminOnlyMixin, admin.ModelAdmin):
         if obj is None or not obj.key:
             return "Save the token to generate a preview link."
         from django.utils.html import format_html
-        from .models import SiteSettings
-        from .services import preview_path_for_managed_text_key
+        from .services import build_live_preview_url, preview_path_for_managed_text_key
 
-        base = (SiteSettings.load().frontend_base_url or "").rstrip("/") or "http://localhost:3000"
         path = preview_path_for_managed_text_key(obj.key)
-        url = f"{base}{path}"
-        return format_html('<a href="{}" target="_blank" rel="noopener">Open {}</a>', url, url)
+        url = build_live_preview_url(path, cms_focus=obj.key)
+        if not url:
+            return "Set Site settings → Frontend base URL (or PUBLIC_FRONTEND_URL) to your deployed website."
+        return format_html(
+            '<a href="{}" target="_blank" rel="noopener">Open deployed preview (highlights this text)</a><br>'
+            '<code style="word-break:break-all">{}</code>',
+            url,
+            url,
+        )
 
     @admin.display(description="Character count")
     def character_count(self, obj):
@@ -342,15 +355,67 @@ class InstitutionSEOOverrideAdmin(SuperAdminOnlyMixin, admin.ModelAdmin):
 
 @admin.register(InstitutionCategoryConfig)
 class InstitutionCategoryConfigAdmin(SuperAdminOnlyMixin, admin.ModelAdmin):
-    list_display = ("display_name", "category_key", "contact_phone", "whatsapp_number", "is_active", "display_order")
+    form = InstitutionCategoryAdminForm
+    list_display = ("display_name", "category_key", "contact_call_label", "contact_phone", "is_active", "display_order")
     list_editable = ("contact_phone", "is_active", "display_order")
-    search_fields = ("display_name", "category_key", "contact_phone")
-    readonly_fields = ("category_key", "school_type_codes")
+    search_fields = ("display_name", "category_key", "contact_phone", "contact_call_label")
+    readonly_fields = ("category_key", "school_type_codes", "contact_strip_preview_link")
     fieldsets = (
+        (
+            "URLs",
+            {
+                "fields": ("listing_slug", "canonical_path"),
+                "description": (
+                    "Listing slug is the final path segment for typed listings, e.g. "
+                    "/india/maharashtra/pune/{listing_slug}/ or /schools/{listing_slug}/. "
+                    "Legacy slugs (boarding-schools, day-schools, …) redirect automatically."
+                ),
+            },
+        ),
         ("Category", {"fields": ("category_key", "school_type_codes", "display_name", "title", "heading", "subtitle", "description", "is_active", "display_order")}),
-        ("Contact", {"fields": ("contact_phone", "whatsapp_number", "enquiry_email", "show_contact", "cta_text", "cta_url")}),
-        ("SEO", {"fields": ("seo_title", "meta_description", "canonical_path")}),
+        (
+            "Contact strip",
+            {
+                "fields": (
+                    "contact_call_label",
+                    "contact_phone",
+                    "whatsapp_number",
+                    "enquiry_email",
+                    "show_contact",
+                    "contact_strip_preview_link",
+                ),
+                "description": (
+                    'The floating strip shows “{contact_call_label}: {phone}” on listing pages for this category '
+                    '(e.g. change “Call for Admission” to “Contact”). Max 40 characters for the label.'
+                ),
+            },
+        ),
+        ("CTA", {"fields": ("cta_text", "cta_url")}),
+        ("SEO", {"fields": ("seo_title", "meta_description")}),
     )
+
+    class Media:
+        js = ("website/admin_managed_text.js",)
+
+    @admin.display(description="Deployed preview (contact strip)")
+    def contact_strip_preview_link(self, obj):
+        if obj is None or not obj.category_key:
+            return "Save the category first."
+        from .services import build_live_preview_url, preview_path_for_institution_category
+
+        path = preview_path_for_institution_category(obj.category_key)
+        url = build_live_preview_url(
+            path,
+            cms_category=obj.category_key,
+            cms_category_field="contact_call_label",
+        )
+        if not url:
+            return "Set Site settings → Frontend base URL (or PUBLIC_FRONTEND_URL) to your deployed website."
+        from django.utils.html import format_html
+        return format_html(
+            '<a href="{}" target="_blank" rel="noopener">Open live site and highlight contact label</a>',
+            url,
+        )
 
 
 @admin.register(SocialProfile)

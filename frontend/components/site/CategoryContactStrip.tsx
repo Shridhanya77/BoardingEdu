@@ -30,11 +30,21 @@ export default function CategoryContactStrip() {
   const digits = phone.replace(/\D/g, "");
   const telNumber = digits.length === 10 ? `+91${digits}` : `+${digits}`;
   const tel = category?.tel_url || `tel:${telNumber}`;
+  const callLabel = (category?.contact_call_label || "").trim() || "Call for Admission";
   return (
-    <aside className="category-contact-strip" aria-label="Call for Admission">
-      <a href={tel} aria-label={`Call for Admission at ${phone}`}>
+    <aside
+      className="category-contact-strip"
+      aria-label={callLabel}
+      data-cms-category={categoryKey ?? undefined}
+      data-cms-category-field="contact_call_label"
+    >
+      <a href={tel} aria-label={`${callLabel} at ${phone}`}>
         <Phone size={22} aria-hidden="true" />
-        <span>Call for Admission: {phone}</span>
+        <span>
+          {callLabel}
+          {": "}
+          {phone}
+        </span>
       </a>
     </aside>
   );

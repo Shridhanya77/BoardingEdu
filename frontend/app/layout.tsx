@@ -14,6 +14,9 @@ import { ToastProvider } from "@/components/ui/Toast";
 import { organizationJsonLd, websiteJsonLd } from "@/lib/structured-data";
 import { loadPublicWebsiteConfig, metadataFromWebsiteConfig } from "@/lib/cms-metadata";
 import MaintenanceGate from "@/components/site/MaintenanceGate";
+import CmsFocusHighlighter from "@/components/site/CmsFocusHighlighter";
+import { ListingSlugProvider } from "@/lib/listing-slug-context";
+import { Suspense } from "react";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -65,10 +68,14 @@ export default function RootLayout({
         */}
         <AuthProvider>
           <SearchExperienceProvider>
+            <ListingSlugProvider>
             <ToastProvider>
               <JsonLd data={organizationJsonLd()} />
               <JsonLd data={websiteJsonLd()} />
               <NavBar />
+              <Suspense fallback={null}>
+                <CmsFocusHighlighter />
+              </Suspense>
               <CategoryContactStrip />
               <GlobalSearchPalette />
               <MaintenanceGate>{children}</MaintenanceGate>
@@ -76,6 +83,7 @@ export default function RootLayout({
               <PublicSiteFooter />
               <MobileTabBar />
             </ToastProvider>
+            </ListingSlugProvider>
           </SearchExperienceProvider>
         </AuthProvider>
       </body>

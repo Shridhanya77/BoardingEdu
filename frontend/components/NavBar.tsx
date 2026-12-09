@@ -16,6 +16,7 @@ import { useAuth, dashboardPathForRole } from "@/lib/auth";
 import type { UserRole } from "@/lib/api";
 import { usePreservedSidebarScroll } from "@/lib/use-preserved-sidebar-scroll";
 import { schoolDirectoryPath } from "@/lib/school-urls";
+import { useListingSlugConfig } from "@/lib/listing-slug-context";
 import { requestSearchPalette } from "@/lib/search-palette";
 import { INDIA_REGION_PICKER_REQUEST_EVENT } from "@/lib/india-regions";
 import CounsellingModal from "@/components/home/CounsellingModal";
@@ -96,6 +97,7 @@ export default function NavBar() {
   const router = useRouter();
   const { user, status, logout } = useAuth();
   const websiteConfig = useWebsiteConfig();
+  const listingSlugs = useListingSlugConfig();
 
   const [menuOpen, setMenuOpen] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
@@ -240,8 +242,8 @@ export default function NavBar() {
     `${pathname}:${mobileNavOpen}`,
   );
   const mobileExploreOptions = [
-    { label: "Day Schools", href: schoolDirectoryPath("day-school") },
-    { label: "Boarding Schools", href: schoolDirectoryPath("residential-school") },
+    { label: "Day Schools", href: schoolDirectoryPath("day-school", listingSlugs) },
+    { label: "Boarding Schools", href: schoolDirectoryPath("residential-school", listingSlugs) },
   ];
   const showCounselling = !role || role === "PARENT";
   const dashboardHref = user ? dashboardPathForRole(user.role) : "/";

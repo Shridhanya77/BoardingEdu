@@ -15,6 +15,7 @@ import type {
 import { toSeoSlug, type HomeSchoolCategory } from "@/lib/seo-slugs";
 import { boardListingPath, placeListingPath, schoolDirectoryPath } from "@/lib/school-urls";
 import { SITE_EMAIL, SITE_PHONE, SITE_PHONE_DISPLAY } from "@/lib/site";
+import { useListingSlugConfig } from "@/lib/listing-slug-context";
 import { useWebsiteConfig } from "@/lib/website-config";
 
 type Props = {
@@ -64,13 +65,14 @@ function uniqueBy<T>(items: T[], keyOf: (item: T) => string): T[] {
 function categoryHref(
   cat: Category,
   pathParts: { countrySlug: string; stateSlug?: string | null; citySlug?: string | null },
+  listingSlugs: Parameters<typeof placeListingPath>[1],
 ): string {
   return placeListingPath({
     countrySlug: pathParts.countrySlug,
     stateSlug: pathParts.stateSlug,
     citySlug: pathParts.citySlug,
     category: cat.category,
-  });
+  }, listingSlugs);
 }
 
 export default function SiteFooterSeo({
@@ -85,6 +87,7 @@ export default function SiteFooterSeo({
   const [openPanels, setOpenPanels] = useState<Record<string, boolean>>({});
   const [openStates, setOpenStates] = useState<Record<string, boolean>>({});
   const websiteConfig = useWebsiteConfig();
+  const listingSlugs = useListingSlugConfig();
 
   useEffect(() => {
     if (!showCallbackDock) setCallbackOpen(false);
@@ -213,6 +216,7 @@ export default function SiteFooterSeo({
                             stateSlug: state.stateSlug,
                             citySlug: city.slug,
                           },
+                          listingSlugs,
                         )}
                       >
                         {city.city_name}
@@ -244,7 +248,7 @@ export default function SiteFooterSeo({
           <ul className="footer-flat-list footer-flat-list--boards">
             {topBoards.map((board) => (
               <li key={board.board_id}>
-                <Link href={boardListingPath(board.slug)}>{board.board_name}</Link>
+                <Link href={boardListingPath(board.slug, null, listingSlugs)}>{board.board_name}</Link>
               </li>
             ))}
           </ul>
@@ -265,7 +269,7 @@ export default function SiteFooterSeo({
                     countrySlug: city.country_slug ?? city.country_name,
                     stateSlug: city.state_slug ?? city.state_name,
                     citySlug: city.slug,
-                  })}
+                  }, listingSlugs)}
                 >
                   {city.city_name}
                 </Link>
@@ -290,7 +294,7 @@ export default function SiteFooterSeo({
                   { href: "/counselling/", label: "Counselling", external: false, openInNewTab: false },
                   { href: "/reviews/", label: "Reviews", external: false, openInNewTab: false },
                   { href: "/compare/", label: "Compare Schools", external: false, openInNewTab: false },
-                  { href: schoolDirectoryPath(), label: "All Schools", external: false, openInNewTab: false },
+                  { href: schoolDirectoryPath(undefined, listingSlugs), label: "All Schools", external: false, openInNewTab: false },
                   { href: "/privacy/", label: "Privacy Policy", external: false, openInNewTab: false },
                   { href: "/terms/", label: "Terms of Use", external: false, openInNewTab: false },
                 ]

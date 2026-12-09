@@ -1,23 +1,27 @@
+"use client";
+
 import Link from "next/link";
 import { ArrowRight, GraduationCap, House } from "lucide-react";
 import { schoolDirectoryPath } from "@/lib/school-urls";
-
-const categories = [
-  {
-    href: schoolDirectoryPath("day-school"),
-    title: "Day Schools",
-    text: "Explore schools where students travel home after class.",
-    Icon: GraduationCap,
-  },
-  {
-    href: schoolDirectoryPath("residential-school"),
-    title: "Boarding Schools",
-    text: "Explore day boarding and full boarding schools across India.",
-    Icon: House,
-  },
-] as const;
+import { useListingSlugConfig } from "@/lib/listing-slug-context";
 
 export default function CategoryBrowse() {
+  const listingSlugs = useListingSlugConfig();
+  const categories = [
+    {
+      href: schoolDirectoryPath("day-school", listingSlugs),
+      title: "Day Schools",
+      text: "Explore schools where students travel home after class.",
+      Icon: GraduationCap,
+    },
+    {
+      href: schoolDirectoryPath("residential-school", listingSlugs),
+      title: "Boarding Schools",
+      text: "Explore day boarding and full boarding schools across India.",
+      Icon: House,
+    },
+  ] as const;
+
   return (
     <section className="home-section category-browse" id="explore-categories" aria-labelledby="category-browse-heading">
       <div className="home-section__heading home-section__heading--centered">

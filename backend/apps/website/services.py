@@ -68,6 +68,116 @@ def preview_path_for_managed_text_key(key: str) -> str:
             return path
     return "/"
 
+
+DEFAULT_CATEGORY_LISTING_SLUGS = {
+    "BOARDING_SCHOOLS": "boarding-schools",
+    "DAY_SCHOOLS": "day-schools",
+    "DAY_BOARDING_SCHOOLS": "day-boarding-schools",
+}
+
+RESERVED_LISTING_SLUGS = frozenset({
+    "enquiry", "sitemap.xml", "board", "search", "home",
+})
+
+INSTITUTION_CATEGORY_PREVIEW_PATHS = {
+    "BOARDING_SCHOOLS": "/schools/boarding-schools/",
+    "DAY_SCHOOLS": "/schools/day-schools/",
+    "DAY_BOARDING_SCHOOLS": "/schools/",
+    "ENGINEERING_COLLEGES": "/colleges/engineering/",
+    "MANAGEMENT_COLLEGES": "/colleges/management/",
+}
+
+INSTITUTION_CATEGORY_TEXT_LIMITS = {
+    "contact_call_label": 40,
+    "cta_text": 25,
+    "display_name": 40,
+    "heading": 70,
+    "subtitle": 90,
+}
+
+
+def public_frontend_base_url() -> str:
+    """Deployed site URL for admin live preview (never guess localhost if production is configured)."""
+    from django.conf import settings as django_settings
+
+    from .models import SiteSettings
+
+    site = SiteSettings.load()
+    for candidate in (
+        site.frontend_base_url,
+        site.website_url,
+        site.canonical_url,
+    ):
+        raw = (candidate or "").strip()
+        if raw.startswith("http://") or raw.startswith("https://"):
+            return raw.rstrip("/")
+    env_url = (getattr(django_settings, "PUBLIC_FRONTEND_URL", "") or "").strip()
+    if env_url.startswith("http"):
+        return env_url.rstrip("/")
+    return ""
+
+
+def build_live_preview_url(
+    path: str,
+    *,
+    cms_focus: str = "",
+    cms_section: str = "",
+    cms_category: str = "",
+    cms_category_field: str = "",
+) -> str:
+    from urllib.parse import quote, urlencode
+
+    base = public_frontend_base_url()
+    if not base:
+        return ""
+    normalized = path if path.startswith("/") else f"/{path}"
+    params = {}
+    if cms_focus:
+        params["cms_focus"] = cms_focus
+    if cms_section:
+        params["cms_section"] = cms_section
+    if cms_category:
+        params["cms_category"] = cms_category
+    if cms_category_field:
+        params["cms_category_field"] = cms_category_field
+    query = urlencode(params, quote_via=quote) if params else ""
+    return f"{base}{normalized}{('?' + query) if query else ''}"
+
+
+def preview_path_for_institution_category(category_key: str) -> str:
+    return INSTITUTION_CATEGORY_PREVIEW_PATHS.get(category_key, "/schools/")
+
+
+def default_listing_slug_for_category(category_key: str) -> str:
+    return DEFAULT_CATEGORY_LISTING_SLUGS.get(category_key, "schools")
+
+
+def validate_listing_slug(value: str, category_key: str = "") -> str:
+    import re
+
+    cleaned = (value or "").strip().lower().replace("_", "-")
+    if not cleaned and category_key:
+        cleaned = default_listing_slug_for_category(category_key)
+    if not cleaned:
+        raise DRFValidationError("Enter a URL segment for this category.")
+    if not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", cleaned):
+        raise DRFValidationError("Use lowercase letters, numbers, and hyphens only.")
+    if cleaned in RESERVED_LISTING_SLUGS:
+        raise DRFValidationError(f"{cleaned!r} is reserved and cannot be used as a listing slug.")
+    if len(cleaned) > 48:
+        raise DRFValidationError("Character limit reached. Maximum allowed: 48 characters.")
+    return cleaned
+
+
+def validate_institution_category_text(field: str, value: str) -> str:
+    cleaned = (value or "").strip()
+    limit = INSTITUTION_CATEGORY_TEXT_LIMITS.get(field)
+    if limit and len(cleaned) > limit:
+        raise DRFValidationError(
+            f"Character limit reached. Maximum allowed: {limit} characters."
+        )
+    return cleaned
+
 OTP_TEMPLATE_KEYS = {
     "register": "email_verification_otp",
     "login": "login_otp",

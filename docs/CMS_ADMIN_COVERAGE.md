@@ -1,0 +1,104 @@
+# CMS admin coverage — what Super Admin can change today
+
+Use this checklist when asking “can admin change X on the live site?”  
+**Yes** = editable in Django Super Admin and wired to the frontend.  
+**Partial** = some strings or only via a related model.  
+**No** = hardcoded or owned by another app (schools, blogs, etc.).
+
+## Global setup (required for live preview)
+
+| Setting | Admin location | Purpose |
+|---------|----------------|---------|
+| Deployed site URL | **Website → Site settings → Frontend base URL** (or env `PUBLIC_FRONTEND_URL`) | Live preview opens production/staging, not localhost |
+| Contact strip on/off | Site settings → Show contact strip | Hides category contact floater |
+
+Preview links append query params: `cms_focus` (managed text), `cms_category` + `cms_category_field` (institution category), `cms_section` (page slug). The live site scrolls and highlights the matching element.
+
+---
+
+## Institution categories (`/admin/website/institutioncategoryconfig/`)
+
+| Field | Frontend | Editable |
+|-------|----------|----------|
+| **Listing slug** | Final URL segment for typed listings (e.g. `/india/.../schools/` instead of `boarding-schools/`); nav, discovery, board/region paths, legacy slug redirects | **Yes** |
+| **Contact call label** | Floating strip: “{label}: {phone}” | **Yes** |
+| Contact phone / WhatsApp | Strip + category API | **Yes** |
+| show_contact | Strip visibility per category | **Yes** |
+| display_name, heading, subtitle, description | Category tiles / college pages (where wired) | **Yes** |
+| CTA text / URL | College listing CTA | **Yes** |
+| SEO title, meta description, canonical_path | Route metadata (college routes) | **Yes** |
+
+**Listing slug:** Edit under the **URLs** fieldset on each institution category (Boarding Schools, Day Schools, Day Boarding Schools, etc.). Use lowercase letters, numbers, and hyphens only. Saving creates a redirect from `/schools/{old-slug}/` to `/schools/{new-slug}/`; place URLs such as `/india/maharashtra/pune/boarding-schools/` automatically redirect to the new segment when users visit old links.
+
+**Not** on category admin: global nav/footer (see below).
+
+---
+
+## Managed text tokens (`/admin/website/managedtext/`)
+
+Groups in code (`text_registry.py`). Limits are fixed in code.
+
+| Group | Example keys | Wired on site |
+|-------|----------------|---------------|
+| Homepage | `home.hero.*`, `home.compare.*`, … | **Yes** (`SchoolDiscovery` home) |
+| School listing | `listing.filters.*`, `listing.card.*`, toolbar | **Yes** |
+| School profile | `profile.panel.*`, disclaimer | **Partial** (section headings; body from school API) |
+| Compare | `compare.*` | **Partial** (main chrome; table rows still hardcoded) |
+| Counselling | `counselling.form.*` | **Partial** |
+| Reviews | `reviews.page.*` | **Yes** (page title/description) |
+| Auth | `auth.login.*` | **Partial** (login shell; errors hardcoded) |
+| Fee calculator | `fee.calculator.*` | **Partial** (hero only) |
+| College listing | `college.*` | **Yes** (shell) |
+| Navigation | `nav.*` | **Partial** (some labels; menu items = Navigation) |
+| Theme components | `style.*` (colours) | **Partial** (compare/login/college/listing colours) |
+
+Tokens **not** in registry cannot be edited via Managed Text until added in code (by design).
+
+---
+
+## Other website admin models
+
+| Model | What it controls | Coverage |
+|-------|------------------|----------|
+| **Branding** | Logos, colours, fonts | **Yes** (header/footer/button CSS vars) |
+| **Footer settings** | Footer copy, contact | **Yes** |
+| **Navigation menus** | Labels, URLs, order | **Yes** |
+| **Website pages + sections** | About, contact, counselling templates | **Yes** (CMSPageRenderer) |
+| **SEO settings** | Per-path title/description | **Yes** (static routes) |
+| **Institution SEO override** | Per-school title, canonical, robots | **Yes** (school profile metadata) |
+| **Redirects / URL templates** | Redirects; allowed URL patterns | **Yes** (patterns only if frontend serves them) |
+| **Homepage banners** | Promotional banners | **Yes** |
+| **Legal documents** | Privacy, terms | **Yes** (legal API) |
+| **Email templates** | OTP emails | **Yes** (backend email only) |
+
+---
+
+## Not CMS-managed (by design)
+
+| Area | Why |
+|------|-----|
+| Individual school facts (fees, facilities, photos) | School / institution dashboard + `schools` API |
+| Blog posts | `blogs` app |
+| Guides (API content) | Guide content API |
+| Parent/school/staff dashboard UI | Mostly hardcoded |
+| Compare table row labels, fee form field labels | Not yet tokenised |
+| Validation / API error messages | Code |
+| School FAQ items on homepage | Schools FAQ API |
+
+---
+
+## How to verify a change
+
+1. Set **Frontend base URL** to your deployed Next.js URL.  
+2. Publish the change (Managed Text → Published; category → save).  
+3. Open **Deployed preview** link in admin (or wait ~30s on site).  
+4. For text tokens, use preview with `?cms_focus=<key>` to see the highlight.
+
+---
+
+## Gaps to close next (if you want 100% copy control)
+
+1. Tokenise compare table, fee calculator form, signup/reset-password.  
+2. Add `data-cms-key` to remaining `cmsText()` call sites (not only `CmsText` component).  
+3. Dashboard label groups in `text_registry`.  
+4. Optional: institution category WhatsApp strip label (same pattern as `contact_call_label`).

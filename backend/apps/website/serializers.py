@@ -416,9 +416,47 @@ class InstitutionCategoryConfigSerializer(serializers.ModelSerializer):
         return normalize_public_phone(value)
 
     def validate_display_name(self, value):
-        if len(value) > 40:
-            raise serializers.ValidationError("Keep the display name within 40 characters.")
-        return value
+        from .services import validate_institution_category_text
+        return validate_institution_category_text("display_name", value)
+
+    def validate_contact_call_label(self, value):
+        from .services import validate_institution_category_text
+        return validate_institution_category_text("contact_call_label", value) or "Call for Admission"
+
+    def validate_cta_text(self, value):
+        from .services import validate_institution_category_text
+        return validate_institution_category_text("cta_text", value)
+
+    def validate_heading(self, value):
+        from .services import validate_institution_category_text
+        return validate_institution_category_text("heading", value)
+
+    def validate_subtitle(self, value):
+        from .services import validate_institution_category_text
+        return validate_institution_category_text("subtitle", value)
+
+    def validate_listing_slug(self, value):
+        from .services import validate_listing_slug
+
+        category_key = getattr(self.instance, "category_key", None) or self.initial_data.get("category_key", "")
+        return validate_listing_slug(value, str(category_key))
+
+    def validate(self, attrs):
+        attrs = super().validate(attrs)
+        from .models import InstitutionCategoryConfig
+        from .services import validate_listing_slug
+
+        listing_slug = attrs.get(
+            "listing_slug",
+            getattr(self.instance, "listing_slug", "") if self.instance else "",
+        )
+        category_key = getattr(self.instance, "category_key", None) or attrs.get("category_key")
+        slug = validate_listing_slug(listing_slug, str(category_key or ""))
+        qs = InstitutionCategoryConfig.objects.exclude(pk=getattr(self.instance, "pk", None))
+        if qs.filter(listing_slug=slug).exists():
+            raise serializers.ValidationError({"listing_slug": "This URL segment is already used by another category."})
+        attrs["listing_slug"] = slug
+        return attrs
 
 
 class SocialProfileSerializer(serializers.ModelSerializer):

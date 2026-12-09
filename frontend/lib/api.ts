@@ -1413,12 +1413,14 @@ export type WebsiteCategory = {
   heading: string;
   description: string;
   contact_phone: string;
+  contact_call_label?: string;
   whatsapp_number: string;
   tel_url: string;
   whatsapp_url: string;
   show_contact: boolean;
   is_active: boolean;
   canonical_path: string;
+  listing_slug?: string;
   cta_text?: string;
   cta_url?: string;
   title?: string;

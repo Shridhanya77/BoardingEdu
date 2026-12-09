@@ -34,6 +34,7 @@ import ContactCategoryMarker from "@/components/site/ContactCategoryMarker";
 import HomepageBanners from "@/components/site/HomepageBanners";
 import CMSPageRenderer from "@/components/CMSPageRenderer";
 import { boardListingPath, placeListingPath } from "@/lib/school-urls";
+import { loadListingSlugs } from "@/lib/load-listing-slugs";
 import { schoolProfileFaqs } from "@/lib/school-faqs";
 import { faqJsonLd, schoolJsonLd } from "@/lib/structured-data";
 import SchoolFaqList from "./SchoolFaqList";
@@ -213,10 +214,11 @@ export default async function SchoolProfile({
   const selectedBoard = school.boards_detail.length === 1
     ? school.boards_detail[0]
     : school.boards_detail.find((board) => board.board_id === selectedBoardId) ?? null;
-  const [reviewData, nearbySchools, recommendedSchools] = await Promise.all([
+  const [reviewData, nearbySchools, recommendedSchools, listingSlugs] = await Promise.all([
     loadReviewData(school.school_id),
     loadNearbySchools(school, selectedBoard),
     loadPopularRecommendations(school, selectedBoard),
+    loadListingSlugs(),
   ]);
   const nearbyFeaturedSchools = nearbySchools?.items
     .filter((item) => item.is_featured)
@@ -255,22 +257,22 @@ export default async function SchoolProfile({
     ...(selectedBoard
       ? [{
           label: `${selectedBoard.board_name} ${categoryLabel}`,
-          href: boardListingPath(selectedBoard.slug, homeCategory),
+          href: boardListingPath(selectedBoard.slug, homeCategory, listingSlugs),
         }]
       : []),
     ...(homeCategory
       ? [{
           label: `${categoryLabel} in ${cityName}`,
-          href: placeListingPath({ ...cityPlace, category: homeCategory }),
+          href: placeListingPath({ ...cityPlace, category: homeCategory }, listingSlugs),
         }]
       : []),
-    { label: `More schools in ${cityName}`, href: placeListingPath(cityPlace) },
+    { label: `More schools in ${cityName}`, href: placeListingPath(cityPlace, listingSlugs) },
     {
       label: `Schools in ${stateName}`,
       href: placeListingPath({
         countrySlug: school.country_detail.slug,
         stateSlug: school.state_detail.slug,
-      }),
+      }, listingSlugs),
     },
     ...(school.location_detail
       ? [{
@@ -278,7 +280,7 @@ export default async function SchoolProfile({
           href: placeListingPath({
             ...cityPlace,
             locationSlug: school.location_detail.slug,
-          }),
+          }, listingSlugs),
         }]
       : []),
   ];
@@ -766,7 +768,7 @@ export default async function SchoolProfile({
                 </div>
                 <Link
                   className="school-detail-recommendations__all"
-                  href={placeListingPath({ ...cityPlace, category: homeCategory })}
+                  href={placeListingPath({ ...cityPlace, category: homeCategory }, listingSlugs)}
                 >
                   Explore schools in {cityName} <ArrowRight size={14} aria-hidden="true" />
                 </Link>

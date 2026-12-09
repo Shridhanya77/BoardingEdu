@@ -247,6 +247,61 @@ class WebsiteControlCenterTests(TestCase):
         self.assertEqual(response.status_code, 400)
         self.assertIn("Maximum allowed", str(response.json()))
 
+    def test_institution_category_contact_label_in_public_config(self):
+        from .models import InstitutionCategoryConfig
+
+        category = InstitutionCategoryConfig.objects.get(category_key="DAY_SCHOOLS")
+        category.contact_call_label = "Contact"
+        category.save(update_fields=["contact_call_label"])
+        response = self.client.get("/api/website/public/config/")
+        match = next(item for item in response.json()["categories"] if item["category_key"] == "DAY_SCHOOLS")
+        self.assertEqual(match["contact_call_label"], "Contact")
+
+    def test_institution_category_listing_slug_in_public_config(self):
+        from .models import InstitutionCategoryConfig, RedirectRule
+
+        category = InstitutionCategoryConfig.objects.get(category_key="BOARDING_SCHOOLS")
+        previous = category.listing_slug
+        category.listing_slug = "schools"
+        category.save()
+        response = self.client.get("/api/website/public/config/")
+        match = next(item for item in response.json()["categories"] if item["category_key"] == "BOARDING_SCHOOLS")
+        self.assertEqual(match["listing_slug"], "schools")
+        self.assertTrue(
+            RedirectRule.objects.filter(
+                source_path=f"/schools/{previous}/",
+                destination_path="/schools/schools/",
+            ).exists(),
+        )
+        category.listing_slug = previous
+        category.save(update_fields=["listing_slug"])
+
+    def test_institution_category_listing_slug_unique(self):
+        from .models import InstitutionCategoryConfig
+
+        boarding = InstitutionCategoryConfig.objects.get(category_key="BOARDING_SCHOOLS")
+        self.client.force_authenticate(self.super_admin)
+        response = self.client.patch(
+            f"/api/website/categories/{boarding.category_key}/",
+            {"listing_slug": InstitutionCategoryConfig.objects.get(category_key="DAY_SCHOOLS").listing_slug},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("already used", str(response.json()))
+
+    def test_institution_category_contact_label_limit(self):
+        from .models import InstitutionCategoryConfig
+
+        category = InstitutionCategoryConfig.objects.get(category_key="DAY_SCHOOLS")
+        self.client.force_authenticate(self.super_admin)
+        response = self.client.patch(
+            f"/api/website/categories/{category.category_key}/",
+            {"contact_call_label": "X" * 41},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("Maximum allowed", str(response.json()))
+
     def test_institution_seo_override_exposed_on_school_detail(self):
         from apps.schools.models import School
 

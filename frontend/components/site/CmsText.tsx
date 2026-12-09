@@ -18,5 +18,9 @@ export default function CmsText({
 }) {
   const config = useWebsiteConfig();
   const Tag = as || "span";
-  return <Tag className={className}>{children ?? cmsText(config, token, fallback)}</Tag>;
+  return (
+    <Tag className={className} data-cms-key={token}>
+      {children ?? cmsText(config, token, fallback)}
+    </Tag>
+  );
 }

@@ -14,10 +14,17 @@ import {
 } from "@/lib/seo-slugs";
 import { loadPublicWebsiteConfig } from "@/lib/cms-metadata";
 import { schoolDetailUrlPattern } from "@/lib/cms-helpers";
+import {
+  canonicalTypedListingRedirect,
+  DEFAULT_LISTING_SLUG_CONFIG,
+  homeSchoolCategoryFromListingSlug,
+  type ListingSlugConfig,
+} from "@/lib/listing-slugs";
+import { loadListingSlugs } from "@/lib/load-listing-slugs";
 import SchoolProfile, { schoolProfilePath } from "@/components/SchoolProfile";
 import SchoolDiscovery from "@/components/SchoolDiscovery";
 import { listingCopy, pageMetadata } from "@/lib/seo";
-import { boardListingPath, indiaRegionBoardListingPath, indiaRegionListingPath, schoolDirectoryPath, schoolSearchPath, withCategorySegment } from "@/lib/school-urls";
+import { boardListingPath, indiaRegionBoardListingPath, indiaRegionListingPath, placeListingPath, schoolDirectoryPath, schoolSearchPath, withCategorySegment } from "@/lib/school-urls";
 import { isSchoolSectionId, schoolSectionPath, schoolSectionSeo, type SchoolSectionId } from "@/lib/school-sections";
 import { breadcrumbJsonLd } from "@/lib/structured-data";
 import JsonLd from "@/components/JsonLd";
@@ -43,7 +50,11 @@ type Props = {
   };
 };
 
-function placeBreadcrumbs(place: Place, category?: PlaceListingCategory) {
+function placeBreadcrumbs(
+  place: Place,
+  category?: PlaceListingCategory,
+  listingSlugs: ListingSlugConfig = DEFAULT_LISTING_SLUG_CONFIG,
+) {
   const country = toSeoSlug(place.country.slug);
   const items = [
     { name: "Home", url: "/" },
@@ -70,7 +81,7 @@ function placeBreadcrumbs(place: Place, category?: PlaceListingCategory) {
         : category === "day-boarding-school"
           ? "Day Boarding Schools"
           : "Boarding Schools",
-      url: placeListingPath(place, category),
+      url: placeListingHref(place, category, listingSlugs),
     });
   }
   return items;
@@ -121,6 +132,23 @@ async function resolveHomeTypes(category: HomeSchoolCategory): Promise<SchoolTyp
   const types = allTypes.filter((type) => ids.has(type.school_type_id));
   if (!types.length) notFound();
   return types;
+}
+
+function isHomeSchoolCategory(
+  category: PlaceListingCategory | null | undefined,
+): category is HomeSchoolCategory {
+  return category === "day-school" || category === "residential-school";
+}
+
+async function resolveListingTypes(category: PlaceListingCategory): Promise<SchoolTypeListItem[]> {
+  if (category === "day-boarding-school") return resolveTypes("day-boarding-school");
+  return resolveHomeTypes(category);
+}
+
+function discoveryHomeCategory(
+  category: PlaceListingCategory | null | undefined,
+): HomeSchoolCategory | undefined {
+  return isHomeSchoolCategory(category) ? category : undefined;
 }
 
 async function findActiveBoard(slug: string): Promise<BoardListItem | undefined> {
@@ -190,6 +218,7 @@ function listingRedirectTarget(
   path: string,
   category: PlaceListingCategory | null,
   searchParams: Props["searchParams"],
+  listingSlugs: ListingSlugConfig,
 ): string {
   const query = new URLSearchParams();
   Object.entries(searchParams ?? {}).forEach(([key, value]) => {
@@ -201,8 +230,8 @@ function listingRedirectTarget(
     (Array.isArray(value) ? value : [value]).forEach((item) => query.append(key, item));
   });
   const base = category === "day-boarding-school"
-    ? withTrailingSlash(`${path}/day-boarding-schools`)
-    : withCategorySegment(path, category);
+    ? withTrailingSlash(`${path}/${listingSlugs.dayBoarding}`)
+    : withCategorySegment(path, category, listingSlugs);
   const qs = query.toString();
   return qs ? `${base}${base.includes("?") ? "&" : "?"}${qs}` : base;
 }
@@ -221,12 +250,21 @@ function isDayBoardingSegment(segment?: string): boolean {
   );
 }
 
-function placeListingPath(place: Place, category?: PlaceListingCategory | null): string {
-  const path = `/${placePath(place)}`;
-  if (category === "day-boarding-school") {
-    return withTrailingSlash(`${path}/day-boarding-schools`);
-  }
-  return withCategorySegment(path, category);
+function placeListingHref(
+  place: Place,
+  category: PlaceListingCategory | null | undefined,
+  listingSlugs: ListingSlugConfig,
+): string {
+  return placeListingPath(
+    {
+      countrySlug: place.country.slug,
+      stateSlug: place.state?.slug,
+      citySlug: place.city?.slug,
+      locationSlug: place.location?.slug,
+      category,
+    },
+    listingSlugs,
+  );
 }
 
 function placeLabel(place: Place) {
@@ -236,6 +274,7 @@ function placeLabel(place: Place) {
 function relatedSearchesFor(
   place: Place,
   options: { currentCategory?: PlaceListingCategory | null; includeBase?: boolean },
+  listingSlugs: ListingSlugConfig = DEFAULT_LISTING_SLUG_CONFIG,
 ) {
   if (options.currentCategory) return [];
   const label = placeLabel(place);
@@ -249,7 +288,7 @@ function relatedSearchesFor(
   for (const option of categories) {
     candidates.push({
       label: `${option.label} in ${label}`,
-      href: withCategorySegment(`/${placePath(place)}`, option.category),
+      href: withCategorySegment(`/${placePath(place)}`, option.category, listingSlugs),
     });
   }
   const seen = new Set<string>();
@@ -386,6 +425,7 @@ function unavailableMetadata(title: string): Metadata {
 
 export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
   const segments = params.segments ?? [];
+  const listingSlugs = await loadListingSlugs();
   const enquiryRoute = segments[segments.length - 1]?.toLowerCase() === "enquiry";
   if (segments[segments.length - 1]?.toLowerCase() === "sitemap.xml") {
     return { title: "Sitemap | BoardingEdu", robots: { index: false, follow: true } };
@@ -418,12 +458,12 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
       });
     }
   }
-  const boardMetaCategory = homeSchoolCategoryFromValue(segments[2]?.toLowerCase());
+  const boardMetaCategory = homeSchoolCategoryFromListingSlug(segments[2], listingSlugs);
   if (segments[0] === "board" && (segments.length === 2 || (segments.length === 3 && Boolean(boardMetaCategory)))) {
     try {
       const board = await findActiveBoard(segments[1]);
       if (board) {
-        const homeCategory = boardMetaCategory ?? homeSchoolCategoryFromValue(searchParams?.home_category);
+        const homeCategory = boardMetaCategory ?? requestedListingCategory(searchParams);
         const categoryLabel = homeCategory === "day-school"
           ? "Day School"
           : homeCategory === "residential-school"
@@ -433,7 +473,7 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
         return pageMetadata({
           title: copy.title,
           description: copy.description,
-          path: boardListingPath(board.slug, homeCategory),
+          path: boardListingPath(board.slug, homeCategory, listingSlugs),
           keywords: [board.board_name, `${board.board_name} schools in India`],
         });
       }
@@ -481,14 +521,14 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
   }
   // Typed directory listing: /schools/{day-schools|boarding-schools}/.
   if (segments[0] === "schools" && segments.length === 2) {
-    const directoryCategory = homeSchoolCategoryFromValue(segments[1]?.toLowerCase());
-    if (directoryCategory) {
+    const directoryCategory = homeSchoolCategoryFromListingSlug(segments[1], listingSlugs);
+    if (directoryCategory && directoryCategory !== "day-boarding-school") {
       const label = directoryCategory === "day-school" ? "Day School" : "Boarding School";
       const copy = listingCopy({ categoryLabel: label, place: "India" });
       return pageMetadata({
         title: copy.title,
         description: copy.description,
-        path: schoolDirectoryPath(directoryCategory),
+        path: schoolDirectoryPath(directoryCategory, listingSlugs),
         keywords: [copy.heading, label, "schools in India"],
       });
     }
@@ -517,16 +557,18 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
     const boards = matchedBoards.filter((board): board is BoardListItem => Boolean(board));
     const categoryIndex = metadataRegionBoardRoute ? 4 : 2;
     const category = segments.length > categoryIndex
-      ? homeSchoolCategoryFromValue(segments[categoryIndex]?.toLowerCase())
+      ? homeSchoolCategoryFromListingSlug(segments[categoryIndex], listingSlugs)
       : null;
     if (segments.length > categoryIndex && !category) {
       return unavailableMetadata("School discovery | BoardingEdu");
     }
     const label = category === "day-school"
       ? "Day School"
-      : category
-        ? "Boarding School"
-        : undefined;
+      : category === "day-boarding-school"
+        ? "Day Boarding School"
+        : category
+          ? "Boarding School"
+          : undefined;
     const boardName = boards.map((board) => board.board_name).join(", ");
     const copy = listingCopy({
       boardName: boardName || undefined,
@@ -535,14 +577,20 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
     });
     const regionSubject = [
       boardName,
-      label === "Day School" ? "day schools" : label === "Boarding School" ? "boarding schools" : "schools",
+      label === "Day School"
+        ? "day schools"
+        : label === "Day Boarding School"
+          ? "day boarding schools"
+          : label === "Boarding School"
+            ? "boarding schools"
+            : "schools",
     ].filter(Boolean).join(" ");
     return pageMetadata({
       title: copy.title,
       description: `Browse ${regionSubject} across ${metadataRegion.label}. Compare fees, education boards, facilities, and admission information on BoardingEdu.`,
       path: boards.length
-        ? indiaRegionBoardListingPath(metadataRegion.id, boards.map((board) => board.slug), category)
-        : indiaRegionListingPath(metadataRegion.id, category),
+        ? indiaRegionBoardListingPath(metadataRegion.id, boards.map((board) => board.slug), category, listingSlugs)
+        : indiaRegionListingPath(metadataRegion.id, category, listingSlugs),
       keywords: [copy.heading, metadataRegion.label, ...boards.map((board) => board.board_name), "schools in India"],
     });
   }
@@ -569,9 +617,10 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
       return unavailableMetadata("School profile | BoardingEdu");
     }
   }
-  const isDayBoardingListing = isDayBoardingSegment(segments[segments.length - 1]);
-  const category = homeSchoolCategoryFromValue(segments[segments.length - 1]?.toLowerCase());
-  if (category || isDayBoardingListing) {
+  const trailingCategory = homeSchoolCategoryFromListingSlug(segments[segments.length - 1], listingSlugs);
+  const isDayBoardingListing = trailingCategory === "day-boarding-school";
+  const category = trailingCategory === "day-boarding-school" ? null : trailingCategory;
+  if (trailingCategory) {
     const placeSlugs = segments.slice(0, -1);
     try {
       const place = await resolvePlace(placeSlugs);
@@ -589,7 +638,7 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
       return pageMetadata({
         title: copy.title,
         description: copy.description,
-        path: placeListingPath(place, listingCategory),
+        path: placeListingHref(place, listingCategory, listingSlugs),
         keywords: [copy.heading, location, label],
       });
     } catch {
@@ -631,17 +680,20 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
 
 export default async function LocationRoute({ params, searchParams }: Props) {
   const segments = params.segments ?? [];
+  const listingSlugs = await loadListingSlugs();
   const enquiryRoute = segments[segments.length - 1]?.toLowerCase() === "enquiry";
   if (segments[segments.length - 1]?.toLowerCase() === "sitemap.xml") {
     redirect("/sitemap.xml");
   }
   const schoolRouteSegments = enquiryRoute ? segments.slice(0, -1) : segments;
+  const legacyListingRedirect = canonicalTypedListingRedirect(schoolRouteSegments, listingSlugs);
+  if (legacyListingRedirect) redirect(legacyListingRedirect);
   const { schoolSegments, section: schoolSection } = splitSchoolSection(schoolRouteSegments);
   if (segments.length > 1) {
     const requestedBoards = segments[0]!.split(",").filter(Boolean);
     const matchedBoards = await Promise.all(requestedBoards.map(findActiveBoard));
-    const category = homeSchoolCategoryFromValue(segments[segments.length - 1]);
-    const hasCategory = Boolean(category);
+    const category = homeSchoolCategoryFromListingSlug(segments[segments.length - 1], listingSlugs);
+    const hasCategory = Boolean(category) && category !== "day-boarding-school";
     if (
       requestedBoards.length &&
       matchedBoards.every(Boolean) &&
@@ -675,10 +727,10 @@ export default async function LocationRoute({ params, searchParams }: Props) {
         : stateCity
           ? `${stateCity.state_name}, ${stateCity.country_name}`
           : countryCity?.country_name;
-      const types = category ? await resolveHomeTypes(category) : [];
+      const types = isHomeSchoolCategory(category) ? await resolveHomeTypes(category) : [];
       const breadcrumbs = [
         { name: "Home", url: "/" },
-        { name: "School directory", url: schoolDirectoryPath(category) },
+        { name: "School directory", url: schoolDirectoryPath(category, listingSlugs) },
         ...(breadcrumbPlaceName ? [{ name: breadcrumbPlaceName, url: `/${segments.join("/")}/` }] : []),
         {
           name: `${boards.map((board) => board.board_name).join(", ")} ${category === "day-school" ? "day" : category ? "boarding" : ""} schools`.replace(/\s+/g, " ").trim(),
@@ -706,7 +758,7 @@ export default async function LocationRoute({ params, searchParams }: Props) {
               boardIds: boards.map((board) => board.board_id),
               ...(boards.length === 1 ? { boardSlug: boards[0]!.slug } : {}),
               schoolTypes: types.map((type) => type.school_type_id),
-              homeCategory: category ?? undefined,
+              homeCategory: discoveryHomeCategory(category),
             }}
             breadcrumbs={breadcrumbs}
           />
@@ -735,22 +787,24 @@ export default async function LocationRoute({ params, searchParams }: Props) {
       );
     }
   }
-  const boardPathCategory = segments.length === 3 ? homeSchoolCategoryFromValue(segments[2]?.toLowerCase()) : null;
+  const boardPathCategory = segments.length === 3
+    ? homeSchoolCategoryFromListingSlug(segments[2], listingSlugs)
+    : null;
   if (segments[0] === "board" && (segments.length === 2 || (segments.length === 3 && Boolean(boardPathCategory)))) {
     const board = await findActiveBoard(segments[1]);
     if (!board) notFound();
     const homeCategory = boardPathCategory ?? requestedListingCategory(searchParams);
     // Legacy `?category=`/`?home_category=`/`?type=` board links fold into the path URL.
-    if (requestedListingPath(segments) !== boardListingPath(board.slug, homeCategory) || hasLegacyCategoryParam(searchParams)) {
-      redirect(listingRedirectTarget(`/board/${toSeoSlug(board.slug)}`, homeCategory, searchParams));
+    if (requestedListingPath(segments) !== boardListingPath(board.slug, homeCategory, listingSlugs) || hasLegacyCategoryParam(searchParams)) {
+      redirect(listingRedirectTarget(`/board/${toSeoSlug(board.slug)}`, homeCategory, searchParams, listingSlugs));
     }
-    const types = homeCategory ? await resolveHomeTypes(homeCategory) : [];
+    const types = homeCategory ? await resolveListingTypes(homeCategory) : [];
     const breadcrumbs = [
       { name: "Home", url: "/" },
       { name: "School directory", url: "/schools" },
       {
         name: `${board.board_name} ${homeCategory === "day-school" ? "Day" : homeCategory ? "Boarding" : ""} schools`.replace(/\s+/g, " ").trim(),
-        url: boardListingPath(board.slug, homeCategory),
+        url: boardListingPath(board.slug, homeCategory, listingSlugs),
       },
     ];
     return (
@@ -761,7 +815,7 @@ export default async function LocationRoute({ params, searchParams }: Props) {
             boardIds: [board.board_id],
             boardSlug: board.slug,
             schoolTypes: types.map((type) => type.school_type_id),
-            homeCategory: homeCategory ?? undefined,
+            homeCategory: discoveryHomeCategory(homeCategory),
           }}
           breadcrumbs={breadcrumbs}
         />
@@ -822,7 +876,7 @@ export default async function LocationRoute({ params, searchParams }: Props) {
     if (legacyBoardSlug(legacyBoardSegment)) notFound();
   }
   const directoryPathCategory = segments[0] === "schools" && segments.length === 2
-    ? homeSchoolCategoryFromValue(segments[1]?.toLowerCase())
+    ? homeSchoolCategoryFromListingSlug(segments[1], listingSlugs)
     : null;
   if (segments[0] === "schools" && (segments.length === 1 || Boolean(directoryPathCategory))) {
     if (segments.length === 1) {
@@ -841,10 +895,12 @@ export default async function LocationRoute({ params, searchParams }: Props) {
         redirect(`${schoolSearchPath(searchQuery)}${query ? `?${query}` : ""}`);
       }
     }
-    const category = directoryPathCategory ?? requestedListingCategory(searchParams);
+    const category = directoryPathCategory === "day-boarding-school"
+      ? null
+      : (directoryPathCategory ?? requestedListingCategory(searchParams));
     // Legacy `?category=`/`?home_category=`/`?type=` directory links fold into the path URL.
-    if (requestedListingPath(segments) !== schoolDirectoryPath(category) || hasLegacyCategoryParam(searchParams)) {
-      redirect(listingRedirectTarget("/schools", category, searchParams));
+    if (requestedListingPath(segments) !== schoolDirectoryPath(category, listingSlugs) || hasLegacyCategoryParam(searchParams)) {
+      redirect(listingRedirectTarget("/schools", category, searchParams, listingSlugs));
     }
     const types = category ? await resolveHomeTypes(category) : [];
     const breadcrumbs = [
@@ -867,7 +923,7 @@ export default async function LocationRoute({ params, searchParams }: Props) {
   if (segments[0] === "home" && segments.length === 1) {
     const homeCategory = searchParams?.home_category;
     const category = homeSchoolCategoryFromValue(homeCategory);
-    if (category) redirect(schoolDirectoryPath(category));
+    if (category) redirect(schoolDirectoryPath(category, listingSlugs));
     if (!searchParams?.type) return <SchoolDiscovery />;
     const types = await resolveTypes(searchParams.type);
     return <SchoolDiscovery initialFilter={{ schoolTypes: types.map((type) => type.school_type_id) }} />;
@@ -904,7 +960,7 @@ export default async function LocationRoute({ params, searchParams }: Props) {
     const selectedBoards = matchedBoards.filter((board): board is BoardListItem => Boolean(board));
     const categoryIndex = regionBoardRoute ? 4 : 2;
     const pathCategory = segments.length > categoryIndex
-      ? homeSchoolCategoryFromValue(segments[categoryIndex]?.toLowerCase())
+      ? homeSchoolCategoryFromListingSlug(segments[categoryIndex], listingSlugs)
       : null;
     if (segments.length > categoryIndex && !pathCategory) notFound();
     const category = pathCategory ?? requestedListingCategory(searchParams);
@@ -915,19 +971,19 @@ export default async function LocationRoute({ params, searchParams }: Props) {
     );
     if (!india) notFound();
 
-    const types = category ? await resolveHomeTypes(category) : [];
+    const types = category ? await resolveListingTypes(category) : [];
     const basePath = selectedBoards.length
       ? `/india/${region.slug}/board/${selectedBoards.map((board) => toSeoSlug(board.slug)).join(",")}`
       : `/india/${region.slug}`;
-    const canonicalPath = withCategorySegment(basePath, category);
+    const canonicalPath = withCategorySegment(basePath, category, listingSlugs);
     // Legacy `?category=`/`?home_category=`/`?type=` region links fold into the path URL.
     if (requestedListingPath(segments) !== canonicalPath || hasLegacyCategoryParam(searchParams)) {
-      redirect(listingRedirectTarget(basePath, category, searchParams));
+      redirect(listingRedirectTarget(basePath, category, searchParams, listingSlugs));
     }
     const breadcrumbs = [
       { name: "Home", url: "/" },
       { name: india.country_name, url: withTrailingSlash(`/${toSeoSlug(india.slug)}`) },
-      { name: region.label, url: indiaRegionListingPath(region.id) },
+      { name: region.label, url: indiaRegionListingPath(region.id, null, listingSlugs) },
     ];
     if (selectedBoards.length) {
       breadcrumbs.push({
@@ -937,7 +993,11 @@ export default async function LocationRoute({ params, searchParams }: Props) {
     }
     if (category) {
       breadcrumbs.push({
-        name: category === "day-school" ? "Day Schools" : "Boarding Schools",
+        name: category === "day-school"
+          ? "Day Schools"
+          : category === "day-boarding-school"
+            ? "Day Boarding Schools"
+            : "Boarding Schools",
         url: canonicalPath,
       });
     }
@@ -952,7 +1012,7 @@ export default async function LocationRoute({ params, searchParams }: Props) {
             boardIds: selectedBoards.map((board) => board.board_id),
             ...(selectedBoards.length === 1 ? { boardSlug: selectedBoards[0]!.slug } : {}),
             schoolTypes: types.map((type) => type.school_type_id),
-            homeCategory: category ?? undefined,
+            homeCategory: discoveryHomeCategory(category),
           }}
           breadcrumbs={breadcrumbs}
         />
@@ -1007,16 +1067,17 @@ export default async function LocationRoute({ params, searchParams }: Props) {
     }
     const place = await resolvePlace(schoolSegments.slice(1, 5));
     const category: HomeSchoolCategory = schoolSegments[0] === "day-school" ? "day-school" : "residential-school";
-    redirect(withCategorySegment(`/${placePath(place)}`, category));
+    redirect(withCategorySegment(`/${placePath(place)}`, category, listingSlugs));
   }
 
   // Place landing pages: /home/country, /country/state[/city[/locality]],
   // optionally suffixed with a school-category path segment.
   const isHomePrefix = segments[0] === "home";
   const rawSlugs = isHomePrefix ? segments.slice(1) : segments;
-  const trailingDayBoarding = isDayBoardingSegment(rawSlugs[rawSlugs.length - 1]);
-  const trailingCategory = homeSchoolCategoryFromValue(rawSlugs[rawSlugs.length - 1]?.toLowerCase());
-  const slugs = trailingCategory || trailingDayBoarding ? rawSlugs.slice(0, -1) : rawSlugs;
+  const trailingListed = homeSchoolCategoryFromListingSlug(rawSlugs[rawSlugs.length - 1], listingSlugs);
+  const trailingDayBoarding = trailingListed === "day-boarding-school";
+  const trailingCategory = trailingListed === "day-boarding-school" ? null : trailingListed;
+  const slugs = trailingListed ? rawSlugs.slice(0, -1) : rawSlugs;
   if (slugs.length >= 1 && slugs.length <= 4) {
     // Historical /country/state/city/school-slug links continue to resolve first.
     if (!isHomePrefix && slugs.length === 4) {
@@ -1031,22 +1092,22 @@ export default async function LocationRoute({ params, searchParams }: Props) {
     const requestedType: PlaceListingCategory | null = trailingDayBoarding
       ? "day-boarding-school"
       : trailingCategory ?? requestedListingCategory(searchParams);
-    const canonicalPath = placeListingPath(place, requestedType);
+    const canonicalPath = placeListingHref(place, requestedType, listingSlugs);
     if (requestedListingPath(segments) !== canonicalPath || hasLegacyCategoryParam(searchParams)) {
-      redirect(listingRedirectTarget(`/${placePath(place)}`, requestedType, searchParams));
+      redirect(listingRedirectTarget(`/${placePath(place)}`, requestedType, searchParams, listingSlugs));
     }
     const types = requestedType === "day-boarding-school"
       ? await resolveTypes("day-boarding-school")
       : requestedType
         ? await resolveHomeTypes(requestedType)
         : [];
-    const breadcrumbs = placeBreadcrumbs(place, requestedType ?? undefined);
+    const breadcrumbs = placeBreadcrumbs(place, requestedType ?? undefined, listingSlugs);
     return (
       <>
         <JsonLd data={breadcrumbJsonLd(breadcrumbs)} />
         <SchoolDiscovery
           breadcrumbs={breadcrumbs}
-          relatedSearches={relatedSearchesFor(place, { currentCategory: requestedType, includeBase: false })}
+          relatedSearches={relatedSearchesFor(place, { currentCategory: requestedType, includeBase: false }, listingSlugs)}
           initialFilter={{
             country: place.country.country_id,
             state: place.state?.state_id,

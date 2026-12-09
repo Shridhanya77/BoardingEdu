@@ -409,7 +409,18 @@ class InstitutionCategoryConfig(models.Model):
     seo_title = models.CharField(max_length=180, blank=True)
     meta_description = models.CharField(max_length=300, blank=True)
     canonical_path = models.CharField(max_length=300, blank=True)
+    listing_slug = models.SlugField(
+        max_length=48,
+        blank=True,
+        help_text="Trailing URL segment for this category on place and directory listings (e.g. boarding-schools or schools).",
+    )
     contact_phone = models.CharField(max_length=40, blank=True)
+    contact_call_label = models.CharField(
+        max_length=80,
+        blank=True,
+        default="Call for Admission",
+        help_text='Shown before the phone number (max 40 characters on save).',
+    )
     whatsapp_number = models.CharField(max_length=40, blank=True)
     enquiry_email = models.EmailField(blank=True)
     cta_text = models.CharField(max_length=40, blank=True)
@@ -426,6 +437,30 @@ class InstitutionCategoryConfig(models.Model):
 
     def __str__(self):
         return self.display_name
+
+    def save(self, *args, **kwargs):
+        from .services import default_listing_slug_for_category, validate_listing_slug
+
+        previous_slug = None
+        if self.pk:
+            previous_slug = (
+                InstitutionCategoryConfig.objects.filter(pk=self.pk)
+                .values_list("listing_slug", flat=True)
+                .first()
+            )
+        if not self.listing_slug:
+            self.listing_slug = default_listing_slug_for_category(self.category_key)
+        self.listing_slug = validate_listing_slug(self.listing_slug, self.category_key)
+        super().save(*args, **kwargs)
+        if previous_slug and previous_slug != self.listing_slug:
+            RedirectRule.objects.update_or_create(
+                source_path=f"/schools/{previous_slug}/",
+                defaults={
+                    "destination_path": f"/schools/{self.listing_slug}/",
+                    "status_code": 301,
+                    "enabled": True,
+                },
+            )
 
 
 class InstitutionSEOOverride(models.Model):

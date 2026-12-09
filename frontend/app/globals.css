@@ -31453,3 +31453,20 @@ select:focus-visible {
 .college-listing-page__results .be-empty {
   background: var(--college-card-bg, #fff);
 }
+
+.cms-focus-highlight {
+  outline: 3px solid #f8a93d !important;
+  outline-offset: 4px;
+  box-shadow: 0 0 0 6px rgb(248 169 61 / 35%);
+  animation: cms-focus-pulse 1.2s ease-in-out 3;
+}
+
+@keyframes cms-focus-pulse {
+  0%,
+  100% {
+    outline-color: #f8a93d;
+  }
+  50% {
+    outline-color: #e77b1a;
+  }
+}

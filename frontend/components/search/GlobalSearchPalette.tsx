@@ -20,6 +20,7 @@ import {
   SEARCH_HISTORY_UPDATED_EVENT,
 } from "@/lib/search-palette";
 import { trackSearchEvent } from "@/lib/search-analytics";
+import { useListingSlugConfig } from "@/lib/listing-slug-context";
 import SearchCommandPalette from "./SearchCommandPalette";
 
 const RECENT_SEARCHES_KEY = "boardingeu:recent-searches";
@@ -39,6 +40,7 @@ function readRecentSearches(): string[] {
 
 export default function GlobalSearchPalette() {
   const router = useRouter();
+  const listingSlugs = useListingSlugConfig();
   const [boards, setBoards] = useState<BoardListItem[]>([]);
   const [schoolTypes, setSchoolTypes] = useState<SchoolTypeListItem[]>([]);
   const [recentSearches, setRecentSearches] = useState<string[]>([]);
@@ -99,7 +101,7 @@ export default function GlobalSearchPalette() {
       ),
     );
     if (board) {
-      router.push(boardListingPath(board.slug));
+      router.push(boardListingPath(board.slug, null, listingSlugs));
       return;
     }
 
@@ -117,7 +119,7 @@ export default function GlobalSearchPalette() {
           countrySlug: city.country_slug ?? city.country_name,
           stateSlug: city.state_slug ?? city.state_name,
           citySlug: city.slug,
-        }));
+        }, listingSlugs));
         return;
       }
     } catch {
@@ -140,17 +142,17 @@ export default function GlobalSearchPalette() {
   }
 
   function selectBoard(board: BoardListItem) {
-    router.push(boardListingPath(board.slug));
+    router.push(boardListingPath(board.slug, null, listingSlugs));
   }
 
   function selectSchoolType(type: SchoolTypeListItem) {
     const category = homeSchoolCategories(type.type_code, type.slug, type.type_name)[0];
     if (category) {
-      router.push(schoolDirectoryPath(category));
+      router.push(schoolDirectoryPath(category, listingSlugs));
       return;
     }
     const params = new URLSearchParams({ school_type: type.school_type_id });
-    router.push(`${schoolDirectoryPath()}?${params.toString()}`);
+    router.push(`${schoolDirectoryPath(undefined, listingSlugs)}?${params.toString()}`);
   }
 
   return (

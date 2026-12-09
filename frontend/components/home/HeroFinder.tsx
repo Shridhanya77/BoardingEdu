@@ -8,6 +8,7 @@ import { fetchAllPages, geography } from "@/lib/api";
 import type { CityListItem, CountryListItem, LocationListItem, SchoolTypeListItem, StateListItem } from "@/lib/api";
 import { INDIA_REGIONS, indiaRegionById, indiaRegionForState } from "@/lib/india-regions";
 import { homeSchoolCategory, homeSchoolCategoryForIds, homeSchoolTypeIds, schoolTypeCategory, toSeoSlug, type HomeSchoolCategory, type SchoolTypeCategory } from "@/lib/seo-slugs";
+import { useListingSlugConfig } from "@/lib/listing-slug-context";
 import { indiaRegionListingPath, placeListingPath } from "@/lib/school-urls";
 
 export type HeroFinderValue = { country: string; region: string; state: string; city: string; location: string; board: string[]; schoolType: string[] };
@@ -90,6 +91,7 @@ const schoolTypeCategories: { id: SchoolTypeCategory; label: string }[] = [
 ];
 
 export default function HeroFinder({ value, schoolTypes, locationMessage, locationError, homeSearch = true, mobileCategory = null, regionPromptEnabled = true, onChange, onSubmit }: Props) {
+  const listingSlugs = useListingSlugConfig();
   const [countries, setCountries] = useState<CountryListItem[]>([]);
   const [states, setStates] = useState<StateListItem[]>([]);
   const [cities, setCities] = useState<CityListItem[]>([]);
@@ -165,15 +167,15 @@ export default function HeroFinder({ value, schoolTypes, locationMessage, locati
   const path = useMemo(() => {
     const selectedRegion = isIndia ? indiaRegionById(value.region) : undefined;
     if (!country) return "/india/";
-    if (selectedRegion && !state) return indiaRegionListingPath(selectedRegion.id, listingCategory);
+    if (selectedRegion && !state) return indiaRegionListingPath(selectedRegion.id, listingCategory, listingSlugs);
     return placeListingPath({
       countrySlug: country.slug,
       stateSlug: state?.slug,
       citySlug: regionalSelection ? undefined : city?.slug,
       locationSlug: regionalSelection ? undefined : locality?.slug,
       category: listingCategory,
-    });
-  }, [country, state, city, locality, regionalSelection, listingCategory, value.region, isIndia]);
+    }, listingSlugs);
+  }, [country, state, city, locality, regionalSelection, listingCategory, value.region, isIndia, listingSlugs]);
 
   useEffect(() => {
     let active = true;

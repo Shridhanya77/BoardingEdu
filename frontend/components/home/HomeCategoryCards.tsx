@@ -5,6 +5,7 @@ import Link from "next/link";
 import { BedDouble, SunMedium } from "lucide-react";
 import { schools } from "@/lib/api";
 import { schoolDirectoryPath } from "@/lib/school-urls";
+import { useListingSlugConfig } from "@/lib/listing-slug-context";
 import { cmsText, useWebsiteConfig } from "@/lib/website-config";
 
 function formatCount(value: number | null) {
@@ -14,6 +15,7 @@ function formatCount(value: number | null) {
 
 export default function HomeCategoryCards() {
   const config = useWebsiteConfig();
+  const listingSlugs = useListingSlugConfig();
   const [dayCount, setDayCount] = useState<number | null>(null);
   const [boardingCount, setBoardingCount] = useState<number | null>(null);
 
@@ -45,12 +47,12 @@ export default function HomeCategoryCards() {
         </div>
       </div>
       <div className="home-categories__grid">
-        <Link href={schoolDirectoryPath("day-school")}>
+        <Link href={schoolDirectoryPath("day-school", listingSlugs)}>
           <SunMedium size={22} aria-hidden />
           <strong>Day schools</strong>
           <span>{formatCount(dayCount)}</span>
         </Link>
-        <Link href={schoolDirectoryPath("residential-school")}>
+        <Link href={schoolDirectoryPath("residential-school", listingSlugs)}>
           <BedDouble size={22} aria-hidden />
           <strong>Boarding schools</strong>
           <span>{formatCount(boardingCount)}</span>

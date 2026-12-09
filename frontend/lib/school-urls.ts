@@ -1,4 +1,10 @@
 import {
+  canonicalListingSlug,
+  DEFAULT_LISTING_SLUG_CONFIG,
+  type ListingSlugConfig,
+  type PlaceListingCategory,
+} from "@/lib/listing-slugs";
+import {
   schoolProfilePathFromSlugs,
   toSeoSlug,
   withTrailingSlash,
@@ -38,20 +44,26 @@ export function schoolEnquiryPath(school: SchoolPathFields): string {
  * back/forward all keep the selection in the path so every filtered listing
  * has one indexable, query-free canonical URL.
  */
-export function listingCategorySegment(category?: HomeSchoolCategory | null): "day-schools" | "boarding-schools" | null {
-  if (!category) return null;
-  return category === "day-school" ? "day-schools" : "boarding-schools";
+export function listingCategorySegment(
+  category?: PlaceListingCategory | null,
+  slugs: ListingSlugConfig = DEFAULT_LISTING_SLUG_CONFIG,
+): string | null {
+  return canonicalListingSlug(category, slugs);
 }
 
-export function withCategorySegment(path: string, category?: HomeSchoolCategory | null): string {
+export function withCategorySegment(
+  path: string,
+  category?: PlaceListingCategory | null,
+  slugs: ListingSlugConfig = DEFAULT_LISTING_SLUG_CONFIG,
+): string {
   const url = new URL(path, "https://boardingeu.invalid");
   url.searchParams.delete("school_type");
   url.searchParams.delete("home_category");
   url.searchParams.delete("type");
   url.searchParams.delete("category");
   const base = withTrailingSlash(url.pathname);
-  const segment = listingCategorySegment(category);
-  const typedPath = segment ? `${base}${segment}/` : base;
+  const segment = listingCategorySegment(category, slugs);
+  const typedPath = segment ? `${base}${toSeoSlug(segment)}/` : base;
   const query = url.searchParams.toString();
   return query ? `${typedPath}?${query}` : typedPath;
 }
@@ -64,29 +76,35 @@ export function withCategorySegment(path: string, category?: HomeSchoolCategory 
  */
 export function boardListingPath(
   slug: string,
-  category?: HomeSchoolCategory | null,
+  category?: PlaceListingCategory | null,
+  slugs: ListingSlugConfig = DEFAULT_LISTING_SLUG_CONFIG,
 ): string {
-  return withCategorySegment(`/board/${toSeoSlug(slug)}`, category);
+  return withCategorySegment(`/board/${toSeoSlug(slug)}`, category, slugs);
 }
 
 /** Directory URL. Day/boarding selection is the trailing path segment. */
-export function schoolDirectoryPath(category?: HomeSchoolCategory | null): string {
-  return withCategorySegment("/schools", category);
+export function schoolDirectoryPath(
+  category?: PlaceListingCategory | null,
+  slugs: ListingSlugConfig = DEFAULT_LISTING_SLUG_CONFIG,
+): string {
+  return withCategorySegment("/schools", category, slugs);
 }
 
 export function indiaRegionListingPath(
   regionId: IndiaRegionId,
-  category?: HomeSchoolCategory | null,
+  category?: PlaceListingCategory | null,
+  slugs: ListingSlugConfig = DEFAULT_LISTING_SLUG_CONFIG,
 ): string {
   const region = indiaRegionById(regionId);
   if (!region) throw new Error(`Unknown Indian region: ${regionId}`);
-  return withCategorySegment(`/india/${region.slug}`, category);
+  return withCategorySegment(`/india/${region.slug}`, category, slugs);
 }
 
 export function indiaRegionBoardListingPath(
   regionId: IndiaRegionId,
   boardSlugs: string[],
-  category?: HomeSchoolCategory | null,
+  category?: PlaceListingCategory | null,
+  slugs: ListingSlugConfig = DEFAULT_LISTING_SLUG_CONFIG,
 ): string {
   const region = indiaRegionById(regionId);
   if (!region) throw new Error(`Unknown Indian region: ${regionId}`);
@@ -94,6 +112,7 @@ export function indiaRegionBoardListingPath(
   return withCategorySegment(
     `/india/${region.slug}/board/${boardSlugs.map(toSeoSlug).join(",")}`,
     category,
+    slugs,
   );
 }
 
@@ -111,13 +130,16 @@ export function schoolSearchPath(query: string): string {
  *   /india/maharashtra/boarding-schools/
  *   /india/maharashtra/day-boarding-schools/
  */
-export function placeListingPath(parts: {
-  countrySlug: string;
-  stateSlug?: string | null;
-  citySlug?: string | null;
-  locationSlug?: string | null;
-  category?: HomeSchoolCategory | "day-boarding-school" | null;
-}): string {
+export function placeListingPath(
+  parts: {
+    countrySlug: string;
+    stateSlug?: string | null;
+    citySlug?: string | null;
+    locationSlug?: string | null;
+    category?: PlaceListingCategory | null;
+  },
+  slugConfig: ListingSlugConfig = DEFAULT_LISTING_SLUG_CONFIG,
+): string {
   const slugs = [
     parts.countrySlug,
     parts.stateSlug,
@@ -129,9 +151,9 @@ export function placeListingPath(parts: {
     .filter(Boolean);
   const path = `/${slugs.join("/")}`;
   if (parts.category === "day-boarding-school") {
-    return `${withTrailingSlash(path)}day-boarding-schools/`;
+    return `${withTrailingSlash(path)}${toSeoSlug(slugConfig.dayBoarding)}/`;
   }
-  return withCategorySegment(path, parts.category);
+  return withCategorySegment(path, parts.category, slugConfig);
 }
 
 /**

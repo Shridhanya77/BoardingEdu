@@ -43,6 +43,7 @@ import {
 import ContactCategoryMarker from "@/components/site/ContactCategoryMarker";
 import HomepageBanners from "@/components/site/HomepageBanners";
 import CMSPageRenderer from "@/components/CMSPageRenderer";
+import { useListingSlugConfig } from "@/lib/listing-slug-context";
 import { cmsColor, cmsText, publishedSection, schoolDetailUrlPattern, useWebsiteConfig, useWebsitePage } from "@/lib/website-config";
 import { publicSchoolImageUrl, schoolCoverImageUrl } from "@/lib/school-media";
 import { boardsAffiliatedLabel } from "@/lib/board-labels";
@@ -680,8 +681,12 @@ function withListingFilters(href: string, boards: string[]) {
   return `${url.pathname}${url.search}`;
 }
 
-function boardSearchPath(board: BoardListItem, category?: HomeSchoolCategory | null) {
-  const url = new URL(schoolDirectoryPath(category), "https://boardingeu.invalid");
+function boardSearchPath(
+  board: BoardListItem,
+  category?: HomeSchoolCategory | null,
+  slugs?: Parameters<typeof schoolDirectoryPath>[1],
+) {
+  const url = new URL(schoolDirectoryPath(category, slugs), "https://boardingeu.invalid");
   url.searchParams.set("board", toSeoSlug(board.board_code || board.slug));
   return `${url.pathname}${url.search}`;
 }
@@ -791,6 +796,8 @@ export default function SchoolDiscovery({ initialFilter, relatedSearches, breadc
   const homeText = (key: string, fallback: string) => cmsText(websiteConfig, key, fallback);
   const listingText = (key: string, fallback: string) => cmsText(websiteConfig, key, fallback);
   const profileUrlPattern = schoolDetailUrlPattern(websiteConfig);
+  const listingSlugs = useListingSlugConfig();
+  const placeListing = (parts: Parameters<typeof placeListingPath>[0]) => placeListingPath(parts, listingSlugs);
   const homeSectionOn = (type: string) => publishedSection(homePage, type);
   const orderingLabel = (ordering: NonNullable<SchoolFilters["ordering"]>) => {
     const token = orderingTokenKeys[ordering];
@@ -1367,7 +1374,7 @@ export default function SchoolDiscovery({ initialFilter, relatedSearches, breadc
         title: `${label} in ${city.city_name || "—"}`,
         place: [city.state_name, city.country_name].filter(Boolean).join(", ") || "—",
         count: city.schools_count ?? 0,
-        href: placeListingPath({
+        href: placeListing({
           countrySlug: city.country_slug ?? city.country_name,
           stateSlug: city.state_slug ?? city.state_name,
           citySlug: city.slug,
@@ -1538,25 +1545,25 @@ export default function SchoolDiscovery({ initialFilter, relatedSearches, breadc
             ? `${itemCategory === "day-school" ? "Day" : "Boarding"} ${currentBoard.board_name} schools`
             : itemCategory === "day-school" ? "Day schools" : "Boarding schools",
           href: currentBoard
-            ? boardListingPath(currentBoard.slug, itemCategory)
-            : withListingFilters(schoolDirectoryPath(itemCategory), board),
+            ? boardListingPath(currentBoard.slug, itemCategory, listingSlugs)
+            : withListingFilters(schoolDirectoryPath(itemCategory, listingSlugs), board),
         }));
     const boardSearches = category
       ? boards.slice(0, 8).map((item) => ({
             label: `${item.board_name} ${categoryLabel}`,
-            href: boardListingPath(item.slug, category),
+            href: boardListingPath(item.slug, category, listingSlugs),
           }))
       : currentBoard
         ? []
         : boards.slice(0, 6).map((item) => ({
             label: `${item.board_name} schools`,
-            href: boardListingPath(item.slug),
+            href: boardListingPath(item.slug, undefined, listingSlugs),
           }));
     const seen = new Set<string>();
     return [...(relatedSearches ?? []), ...categorySearches, ...boardSearches].filter((item) =>
       seen.has(item.href) ? false : (seen.add(item.href), true),
     );
-  }, [board, boards, homeCategory, initialFilter?.boardIds, initialFilter?.boardSlug, relatedSearches, schoolType, schoolTypes]);
+  }, [board, boards, homeCategory, initialFilter?.boardIds, initialFilter?.boardSlug, listingSlugs, relatedSearches, schoolType, schoolTypes]);
   /**
    * Family implied by the school-type checkboxes. Only the opposite extreme is
    * hidden in the filter panel, because Day Boarding belongs to both families.
@@ -1620,7 +1627,7 @@ export default function SchoolDiscovery({ initialFilter, relatedSearches, breadc
         : cityPool;
     for (const city of nearby.length > 0 ? nearby : cityPool) {
       if (cityLinks.length >= 6) break;
-      const href = placeListingPath({
+      const href = placeListing({
         countrySlug: city.country_slug ?? city.country_name,
         stateSlug: city.state_slug ?? city.state_name,
         citySlug: city.slug,
@@ -1795,21 +1802,21 @@ export default function SchoolDiscovery({ initialFilter, relatedSearches, breadc
   }, [citiesError, citiesLoading, indiaRegionCards.length, requiresIndiaRegion]);
   function categoryBrowsePath(category: HomeSchoolCategory) {
     const selectedRegion = indiaRegionById(geoRegion);
-    if (selectedRegion) return indiaRegionListingPath(selectedRegion.id, category);
+    if (selectedRegion) return indiaRegionListingPath(selectedRegion.id, category, listingSlugs);
     // The server resolves the place for landing pages, so the chooser can link to
     // the typed URL without waiting for the city list to load.
     if (initialFilter?.place) {
-      return placeListingPath({ ...initialFilter.place, category });
+      return placeListing({ ...initialFilter.place, category });
     }
     const placeCity =
       cities.find((city) => city.city_id === activeCityId) ??
       cities.find((city) => city.state_id === activeStateId) ??
       cities.find((city) => city.country_id === activeCountryId);
     if (!placeCity || !activeCountryId) {
-      return schoolDirectoryPath(category);
+      return schoolDirectoryPath(category, listingSlugs);
     }
     const localityId = geoLocation || initialLocation;
-    return placeListingPath({
+    return placeListing({
         countrySlug: placeCity.country_slug ?? placeCity.country_name,
         stateSlug: activeStateId ? placeCity.state_slug ?? placeCity.state_name : undefined,
         citySlug: activeCityId ? placeCity.slug : undefined,
@@ -1851,7 +1858,7 @@ export default function SchoolDiscovery({ initialFilter, relatedSearches, breadc
         .slice(0, 10)
         .map((location) => ({
           label: location.location_name,
-          href: placeListingPath({
+          href: placeListing({
             countrySlug: location.country_name,
             stateSlug: location.state_name,
             citySlug: location.city_name,
@@ -1867,7 +1874,7 @@ export default function SchoolDiscovery({ initialFilter, relatedSearches, breadc
         .slice(0, 10)
         .map((city) => ({
           label: city.city_name,
-          href: placeListingPath({
+          href: placeListing({
             countrySlug: city.country_slug ?? city.country_name,
             stateSlug: city.state_slug ?? city.state_name,
             citySlug: city.slug,
@@ -1894,7 +1901,7 @@ export default function SchoolDiscovery({ initialFilter, relatedSearches, breadc
           )
           .map(({ city }) => ({
             label: city.state_name,
-            href: placeListingPath({
+            href: placeListing({
               countrySlug: city.country_slug ?? city.country_name,
               stateSlug: city.state_slug ?? city.state_name,
               category,
@@ -1916,7 +1923,7 @@ export default function SchoolDiscovery({ initialFilter, relatedSearches, breadc
       .slice(0, 10)
       .map(({ city }) => ({
         label: city.state_name,
-        href: placeListingPath({
+        href: placeListing({
           countrySlug: city.country_slug ?? city.country_name,
           stateSlug: city.state_slug ?? city.state_name,
           category,
@@ -2630,7 +2637,7 @@ export default function SchoolDiscovery({ initialFilter, relatedSearches, breadc
     setGeoRegion("");
     const pathnameRegion = pathname.split("/").filter(Boolean)[1];
     if (pathname.startsWith("/india/") && indiaRegionBySlug(pathnameRegion)) {
-      router.replace(schoolDirectoryPath(), { scroll: false });
+      router.replace(schoolDirectoryPath(undefined, listingSlugs), { scroll: false });
     }
     const params = new URLSearchParams(window.location.search);
     if (params.has("region")) {
@@ -2731,7 +2738,7 @@ export default function SchoolDiscovery({ initialFilter, relatedSearches, breadc
 
   function scrollToSchools() {
     if (isHomePage) {
-      router.push(schoolDirectoryPath());
+      router.push(schoolDirectoryPath(undefined, listingSlugs));
       return;
     }
     if (featuredLoading) {
@@ -2769,7 +2776,7 @@ export default function SchoolDiscovery({ initialFilter, relatedSearches, breadc
   async function navigateHomeSearch(query: string) {
     const normalizedQuery = toSeoSlug(query);
     if (!normalizedQuery) {
-      router.push(schoolDirectoryPath());
+      router.push(schoolDirectoryPath(undefined, listingSlugs));
       return;
     }
 
@@ -2795,7 +2802,7 @@ export default function SchoolDiscovery({ initialFilter, relatedSearches, breadc
       [item.slug, item.city_name].some((value) => toSeoSlug(value) === citySlug),
     );
     if (city) {
-      router.push(placeListingPath({
+      router.push(placeListing({
         countrySlug: city.country_slug ?? city.country_name,
         stateSlug: city.state_slug ?? city.state_name,
         citySlug: city.slug,
@@ -2841,7 +2848,7 @@ export default function SchoolDiscovery({ initialFilter, relatedSearches, breadc
         selectedType.slug,
         selectedType.type_name,
       )[0];
-      router.push(category ? schoolDirectoryPath(category) : schoolDirectoryPath());
+      router.push(category ? schoolDirectoryPath(category, listingSlugs) : schoolDirectoryPath(undefined, listingSlugs));
       return;
     }
     setSchoolType([selectedType.school_type_id]);
@@ -2916,7 +2923,7 @@ export default function SchoolDiscovery({ initialFilter, relatedSearches, breadc
         ? indiaRegionBoardListingPath(selectedRegion.id, boardSlugs, category)
         : indiaRegionListingPath(selectedRegion.id, category)
       : category
-        ? placeListingPath({ countrySlug: "india", category })
+        ? placeListing({ countrySlug: "india", category })
         : "/india/";
     router.push(destination, { scroll: false });
   }
@@ -3072,7 +3079,10 @@ export default function SchoolDiscovery({ initialFilter, relatedSearches, breadc
 
           <h1 className="cms-safe-heading">
             {isHomePage ? (
-              <>{homeText("home.hero.heading", homePageContent.heading || "Find the Right School")} <span>{homeText("home.hero.heading_highlight", homePageContent.heading_highlight || "for Your Child")}</span></>
+              <>
+                <span data-cms-key="home.hero.heading">{homeText("home.hero.heading", homePageContent.heading || "Find the Right School")}</span>{" "}
+                <span data-cms-key="home.hero.heading_highlight">{homeText("home.hero.heading_highlight", homePageContent.heading_highlight || "for Your Child")}</span>
+              </>
             ) : (
               <>{listingHeading}</>
             )}
@@ -3112,8 +3122,8 @@ export default function SchoolDiscovery({ initialFilter, relatedSearches, breadc
 
           {isHomePage && (
             <nav className="hero-quick-links" aria-label="Popular school searches">
-              <Link href={schoolDirectoryPath("day-school")}>Day schools</Link>
-              <Link href={schoolDirectoryPath("residential-school")}>Boarding schools</Link>
+              <Link href={schoolDirectoryPath("day-school", listingSlugs)}>Day schools</Link>
+              <Link href={schoolDirectoryPath("residential-school", listingSlugs)}>Boarding schools</Link>
               <Link href="/compare/">Compare schools</Link>
               <Link href="/fee-calculator/">Estimate fees</Link>
               {boards[0] && <Link href={boardListingPath(boards[0].slug)}>{boards[0].board_name} schools</Link>}
@@ -3149,8 +3159,8 @@ export default function SchoolDiscovery({ initialFilter, relatedSearches, breadc
           {isHomePage && (
             <div className="hero-spots">
               {(heroSpots.length ? heroSpots : [
-                { key: "boarding", category: "residential-school" as const, title: "Boarding schools in —", place: "—", count: 0, href: schoolDirectoryPath("residential-school") },
-                { key: "day", category: "day-school" as const, title: "Day schools in —", place: "—", count: 0, href: schoolDirectoryPath("day-school") },
+                { key: "boarding", category: "residential-school" as const, title: "Boarding schools in —", place: "—", count: 0, href: schoolDirectoryPath("residential-school", listingSlugs) },
+                { key: "day", category: "day-school" as const, title: "Day schools in —", place: "—", count: 0, href: schoolDirectoryPath("day-school", listingSlugs) },
               ])
                 .filter((spot) => !homeCategory || spot.category === homeCategory)
                 .map((spot) => (
@@ -3366,7 +3376,7 @@ export default function SchoolDiscovery({ initialFilter, relatedSearches, breadc
           </div>
 
           <p className="type-browse-note">
-            <Link href={schoolDirectoryPath()}>Browse every school</Link>
+            <Link href={schoolDirectoryPath(undefined, listingSlugs)}>Browse every school</Link>
           </p>
         </section>
       )}
@@ -3493,7 +3503,7 @@ export default function SchoolDiscovery({ initialFilter, relatedSearches, breadc
                 <Link
                   className={`city-card state-city-trigger city-card--${index + 1}`}
                   key={state.state_id}
-                  href={placeListingPath({
+                  href={placeListing({
                     countrySlug: state.country_slug,
                     stateSlug: state.state_slug,
                   })}
@@ -3502,7 +3512,7 @@ export default function SchoolDiscovery({ initialFilter, relatedSearches, breadc
                     openTypePicker({
                       title: `Schools in ${state.state_name}`,
                       subtitle: "Choose the school type you want to explore.",
-                      hrefFor: (category) => placeListingPath({
+                      hrefFor: (category) => placeListing({
                         countrySlug: state.country_slug,
                         stateSlug: state.state_slug,
                         category,
@@ -3569,7 +3579,7 @@ export default function SchoolDiscovery({ initialFilter, relatedSearches, breadc
                     openTypePicker({
                       title: `Schools in ${selectedState.state_name}`,
                       subtitle: "Choose the school type you want to explore.",
-                      hrefFor: (category) => placeListingPath({ ...place, category }),
+                      hrefFor: (category) => placeListing({ ...place, category }),
                       showAllOption: false,
                     });
                   }}
@@ -3625,7 +3635,7 @@ export default function SchoolDiscovery({ initialFilter, relatedSearches, breadc
                           openTypePicker({
                             title: `Schools in ${city.city_name}`,
                             subtitle: "Choose the type of school you want to explore.",
-                            hrefFor: (category) => placeListingPath({ ...place, category }),
+                            hrefFor: (category) => placeListing({ ...place, category }),
                             showAllOption: false,
                           });
                         }}
@@ -3682,13 +3692,13 @@ export default function SchoolDiscovery({ initialFilter, relatedSearches, breadc
               <Link
                 className={`city-card city-card--${index + 1}`}
                 key={city.city_id}
-                href={placeListingPath(place)}
+                href={placeListing(place)}
                 onClick={(event) => {
                   event.preventDefault();
                   openTypePicker({
                     title: `Schools in ${city.city_name}`,
                     subtitle: `Choose the school type you want to explore in ${city.city_name}.`,
-                    hrefFor: (category) => placeListingPath({ ...place, category }),
+                    hrefFor: (category) => placeListing({ ...place, category }),
                     showAllOption: false,
                   });
                 }}
@@ -4685,14 +4695,14 @@ export default function SchoolDiscovery({ initialFilter, relatedSearches, breadc
                 <Link
                   key={state.state_id}
                   className="state-city-card"
-                  href={placeListingPath({ countrySlug: state.country_slug, stateSlug: state.state_slug })}
+                  href={placeListing({ countrySlug: state.country_slug, stateSlug: state.state_slug })}
                   onClick={(event) => {
                     event.preventDefault();
                     setAllStatesOpen(false);
                     openTypePicker({
                       title: `Schools in ${state.state_name}`,
                       subtitle: "Choose the school type you want to explore.",
-                      hrefFor: (category) => placeListingPath({
+                      hrefFor: (category) => placeListing({
                         countrySlug: state.country_slug,
                         stateSlug: state.state_slug,
                         category,
@@ -4764,7 +4774,7 @@ export default function SchoolDiscovery({ initialFilter, relatedSearches, breadc
                 <Link
                   key={city.city_id}
                   className="state-city-card"
-                  href={placeListingPath({
+                  href={placeListing({
                     countrySlug: city.country_slug ?? city.country_name,
                     stateSlug: city.state_slug ?? city.state_name,
                     citySlug: city.slug,
@@ -4780,7 +4790,7 @@ export default function SchoolDiscovery({ initialFilter, relatedSearches, breadc
                     openTypePicker({
                       title: `Schools in ${city.city_name}`,
                       subtitle: `Choose the school type you want to explore in ${city.city_name}.`,
-                      hrefFor: (category) => placeListingPath({ ...place, category }),
+                      hrefFor: (category) => placeListing({ ...place, category }),
                       showAllOption: false,
                     });
                   }}
