@@ -8,7 +8,7 @@ import {
   GUIDE_CONTENT_REVALIDATE_SECONDS,
   guideContent,
 } from "@/lib/api";
-import { pageMetadata } from "@/lib/seo";
+import { cmsMetadataForPath } from "@/lib/cms-metadata";
 import { breadcrumbJsonLd } from "@/lib/structured-data";
 import "./guides.css";
 
@@ -16,17 +16,18 @@ const guideApiOptions = { next: { revalidate: GUIDE_CONTENT_REVALIDATE_SECONDS }
 
 export const revalidate = GUIDE_CONTENT_REVALIDATE_SECONDS;
 
-export const metadata: Metadata = pageMetadata({
-  title: "School Admission Guides | BoardingEdu",
-  description: guidesIndexDescription,
-  path: "/guides",
-  keywords: [
+export async function generateMetadata(): Promise<Metadata> {
+  return cmsMetadataForPath("/guides/", {
+    title: "School Admission Guides | BoardingEdu",
+    description: guidesIndexDescription,
+    keywords: [
     "school admission guides",
     "boarding school tips",
     "how to choose a school",
     "CBSE ICSE IB IGCSE",
   ],
-});
+  });
+}
 
 export default async function GuidesIndexPage() {
   let guides = guideList();

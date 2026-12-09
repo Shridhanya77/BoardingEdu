@@ -11,7 +11,7 @@ from apps.users.permissions import IsSuperAdmin
 from .models import (
     Announcement, AuditLog, BrandingSettings, ContentVersion, EmailTemplate,
     EmailTemplateVersion, FooterSettings, HomepageBanner, InstitutionCategoryConfig,
-    LegalDocument, ManagedText, MediaAsset, NavigationItem, NavigationMenu,
+    InstitutionSEOOverride, LegalDocument, ManagedText, MediaAsset, NavigationItem, NavigationMenu,
     PageSection, PublishableModel, RedirectRule, SEOSettings, SiteSettings,
     SocialProfile, UrlTemplate, WebsitePage,
 )
@@ -22,7 +22,7 @@ from .serializers import (
     LegalDocumentSerializer, ManagedTextSerializer, MediaAssetSerializer, PublicManagedTextSerializer,
     NavigationItemSerializer, NavigationMenuSerializer, PageSectionSerializer,
     RedirectRuleSerializer, SEOSettingsSerializer, SiteSettingsSerializer,
-    SocialProfileSerializer, UrlTemplateSerializer, WebsitePageSerializer,
+    InstitutionSEOOverrideSerializer, SocialProfileSerializer, UrlTemplateSerializer, WebsitePageSerializer,
 )
 from .services import (
     render_email_template, url_dry_run, validate_url_pattern,
@@ -193,6 +193,8 @@ class WebsitePageViewSet(CMSViewSetMixin, viewsets.ModelViewSet):
             "school-detail": "profile.",
             "counselling": "counselling.",
             "compare": "compare.",
+            "engineering": "college.engineering.",
+            "management": "college.management.",
         }
         prefix = prefix_map.get(page.slug, f"{page.slug}.")
         texts = ManagedText.objects.filter(key__startswith=prefix)
@@ -397,6 +399,15 @@ class InstitutionCategoryConfigViewSet(CMSViewSetMixin, viewsets.ModelViewSet):
     lookup_url_kwarg = "category_key"
     http_method_names = ["get", "put", "patch", "head", "options"]
     search_fields = ["display_name", "category_key", "contact_phone"]
+
+
+class InstitutionSEOOverrideViewSet(CMSViewSetMixin, viewsets.ModelViewSet):
+    queryset = InstitutionSEOOverride.objects.select_related("school").all()
+    serializer_class = InstitutionSEOOverrideSerializer
+    lookup_field = "override_id"
+    lookup_url_kwarg = "override_id"
+    search_fields = ["school__school_name", "school__slug", "seo_title"]
+    filterset_fields = ["school"]
 
 
 class SocialProfileViewSet(CMSViewSetMixin, viewsets.ModelViewSet):

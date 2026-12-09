@@ -1,15 +1,16 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight, Compass, GraduationCap, SearchCheck } from "lucide-react";
-import { pageMetadata } from "@/lib/seo";
 import CMSPageRenderer from "@/components/CMSPageRenderer";
+import { cmsMetadataForPath } from "@/lib/cms-metadata";
 
-export const metadata: Metadata = pageMetadata({
-  title: "About BoardingEdu | Find the Right School",
-  description:
-    "Learn how BoardingEdu helps families discover and compare day schools and boarding schools across India.",
-  path: "/about",
-});
+export async function generateMetadata(): Promise<Metadata> {
+  return cmsMetadataForPath("/about/", {
+    title: "About BoardingEdu | Find the Right School",
+    description:
+      "Learn how BoardingEdu helps families discover and compare day schools and boarding schools across India.",
+  });
+}
 
 const steps = [
   {

@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
 import LegalPage from "@/components/legal/LegalPage";
-import { pageMetadata } from "@/lib/seo";
+import { cmsMetadataForPath } from "@/lib/cms-metadata";
 
-export const metadata: Metadata = pageMetadata({
-  title: "Cookie Policy | BoardingEdu",
-  description: "How BoardingEdu uses cookies and similar storage to keep search preferences and measure directory use.",
-  path: "/cookies",
-});
+export async function generateMetadata(): Promise<Metadata> {
+  return cmsMetadataForPath("/cookies/", {
+    title: "Cookie Policy | BoardingEdu",
+    description: "How BoardingEdu uses cookies and similar storage to keep search preferences and measure directory use.",
+  });
+}
 
 export default function CookiesPage() {
   return (

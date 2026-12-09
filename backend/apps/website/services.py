@@ -29,6 +29,14 @@ SUPPORTED_URL_PATTERNS = {
     "about": {"/about/"},
     "contact": {"/contact/"},
     "counselling": {"/counselling/"},
+    "compare": {"/compare/"},
+    "reviews": {"/reviews/"},
+    "fee_calculator": {"/fee-calculator/"},
+    "engineering_listing": {"/colleges/engineering/", "/colleges/{category}/"},
+    "management_listing": {"/colleges/management/", "/colleges/{category}/"},
+    "guides": {"/guides/"},
+    "grievance": {"/grievance/"},
+    "cookies": {"/cookies/"},
 }
 
 SAMPLE_URL_VALUES = {
@@ -38,6 +46,27 @@ SAMPLE_URL_VALUES = {
     "slug": "example-school",
     "category": "boarding-schools",
 }
+
+# Frontend path hints for Django admin “Open preview”.
+MANAGED_TEXT_PREVIEW_PATHS = {
+    "home.": "/",
+    "listing.": "/schools/",
+    "profile.": "/schools/",
+    "counselling.": "/counselling/",
+    "compare.": "/compare/",
+    "college.": "/colleges/engineering/",
+    "reviews.": "/reviews/",
+    "auth.": "/login/",
+    "fee.": "/fee-calculator/",
+    "nav.": "/",
+}
+
+
+def preview_path_for_managed_text_key(key: str) -> str:
+    for prefix, path in MANAGED_TEXT_PREVIEW_PATHS.items():
+        if key.startswith(prefix):
+            return path
+    return "/"
 
 OTP_TEMPLATE_KEYS = {
     "register": "email_verification_otp",

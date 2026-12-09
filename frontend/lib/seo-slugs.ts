@@ -42,6 +42,7 @@ export function schoolProfilePathFromSlugs({
   citySlug,
   schoolSlug,
   schoolName,
+  urlPattern,
 }: {
   countrySlug: string;
   stateSlug: string;
@@ -52,7 +53,23 @@ export function schoolProfilePathFromSlugs({
   schoolTypes?: { type_code?: string; slug?: string; type_name?: string }[];
   schoolTypeName?: string | null;
   schoolTypeNames?: string[];
+  /** When set (e.g. from CMS `school_detail` URL template), builds paths from admin pattern. */
+  urlPattern?: string;
 }) {
+  if (urlPattern?.trim()) {
+    let path = urlPattern.trim();
+    const replacements: Record<string, string> = {
+      country: countrySlug,
+      state: stateSlug,
+      city: citySlug,
+      slug: canonicalSchoolSlug(schoolSlug, schoolName),
+    };
+    for (const [token, raw] of Object.entries(replacements)) {
+      path = path.split(`{${token}}`).join(toSeoSlug(raw));
+    }
+    if (!path.startsWith("/")) path = `/${path}`;
+    return withTrailingSlash(path);
+  }
   const canonicalSlug = canonicalSchoolSlug(schoolSlug, schoolName);
   const slugs = [countrySlug, stateSlug, citySlug, canonicalSlug];
   return withTrailingSlash(`/${slugs

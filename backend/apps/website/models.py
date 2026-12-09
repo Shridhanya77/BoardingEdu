@@ -428,6 +428,35 @@ class InstitutionCategoryConfig(models.Model):
         return self.display_name
 
 
+class InstitutionSEOOverride(models.Model):
+    """Super-admin SEO overrides for individual school profiles (does not replace school data)."""
+
+    override_id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    school = models.OneToOneField(
+        "schools.School",
+        on_delete=models.CASCADE,
+        related_name="cms_seo_override",
+    )
+    seo_title = models.CharField(max_length=200, blank=True)
+    meta_description = models.TextField(blank=True)
+    canonical_path = models.CharField(
+        max_length=500,
+        blank=True,
+        help_text="Relative path such as /india/uttarakhand/dehradun/example-school/",
+    )
+    robots = models.CharField(max_length=100, blank=True)
+    open_graph = models.JSONField(default=dict, blank=True)
+    twitter_card = models.JSONField(default=dict, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Institution SEO override"
+        verbose_name_plural = "Institution SEO overrides"
+
+    def __str__(self):
+        return f"SEO override for {self.school_id}"
+
+
 class SocialProfile(models.Model):
     profile_id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     platform = models.CharField(max_length=40)

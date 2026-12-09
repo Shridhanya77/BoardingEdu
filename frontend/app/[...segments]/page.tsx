@@ -7,10 +7,13 @@ import {
   homeSchoolTypeIds,
   schoolTypeCategory,
   schoolTypeLabel,
+  schoolProfilePathFromSlugs,
   toSeoSlug,
   withTrailingSlash,
   type HomeSchoolCategory,
 } from "@/lib/seo-slugs";
+import { loadPublicWebsiteConfig } from "@/lib/cms-metadata";
+import { schoolDetailUrlPattern } from "@/lib/cms-helpers";
 import SchoolProfile, { schoolProfilePath } from "@/components/SchoolProfile";
 import SchoolDiscovery from "@/components/SchoolDiscovery";
 import { listingCopy, pageMetadata } from "@/lib/seo";
@@ -323,7 +326,11 @@ function requestedSchoolPath(segments: string[]): string {
   return withTrailingSlash(`/${segments.join("/")}`);
 }
 
-function schoolPageMetadata(school: SchoolDetail, section?: SchoolSectionId): Metadata {
+function schoolPageMetadata(
+  school: SchoolDetail,
+  section?: SchoolSectionId,
+  urlPattern?: string,
+): Metadata {
   const city = school.city_detail.city_name;
   const state = school.state_detail.state_name;
   const boards = school.boards_detail.map((board) => board.board_name);
@@ -343,12 +350,26 @@ function schoolPageMetadata(school: SchoolDetail, section?: SchoolSectionId): Me
     section,
     overviewDescription: description,
   });
-  const customTitle = school.seo_title?.trim();
-  const customDescription = school.seo_description?.trim();
+  const cms = school.cms_seo;
+  const customTitle = cms?.seo_title?.trim() || school.seo_title?.trim();
+  const customDescription = cms?.meta_description?.trim() || school.seo_description?.trim();
+  const profilePath = schoolProfilePathFromSlugs({
+    countrySlug: school.country_detail.slug,
+    stateSlug: school.state_detail.slug,
+    citySlug: school.city_detail.slug,
+    schoolSlug: school.slug,
+    schoolName: school.school_name,
+    schoolTypes: school.school_types_detail,
+    urlPattern,
+  });
+  const canonicalPath = cms?.canonical_path?.trim() || schoolSectionPath(profilePath, section);
+  const robots = cms?.robots?.trim();
+  const index = robots ? !robots.includes("noindex") : true;
   return pageMetadata({
     title: section ? sectionCopy.title : (customTitle || sectionCopy.title),
     description: section ? sectionCopy.description : (customDescription || sectionCopy.description),
-    path: schoolSectionPath(schoolProfilePath(school), section),
+    path: canonicalPath,
+    index,
     image: publicSchoolImageUrl(school.school_image_url),
     keywords: [
       ...(school.seo_keywords ?? []),
@@ -530,7 +551,9 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
   const profileSlug = schoolSlugFromProfileSegments(schoolSegments);
   if (profileSlug) {
     try {
-      return schoolPageMetadata(await schools.bySlug(profileSlug), schoolSection);
+      const siteConfig = await loadPublicWebsiteConfig();
+      const urlPattern = schoolDetailUrlPattern(siteConfig);
+      return schoolPageMetadata(await schools.bySlug(profileSlug), schoolSection, urlPattern);
     } catch (error) {
       if (!(error instanceof ApiError && error.status === 404)) {
         return unavailableMetadata("School profile | BoardingEdu");
@@ -539,7 +562,9 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
   }
   if (schoolSegments.length === 4 && ["boarding", "dayschool", "fullboarding"].includes(schoolSegments[2] ?? "")) {
     try {
-      return schoolPageMetadata(await schools.bySlug(schoolSegments[3]!), schoolSection);
+      const siteConfig = await loadPublicWebsiteConfig();
+      const urlPattern = schoolDetailUrlPattern(siteConfig);
+      return schoolPageMetadata(await schools.bySlug(schoolSegments[3]!), schoolSection, urlPattern);
     } catch {
       return unavailableMetadata("School profile | BoardingEdu");
     }

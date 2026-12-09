@@ -22,6 +22,7 @@ import {
   isSeniorSecondaryGrade,
   type FeeStreamCode,
 } from "@/lib/fee-streams";
+import { cmsText, useWebsiteConfig } from "@/lib/website-config";
 
 function formatCurrency(value: string | null) {
   if (value === null) return "Unavailable";
@@ -31,6 +32,8 @@ function formatCurrency(value: string | null) {
 }
 
 export default function FeeCalculator({ schoolSlug: initialSchoolSlug }: { schoolSlug?: string } = {}) {
+  const websiteConfig = useWebsiteConfig();
+  const feeText = (key: string, fallback: string) => cmsText(websiteConfig, key, fallback);
   const [grades, setGrades] = useState<GradeListItem[]>([]);
   const [schoolTypes, setSchoolTypes] = useState<SchoolTypeListItem[]>([]);
   const [academicYears, setAcademicYears] = useState<AcademicYearListItem[]>([]);
@@ -176,10 +179,12 @@ export default function FeeCalculator({ schoolSlug: initialSchoolSlug }: { schoo
     <main className="fee-calculator">
       <header className="fee-calculator__hero">
         <span className="section-eyebrow">PLAN WITH PUBLISHED FEES</span>
-        <h1>Compare school fee estimates</h1>
+        <h1>{feeText("fee.calculator.heading", "Compare school fee estimates")}</h1>
         <p>
-          Estimate annual and first-year costs from current, published school fee schedules.
-          Variable or missing charges are clearly marked, not treated as zero.
+          {feeText(
+            "fee.calculator.intro",
+            "Estimate annual and first-year costs from current, published school fee schedules. Variable or missing charges are clearly marked, not treated as zero.",
+          )}
         </p>
       </header>
 

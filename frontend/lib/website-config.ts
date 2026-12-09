@@ -3,6 +3,16 @@
 import { useEffect, useState } from "react";
 import { website, type WebsiteConfiguration } from "@/lib/api";
 
+export {
+  cmsColor,
+  cmsStyleVariables,
+  cmsText,
+  publishedSection,
+  schoolDetailUrlPattern,
+  textValue,
+  websiteCategory,
+} from "@/lib/cms-helpers";
+
 let cached: WebsiteConfiguration | null = null;
 let cachedAt = 0;
 let pending: Promise<WebsiteConfiguration> | null = null;
@@ -120,32 +130,3 @@ export function useWebsiteLegal(slug: string) {
   return legalDocument;
 }
 
-export function textValue(config: WebsiteConfiguration | null, key: string) {
-  const match = config?.texts?.find((item) => item.key === key && item.status === "PUBLISHED");
-  return match?.value || "";
-}
-
-export function cmsText(config: WebsiteConfiguration | null, key: string, fallback: string) {
-  const match = config?.texts?.find((item) => item.key === key && item.status === "PUBLISHED");
-  if (match?.value?.trim()) return match.value.trim();
-  if (match?.default_value?.trim()) return match.default_value.trim();
-  const value = textValue(config, key).trim();
-  return value || fallback;
-}
-
-export function cmsColor(config: WebsiteConfiguration | null, key: string, fallback: string) {
-  const match = config?.texts?.find((item) => item.key === key && item.status === "PUBLISHED");
-  const raw = match?.value?.trim() || match?.default_value?.trim() || "";
-  if (raw && /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(raw)) return raw;
-  return fallback;
-}
-
-export function publishedSection(
-  page: { sections: Array<{ section_type: string; enabled: boolean; status: string }> } | null,
-  type: string,
-) {
-  if (!page) return true;
-  return page.sections.some((section) => (
-    section.section_type === type && section.enabled && section.status === "PUBLISHED"
-  ));
-}

@@ -6,12 +6,15 @@ import { ArrowLeft, LogIn, UserRound, Lock } from "lucide-react";
 import { ApiError, apiErrorMessage } from "@/lib/api";
 import { dashboardPathForRole, useAuth } from "@/lib/auth";
 import TurnstileWidget from "@/components/TurnstileWidget";
+import { cmsStyleVariables, cmsText, useWebsiteConfig } from "@/lib/website-config";
 
 export default function LoginForm() {
   const router = useRouter();
   const params = useSearchParams();
   const redirectTo = params.get("next") ?? "";
 
+  const websiteConfig = useWebsiteConfig();
+  const authText = (key: string, fallback: string) => cmsText(websiteConfig, key, fallback);
   const { login, logout, error, clearError, status } = useAuth();
 
   const [accountType, setAccountType] = useState<"parent" | "school" | "admin">("parent");
@@ -78,16 +81,16 @@ export default function LoginForm() {
     : "/reset-password";
 
   return (
-    <main className="account-page">
+    <main className="account-page" style={cmsStyleVariables(websiteConfig) as React.CSSProperties}>
       <Link className="account-page__back" href="/">
-        <ArrowLeft size={16} /> Back to BoardingEdu
+        <ArrowLeft size={16} /> {authText("auth.login.back", "Back to BoardingEdu")}
       </Link>
 
       <section className="account-card">
         <aside className="account-card__intro">
-          <span className="section-eyebrow">BOARDINGEDU LOGIN</span>
-          <h1>Welcome back.</h1>
-          <p>Sign in to continue your school journey. Choose the account type you registered with.</p>
+          <span className="section-eyebrow">{authText("auth.login.eyebrow", "BOARDINGEDU LOGIN")}</span>
+          <h1>{authText("auth.login.heading", "Welcome back.")}</h1>
+          <p>{authText("auth.login.intro", "Sign in to continue your school journey. Choose the account type you registered with.")}</p>
         </aside>
         <div className="account-card__content">
           {params.get("registered") && (
@@ -124,7 +127,7 @@ export default function LoginForm() {
               <div className="form-error" role="alert">{finalError}</div>
             )}
             <label className="field">
-              <span className="field__label">Email or username</span>
+              <span className="field__label">{authText("auth.login.email_label", "Email or username")}</span>
               <span className="field__wrap">
                 <UserRound size={18} className="field__icon" aria-hidden />
                 <input
@@ -143,7 +146,7 @@ export default function LoginForm() {
             <TurnstileWidget onToken={setTurnstileToken} />
 
             <label className="field">
-              <span className="field__label">Password</span>
+              <span className="field__label">{authText("auth.login.password_label", "Password")}</span>
               <span className="field__wrap">
                 <Lock size={18} className="field__icon" aria-hidden />
                 <input
@@ -164,7 +167,7 @@ export default function LoginForm() {
               disabled={busy}
             >
               <LogIn size={16} />
-              {busy ? "Signing you in…" : "Log in"}
+              {busy ? "Signing you in…" : authText("auth.login.submit", "Sign in")}
             </button>
 
             {accountType === "parent" && (

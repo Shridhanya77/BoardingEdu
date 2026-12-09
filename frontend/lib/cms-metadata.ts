@@ -101,6 +101,7 @@ export function metadataFromWebsiteConfigForPath(
     || textSetting(settings.description)
     || DEFAULT_DESCRIPTION;
   const favicon = textSetting(branding.favicon) || "/BoardingEdu_LOGO.jpeg";
+  const appleIcon = textSetting(branding.apple_touch_icon) || favicon;
   const shareImage =
     textSetting(branding.social_sharing_image)
     || textSetting(openGraph.image)
@@ -118,6 +119,11 @@ export function metadataFromWebsiteConfigForPath(
     applicationName: siteName,
     alternates: { canonical },
     robots: { index, follow },
+    icons: {
+      icon: [{ url: favicon }],
+      shortcut: [{ url: favicon }],
+      apple: [{ url: appleIcon }],
+    },
     openGraph: {
       type: "website",
       siteName,

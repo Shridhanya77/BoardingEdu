@@ -2,16 +2,17 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight, Mail, Phone } from "lucide-react";
 import CallbackRequestForm from "@/components/contact/CallbackRequestForm";
-import { pageMetadata } from "@/lib/seo";
 import { SITE_EMAIL, SITE_PHONE, SITE_PHONE_DISPLAY } from "@/lib/site";
 import CMSPageRenderer from "@/components/CMSPageRenderer";
+import { cmsMetadataForPath } from "@/lib/cms-metadata";
 
-export const metadata: Metadata = pageMetadata({
-  title: "Contact BoardingEdu | School Search Help",
-  description:
-    "Contact BoardingEdu by phone or email, or request a callback for school search and admission guidance.",
-  path: "/contact",
-});
+export async function generateMetadata(): Promise<Metadata> {
+  return cmsMetadataForPath("/contact/", {
+    title: "Contact BoardingEdu | School Search Help",
+    description:
+      "Contact BoardingEdu by phone or email, or request a callback for school search and admission guidance.",
+  });
+}
 
 export default function ContactPage() {
   return (

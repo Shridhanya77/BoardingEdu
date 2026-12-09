@@ -43,7 +43,7 @@ import {
 import ContactCategoryMarker from "@/components/site/ContactCategoryMarker";
 import HomepageBanners from "@/components/site/HomepageBanners";
 import CMSPageRenderer from "@/components/CMSPageRenderer";
-import { cmsColor, cmsText, publishedSection, useWebsiteConfig, useWebsitePage } from "@/lib/website-config";
+import { cmsColor, cmsText, publishedSection, schoolDetailUrlPattern, useWebsiteConfig, useWebsitePage } from "@/lib/website-config";
 import { publicSchoolImageUrl, schoolCoverImageUrl } from "@/lib/school-media";
 import { boardsAffiliatedLabel } from "@/lib/board-labels";
 import type {
@@ -174,7 +174,7 @@ import {
 } from "@/lib/seo-slugs";
 import { boardListingPath, indiaRegionBoardListingPath, indiaRegionListingPath, placeListingPath, schoolDirectoryPath, schoolEnquiryPath, schoolSearchPath } from "@/lib/school-urls";
 
-function schoolHref(school: SchoolListItem) {
+function schoolHref(school: SchoolListItem, urlPattern?: string) {
   return schoolProfilePathFromSlugs({
     countrySlug: school.country_slug,
     stateSlug: school.state_slug,
@@ -183,6 +183,7 @@ function schoolHref(school: SchoolListItem) {
     schoolSlug: school.slug,
     schoolName: school.school_name,
     schoolTypes: school.school_types_detail,
+    urlPattern,
   });
 }
 
@@ -446,7 +447,7 @@ function SchoolCard({
     .join(", ");
   const fee = listingFeeLabel(school.annual_fee);
 
-  const href = schoolHref(school);
+  const href = schoolHref(school, schoolDetailUrlPattern(websiteConfig));
   const coverImage = schoolCoverImageUrl(school);
   const logoImage = publicSchoolImageUrl(school.school_logo_url || "");
   const initials = (school.short_name || school.school_name).slice(0, 2).toUpperCase();
@@ -635,6 +636,8 @@ function TopBoardingSchools({
   error: string | null;
 }) {
   const schools = category === "residential-school" ? boardingSchools : daySchools;
+  const websiteConfig = useWebsiteConfig();
+  const profileUrlPattern = schoolDetailUrlPattern(websiteConfig);
 
   return (
     <aside className="top-boarding-schools" aria-labelledby="top-boarding-schools-heading" tabIndex={0}>
@@ -655,7 +658,7 @@ function TopBoardingSchools({
         <ul>
           {schools.map((school) => (
             <li key={school.school_id}>
-              <Link href={schoolHref(school)}>{school.school_name}</Link>
+              <Link href={schoolHref(school, profileUrlPattern)}>{school.school_name}</Link>
             </li>
           ))}
         </ul>
@@ -787,6 +790,7 @@ export default function SchoolDiscovery({ initialFilter, relatedSearches, breadc
   }, [homePage]);
   const homeText = (key: string, fallback: string) => cmsText(websiteConfig, key, fallback);
   const listingText = (key: string, fallback: string) => cmsText(websiteConfig, key, fallback);
+  const profileUrlPattern = schoolDetailUrlPattern(websiteConfig);
   const homeSectionOn = (type: string) => publishedSection(homePage, type);
   const orderingLabel = (ordering: NonNullable<SchoolFilters["ordering"]>) => {
     const token = orderingTokenKeys[ordering];
@@ -2613,7 +2617,7 @@ export default function SchoolDiscovery({ initialFilter, relatedSearches, breadc
       school_id: school.school_id,
     });
     rememberSearch(school.school_name);
-    router.push(schoolHref(school));
+    router.push(schoolHref(school, profileUrlPattern));
   }
 
   function clearFilters() {
@@ -2805,7 +2809,7 @@ export default function SchoolDiscovery({ initialFilter, relatedSearches, breadc
         (item) => toSeoSlug(item.school_name) === normalizedQuery || toSeoSlug(item.slug) === normalizedQuery,
       );
       if (exactSchool) {
-        router.push(schoolHref(exactSchool));
+        router.push(schoolHref(exactSchool, profileUrlPattern));
         return;
       }
     } catch {
@@ -3386,7 +3390,7 @@ export default function SchoolDiscovery({ initialFilter, relatedSearches, breadc
             const cover = schoolCoverImageUrl(school);
             return (
               <article key={`${school.school_id}-${copy}`} className={isCompared ? "is-shortlisted" : ""} aria-hidden={copy === 1 || undefined}>
-                <Link href={schoolHref(school)} className="compare-promo__school-link" tabIndex={copy === 1 ? -1 : undefined}>
+                <Link href={schoolHref(school, profileUrlPattern)} className="compare-promo__school-link" tabIndex={copy === 1 ? -1 : undefined}>
                   <span className="compare-promo__school-image">
                     <Building2
                       className="compare-promo__school-fallback"
@@ -4084,7 +4088,7 @@ export default function SchoolDiscovery({ initialFilter, relatedSearches, breadc
                     {listingPopularSchools.map((school, index) => (
                       <span key={school.school_id}>
                         {index > 0 && (index === listingPopularSchools.length - 1 ? " and " : ", ")}
-                        <Link href={schoolHref(school)}>{school.school_name}</Link>
+                        <Link href={schoolHref(school, profileUrlPattern)}>{school.school_name}</Link>
                       </span>
                     ))}
                     . Rankings reflect recent engagement and parent reviews. Use the directory filters
@@ -4480,7 +4484,7 @@ export default function SchoolDiscovery({ initialFilter, relatedSearches, breadc
                   name: search ? `Schools matching “${search}”` : "Schools on BoardingEdu",
                   items: displayResults
                     .slice(0, 20)
-                    .map((school) => ({ name: school.school_name, url: schoolHref(school) })),
+                    .map((school) => ({ name: school.school_name, url: schoolHref(school, profileUrlPattern) })),
                 })}
               />
             )}

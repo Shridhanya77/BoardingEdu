@@ -31438,3 +31438,18 @@ select:focus-visible {
 .school-card__enquire {
   background: var(--cms-listing-primary-btn, var(--primary));
 }
+.account-page .primary-button,
+.compare-page .primary-button {
+  background: var(--cms-style-auth-submit-bg, var(--cms-style-compare-cta-bg, var(--cms-button-bg, #0f3d2e)));
+  color: var(--cms-style-auth-submit-text, var(--cms-style-compare-cta-text, var(--cms-button-text, #fff)));
+}
+.college-listing-page__hero {
+  background: var(--college-hero-bg, #12243a);
+  color: #fff;
+  padding: 2.5rem 1.5rem;
+  border-radius: 1rem;
+  margin-bottom: 1.5rem;
+}
+.college-listing-page__results .be-empty {
+  background: var(--college-card-bg, #fff);
+}

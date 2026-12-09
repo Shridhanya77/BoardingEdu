@@ -566,6 +566,7 @@ class SchoolDetailSerializer(SchoolMediaUrlMixin, serializers.ModelSerializer):
     average_rating = serializers.SerializerMethodField()
     review_count = serializers.SerializerMethodField()
     seo_keywords = serializers.SerializerMethodField()
+    cms_seo = serializers.SerializerMethodField()
     promotion = serializers.SerializerMethodField()
 
     class Meta:
@@ -624,6 +625,7 @@ class SchoolDetailSerializer(SchoolMediaUrlMixin, serializers.ModelSerializer):
             'created_at',
             'updated_at',
             'seo_keywords',
+            'cms_seo',
 
             'grades_offered_detail',
             'facilities_detail',
@@ -666,6 +668,25 @@ class SchoolDetailSerializer(SchoolMediaUrlMixin, serializers.ModelSerializer):
 
     def get_seo_keywords(self, obj):
         return school_seo_keywords(obj)
+
+    def get_cms_seo(self, obj):
+        from apps.website.models import InstitutionSEOOverride
+
+        try:
+            override = obj.cms_seo_override
+        except InstitutionSEOOverride.DoesNotExist:
+            return None
+        payload = {
+            "seo_title": (override.seo_title or "").strip(),
+            "meta_description": (override.meta_description or "").strip(),
+            "canonical_path": (override.canonical_path or "").strip(),
+            "robots": (override.robots or "").strip(),
+            "open_graph": override.open_graph or {},
+            "twitter_card": override.twitter_card or {},
+        }
+        if not any([payload["seo_title"], payload["meta_description"], payload["canonical_path"], payload["robots"]]):
+            return None
+        return payload
 
     def get_promotion(self, obj):
         return featured_promotion_payload(obj, self.context.get("request"))

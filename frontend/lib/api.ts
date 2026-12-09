@@ -639,6 +639,14 @@ export type SchoolDetail = Omit<
     sort_order: number;
   }[];
   videos_detail: SchoolVideoListItem[];
+  cms_seo?: {
+    seo_title: string;
+    meta_description: string;
+    canonical_path: string;
+    robots: string;
+    open_graph: Record<string, unknown>;
+    twitter_card: Record<string, unknown>;
+  } | null;
 };
 
 export const schools = {
@@ -1411,6 +1419,10 @@ export type WebsiteCategory = {
   show_contact: boolean;
   is_active: boolean;
   canonical_path: string;
+  cta_text?: string;
+  cta_url?: string;
+  title?: string;
+  subtitle?: string;
 };
 
 export type WebsiteBanner = {
@@ -1442,6 +1454,13 @@ export type WebsiteSocialLink = {
   open_in_new_tab: boolean;
 };
 
+export type WebsiteUrlTemplate = {
+  key: string;
+  name: string;
+  pattern: string;
+  applicable: boolean;
+};
+
 export type WebsiteConfiguration = {
   settings: Record<string, unknown>;
   branding: Record<string, unknown>;
@@ -1453,6 +1472,7 @@ export type WebsiteConfiguration = {
   texts: WebsiteText[];
   categories: WebsiteCategory[];
   social_links: WebsiteSocialLink[];
+  url_templates: WebsiteUrlTemplate[];
   seo: { items: Array<Record<string, unknown>> };
   redirects: Array<Record<string, unknown>>;
 };

@@ -4,7 +4,8 @@ from rest_framework.routers import DefaultRouter
 from .views import (
     AnnouncementViewSet, AuditLogViewSet, BrandingSettingsViewSet,
     ContentVersionViewSet, EmailTemplateViewSet, FooterSettingsViewSet,
-    HomepageBannerViewSet, InstitutionCategoryConfigViewSet, LegalDocumentViewSet,
+    HomepageBannerViewSet, InstitutionCategoryConfigViewSet, InstitutionSEOOverrideViewSet,
+    LegalDocumentViewSet,
     ManagedTextViewSet, MediaAssetViewSet, NavigationItemViewSet,
     NavigationMenuViewSet, PageSectionViewSet, PublicRedirectsView, PublicWebsiteConfigurationView,
     RedirectRuleViewSet, SEOSettingsViewSet, SiteSettingsViewSet, SocialProfileViewSet,
@@ -32,6 +33,7 @@ router.register("audit", AuditLogViewSet, basename="website-audit")
 router.register("banners", HomepageBannerViewSet, basename="website-banners")
 router.register("texts", ManagedTextViewSet, basename="website-texts")
 router.register("categories", InstitutionCategoryConfigViewSet, basename="website-categories")
+router.register("institution-seo", InstitutionSEOOverrideViewSet, basename="website-institution-seo")
 router.register("social-links", SocialProfileViewSet, basename="website-social-links")
 router.register("url-templates", UrlTemplateViewSet, basename="website-url-templates")
 router.register("public/redirects", PublicRedirectsView, basename="website-public-redirects")

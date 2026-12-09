@@ -148,7 +148,7 @@ class WebsiteControlCenterTests(TestCase):
         keys = {item["category_key"] for item in response.json()["categories"]}
         self.assertIn("BOARDING_SCHOOLS", keys)
         self.assertIn("DAY_SCHOOLS", keys)
-        self.assertNotIn("ENGINEERING_COLLEGES", keys)
+        self.assertIn("ENGINEERING_COLLEGES", keys)
 
     def test_url_dry_run_does_not_rewrite_school_slugs(self):
         self.client.force_authenticate(self.super_admin)
@@ -246,3 +246,24 @@ class WebsiteControlCenterTests(TestCase):
         )
         self.assertEqual(response.status_code, 400)
         self.assertIn("Maximum allowed", str(response.json()))
+
+    def test_institution_seo_override_exposed_on_school_detail(self):
+        from apps.schools.models import School
+
+        from .models import InstitutionSEOOverride
+
+        school = School.objects.filter(status=True).first()
+        if not school:
+            self.skipTest("No published school in test database.")
+        InstitutionSEOOverride.objects.update_or_create(
+            school=school,
+            defaults={
+                "seo_title": "CMS SEO Title Example",
+                "meta_description": "CMS meta description example.",
+                "canonical_path": "/india/example-state/example-city/example-school/",
+            },
+        )
+        response = self.client.get(f"/api/schools/schools/{school.school_id}/")
+        self.assertEqual(response.status_code, 200)
+        cms_seo = response.json().get("cms_seo")
+        self.assertEqual(cms_seo["seo_title"], "CMS SEO Title Example")

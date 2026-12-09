@@ -3,7 +3,7 @@ from rest_framework import serializers
 from .models import (
     Announcement, AuditLog, BrandingSettings, ContentVersion, EmailTemplate,
     EmailTemplateVersion, FooterSettings, HomepageBanner, InstitutionCategoryConfig,
-    LegalDocument, ManagedText, MediaAsset, NavigationItem, NavigationMenu,
+    InstitutionSEOOverride, LegalDocument, ManagedText, MediaAsset, NavigationItem, NavigationMenu,
     PageSection, RedirectRule, SEOSettings, SiteSettings, SocialProfile, UrlTemplate,
     WebsitePage,
 )
@@ -480,3 +480,15 @@ class AuditLogSerializer(serializers.ModelSerializer):
         model = AuditLog
         fields = ["audit_id", "actor", "actor_name", "action", "content_type", "object_id", "changes", "ip_address", "created_at"]
         read_only_fields = fields
+
+
+class InstitutionSEOOverrideSerializer(serializers.ModelSerializer):
+    school_name = serializers.CharField(source="school.school_name", read_only=True)
+
+    class Meta:
+        model = InstitutionSEOOverride
+        fields = [
+            "override_id", "school", "school_name", "seo_title", "meta_description",
+            "canonical_path", "robots", "open_graph", "twitter_card", "updated_at",
+        ]
+        read_only_fields = ["override_id", "updated_at", "school_name"]

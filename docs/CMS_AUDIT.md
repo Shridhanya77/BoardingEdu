@@ -95,7 +95,7 @@ Original defaults are **never** overwritten when saving overrides.
 |---|------|--------|
 | 1 | Homepage | Partially verified (hero text + metadata) |
 | 2 | School listing | Partial (filters, sort, cards, colours) — not every string |
-| 3 | College listing | N/A (no live college listing routes) |
+| 3 | College listing | Routes `/colleges/engineering/`, `/colleges/management/` + `InstitutionCategoryConfig` (empty until college DB) |
 | 4 | School profile | Partial (section headings, disclaimer) |
 | 5 | College profile | N/A |
 | 6 | Counselling | Partial (form title/intro/submit) |
@@ -105,7 +105,7 @@ Original defaults are **never** overwritten when saving overrides.
 | 12 | Navigation | Connected (API menu + `nav.*` labels) |
 | 13 | Footer | Connected via `FooterSettings` + footer menu |
 | 14 | Branding | Connected via `BrandingSettings` + CSS vars in `NavBar` |
-| 15 | SEO | Root layout + `/compare`; other routes mostly `pageMetadata()` hardcoded |
+| 15 | SEO | Root + static routes via `cmsMetadataForPath`; school profiles use `cms_seo` overrides + URL template |
 
 ---
 

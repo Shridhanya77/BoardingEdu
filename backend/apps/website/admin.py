@@ -5,7 +5,7 @@ from django.utils.html import format_html_join
 from .forms import ManagedTextAdminForm
 from .models import (
     Announcement, AuditLog, BrandingSettings, ContentVersion, EmailTemplate,
-    EmailTemplateVersion, FooterSettings, HomepageBanner, InstitutionCategoryConfig,
+    EmailTemplateVersion, FooterSettings, HomepageBanner, InstitutionCategoryConfig, InstitutionSEOOverride,
     LegalDocument, ManagedText, MediaAsset, NavigationItem, NavigationMenu,
     PageSection, RedirectRule, SEOSettings, SiteSettings, SocialProfile, UrlTemplate,
     WebsitePage,
@@ -119,6 +119,7 @@ class WebsitePageAdmin(SuperAdminOnlyMixin, admin.ModelAdmin):
     search_fields = ("title", "slug", "description")
     prepopulated_fields = {"slug": ("title",)}
     inlines = [PageSectionInline]
+    readonly_fields = ("live_preview_link",)
     fieldsets = (
         ("Page", {"fields": ("title", "slug", "page_type", "description", "is_homepage")}),
         ("Publication", {"fields": ("status", "publish_at", "published_at")}),
@@ -126,8 +127,21 @@ class WebsitePageAdmin(SuperAdminOnlyMixin, admin.ModelAdmin):
             "seo_title", "seo_description", "seo_keywords", "canonical_url", "robots",
             "sitemap_include", "structured_data", "open_graph", "twitter_card",
         )}),
+        ("Preview", {"fields": ("live_preview_link",), "description": "Publish the page, then open the live frontend to verify changes."}),
     )
     actions = ["publish_selected", "unpublish_selected"]
+
+    @admin.display(description="Live preview")
+    def live_preview_link(self, obj):
+        if obj is None or not obj.slug:
+            return "Save the page to generate a preview link."
+        from django.utils.html import format_html
+        from .models import SiteSettings
+
+        base = (SiteSettings.load().frontend_base_url or "").rstrip("/") or "http://localhost:3000"
+        path = "/" if obj.is_homepage else f"/{obj.slug.strip('/')}/"
+        url = f"{base}{path}"
+        return format_html('<a href="{}" target="_blank" rel="noopener">Open {}</a>', url, url)
 
     @admin.action(description="Publish selected pages")
     def publish_selected(self, request, queryset):
@@ -201,6 +215,16 @@ class AnnouncementAdmin(SuperAdminOnlyMixin, admin.ModelAdmin):
 class ContentVersionAdmin(SuperAdminOnlyMixin, admin.ModelAdmin):
     list_display = ("content_type", "object_id", "label", "created_by", "created_at")
     list_filter = ("content_type",)
+    readonly_fields = ("restore_help",)
+
+    @admin.display(description="Rollback")
+    def restore_help(self, obj):
+        if obj is None:
+            return "Versions are created when super admins publish CMS changes."
+        return (
+            "To roll back a page, use POST /api/website/pages/<slug>/restore/ with "
+            '{"version_id": "%s"} as a super admin.' % obj.version_id
+        )
 
 
 @admin.register(AuditLog)
@@ -257,11 +281,11 @@ class ManagedTextAdmin(SuperAdminOnlyMixin, admin.ModelAdmin):
     search_fields = ("label", "key", "value", "default_value")
     readonly_fields = (
         "key", "label", "group", "field_type", "default_value", "max_characters",
-        "floor", "ceiling", "character_count", "effective_preview",
+        "floor", "ceiling", "character_count", "effective_preview", "live_preview_link",
     )
     fields = (
         "label", "group", "key", "field_type", "default_value", "value",
-        "max_characters", "character_count", "effective_preview", "status",
+        "max_characters", "character_count", "effective_preview", "live_preview_link", "status",
     )
     actions = ("clear_selected_overrides",)
 
@@ -275,6 +299,19 @@ class ManagedTextAdmin(SuperAdminOnlyMixin, admin.ModelAdmin):
             return ""
         return effective_managed_text(obj)
 
+    @admin.display(description="Live preview")
+    def live_preview_link(self, obj):
+        if obj is None or not obj.key:
+            return "Save the token to generate a preview link."
+        from django.utils.html import format_html
+        from .models import SiteSettings
+        from .services import preview_path_for_managed_text_key
+
+        base = (SiteSettings.load().frontend_base_url or "").rstrip("/") or "http://localhost:3000"
+        path = preview_path_for_managed_text_key(obj.key)
+        url = f"{base}{path}"
+        return format_html('<a href="{}" target="_blank" rel="noopener">Open {}</a>', url, url)
+
     @admin.display(description="Character count")
     def character_count(self, obj):
         if obj is None or not getattr(obj, "max_characters", None):
@@ -286,6 +323,21 @@ class ManagedTextAdmin(SuperAdminOnlyMixin, admin.ModelAdmin):
     @admin.action(description="Clear override (restore default)")
     def clear_selected_overrides(self, request, queryset):
         queryset.update(value="")
+
+
+@admin.register(InstitutionSEOOverride)
+class InstitutionSEOOverrideAdmin(SuperAdminOnlyMixin, admin.ModelAdmin):
+    list_display = ("school", "seo_title", "canonical_path", "updated_at")
+    list_filter = ("robots",)
+    search_fields = ("school__school_name", "school__slug", "seo_title", "canonical_path")
+    autocomplete_fields = ("school",)
+    fieldsets = (
+        ("School", {"fields": ("school",)}),
+        ("Search and sharing", {"fields": (
+            "seo_title", "meta_description", "canonical_path", "robots",
+            "open_graph", "twitter_card",
+        )}),
+    )
 
 
 @admin.register(InstitutionCategoryConfig)

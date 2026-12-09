@@ -30,7 +30,7 @@ import { useSearchExperience } from "@/lib/search-experience";
 import { schoolTypeLabel } from "@/lib/seo-slugs";
 import { publicSchoolImageUrl } from "@/lib/school-media";
 import { boardsAffiliatedLabel } from "@/lib/board-labels";
-import { cmsText, useWebsiteConfig } from "@/lib/website-config";
+import { cmsStyleVariables, cmsText, useWebsiteConfig } from "@/lib/website-config";
 
 const FACILITY_CATEGORY_ORDER = [
   "ACADEMIC",
@@ -555,19 +555,25 @@ export default function ComparePage({
     setSearchResults([]);
   }
 
+  const compareStyles = cmsStyleVariables(websiteConfig) as React.CSSProperties;
+
   return (
-    <main className="compare-page compare-page--studio">
+    <main className="compare-page compare-page--studio" style={compareStyles}>
       <Link className="school-detail__back" href="/schools">
         <ArrowLeft size={15} /> {compareText("compare.back", "Back to school search")}
       </Link>
       <div className="compare-page__heading compare-page__heading--center">
         <div>
-          <div className="section-eyebrow">SCHOOL COMPARISON WORKSPACE</div>
-          <h1>{shortlistOnly ? "Compare your shortlisted schools." : "Find the right fit, side by side."}</h1>
+          <div className="section-eyebrow">{compareText("compare.eyebrow", "SCHOOL COMPARISON WORKSPACE")}</div>
+          <h1>
+            {shortlistOnly
+              ? compareText("compare.heading.shortlist", "Compare your shortlisted schools.")
+              : compareText("compare.heading.main", "Find the right fit, side by side.")}
+          </h1>
           <p>
             {shortlistOnly
-              ? "Choose only from schools saved in your parent dashboard."
-              : "Build a shortlist and explore the details that matter most to your family."}
+              ? compareText("compare.intro.shortlist", "Choose only from schools saved in your parent dashboard.")
+              : compareText("compare.intro.main", "Build a shortlist and explore the details that matter most to your family.")}
           </p>
           <div className="compare-page__trust">
             <span><Building2 size={17} aria-hidden /> Compare up to three schools</span>
@@ -579,14 +585,14 @@ export default function ComparePage({
             type="button"
             onClick={clearComparison}
           >
-            Clear comparison
+            {compareText("compare.clear", "Clear comparison")}
           </button>
         )}
       </div>
 
       {storageError && <p role="alert">{storageError}</p>}
       <section className="compare-slot-picker" aria-labelledby="compare-builder-heading">
-        <h2 id="compare-builder-heading">Choose schools to compare</h2>
+        <h2 id="compare-builder-heading">{compareText("compare.builder.heading", "Choose schools to compare")}</h2>
         <p>
           {shortlistOnly
             ? "Your shortlisted schools are selected below. Compare up to three, or change a slot using only schools saved in your parent dashboard."
