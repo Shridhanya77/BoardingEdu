@@ -31228,28 +31228,57 @@ select:focus-visible {
   z-index: 9;
   display: flex;
   align-items: center;
-  justify-content: center;
-  min-height: 100px;
-  padding: 24px 16px;
-  border-bottom: 1px solid #d8d8d8;
-  background: #f5f5f5;
-  color: #3479e6;
-  line-height: 1.2;
+  justify-content: flex-end;
+  min-height: 72px;
+  padding: 10px clamp(16px, 5vw, 56px);
+  border-bottom: 1px solid var(--line, #e8edf2);
+  background: rgb(247 249 252 / 96%);
+  line-height: 1.3;
 }
 .category-contact-strip a {
   display: inline-flex;
-  flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  gap: 10px;
-  color: inherit;
-  font-size: clamp(20px, 5vw, 34px);
-  font-weight: 750;
+  gap: 11px;
+  min-height: 48px;
+  padding: 7px 20px 7px 9px;
+  border: 1px solid var(--cms-primary, #0f3d2e);
+  border-radius: 999px;
+  background: var(--cms-primary, #0f3d2e);
+  box-shadow: 0 5px 14px rgb(15 61 46 / 18%);
+  color: #fff;
+  font-size: 15px;
+  font-weight: 700;
   text-align: center;
   text-decoration: none;
+  transition: transform 160ms ease, box-shadow 160ms ease, background-color 160ms ease;
 }
 .category-contact-strip a:hover {
-  text-decoration: underline;
+  transform: translateY(-2px);
+  box-shadow: 0 9px 20px rgb(15 61 46 / 24%);
+  background: var(--cms-secondary, #17456b);
+  border-color: var(--cms-secondary, #17456b);
+}
+.category-contact-strip a:active {
+  transform: translateY(0);
+  box-shadow: 0 3px 8px rgb(15 61 46 / 18%);
+}
+.category-contact-strip a:focus-visible {
+  outline: 3px solid var(--cms-accent, #c5a24a);
+  outline-offset: 3px;
+}
+.category-contact-strip a svg {
+  box-sizing: content-box;
+  width: 20px;
+  height: 20px;
+  padding: 8px;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 16%);
+}
+@media (prefers-reduced-motion: reduce) {
+  .category-contact-strip a {
+    transition: none;
+  }
 }
 .cms-safe-heading,
 .cms-safe-copy,
@@ -31333,8 +31362,19 @@ select:focus-visible {
 @media (max-width: 700px) {
   .category-contact-strip {
     top: 68px;
-    min-height: 72px;
-    padding: 16px 12px;
+    min-height: 62px;
+    padding: 8px 14px;
+  }
+  .category-contact-strip a {
+    min-height: 44px;
+    gap: 8px;
+    padding-right: 15px;
+    font-size: 14px;
+  }
+  .category-contact-strip a svg {
+    width: 18px;
+    height: 18px;
+    padding: 7px;
   }
   .cms-banner {
     grid-template-columns: 1fr;
