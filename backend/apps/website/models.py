@@ -303,9 +303,18 @@ class AuditLog(models.Model):
 
 
 class HomepageBanner(PublishableModel):
+    PLACEMENT_CHOICES = [
+        ("HOME", "Homepage"),
+        ("LISTING", "School listings"),
+        ("CITY", "City pages"),
+        ("STATE", "State pages"),
+        ("DETAIL", "School detail pages"),
+    ]
+
     banner_id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     banner_number = models.PositiveIntegerField(unique=True)
     name = models.CharField(max_length=160)
+    placement = models.CharField(max_length=20, choices=PLACEMENT_CHOICES, default="HOME", db_index=True)
     heading = models.CharField(max_length=120, blank=True)
     subheading = models.CharField(max_length=180, blank=True)
     description = models.TextField(blank=True)

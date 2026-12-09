@@ -15,6 +15,7 @@ import type {
 import { toSeoSlug, type HomeSchoolCategory } from "@/lib/seo-slugs";
 import { boardListingPath, placeListingPath, schoolDirectoryPath } from "@/lib/school-urls";
 import { SITE_EMAIL, SITE_PHONE, SITE_PHONE_DISPLAY } from "@/lib/site";
+import { useWebsiteConfig } from "@/lib/website-config";
 
 type Props = {
   cities?: CityListItem[];
@@ -83,6 +84,7 @@ export default function SiteFooterSeo({
   const [callbackOpen, setCallbackOpen] = useState(false);
   const [openPanels, setOpenPanels] = useState<Record<string, boolean>>({});
   const [openStates, setOpenStates] = useState<Record<string, boolean>>({});
+  const websiteConfig = useWebsiteConfig();
 
   useEffect(() => {
     if (!showCallbackDock) setCallbackOpen(false);
@@ -148,7 +150,39 @@ export default function SiteFooterSeo({
     [boards],
   );
 
-  const india = countries.find((c) => toSeoSlug(c.slug || c.country_name) === "india");
+  const brandName =
+    typeof websiteConfig?.branding.brand_name === "string"
+      ? websiteConfig.branding.brand_name
+      : "BoardingEdu";
+  const footerLogo =
+    (typeof websiteConfig?.branding.footer_logo === "string" && websiteConfig.branding.footer_logo) ||
+    (typeof websiteConfig?.branding.main_logo === "string" && websiteConfig.branding.main_logo) ||
+    "/BoardingEdu_LOGO.jpeg";
+  const footerDescription =
+    typeof websiteConfig?.footer.company_description === "string"
+      ? websiteConfig.footer.company_description
+      : "Connecting Parents & Schools Across India";
+  const copyrightText =
+    typeof websiteConfig?.footer.copyright_text === "string"
+      ? websiteConfig.footer.copyright_text
+      : "© 2026 BoardingEdu Technologies Pvt. Ltd. · All rights reserved.";
+  const footerPhone =
+    typeof websiteConfig?.footer.phone === "string" && websiteConfig.footer.phone
+      ? websiteConfig.footer.phone
+      : SITE_PHONE;
+  const footerEmail =
+    typeof websiteConfig?.footer.email === "string" && websiteConfig.footer.email
+      ? websiteConfig.footer.email
+      : SITE_EMAIL;
+  const footerAddress =
+    typeof websiteConfig?.footer.address === "string" && websiteConfig.footer.address
+      ? websiteConfig.footer.address
+      : "India";
+  const footerMenuLinks = websiteConfig?.footer_menu?.enabled
+    ? websiteConfig.footer_menu.items
+        .filter((item) => item.enabled)
+        .sort((left, right) => left.sort_order - right.sort_order)
+    : [];
 
   const renderStateCityPanel = (cat: Category) => (
     <div className="footer-accordion__sub">
@@ -248,14 +282,25 @@ export default function SiteFooterSeo({
       content: (
         <div className="footer-accordion__sub">
           <ul className="footer-flat-list">
-            <li><Link href="/about/">About Us</Link></li>
-            <li><Link href="/contact/">Contact Us</Link></li>
-            <li><Link href="/counselling/">Counselling</Link></li>
-            <li><Link href="/reviews/">Reviews</Link></li>
-            <li><Link href="/compare/">Compare Schools</Link></li>
-            <li><Link href={schoolDirectoryPath()}>All Schools</Link></li>
-            <li><Link href="/privacy/">Privacy Policy</Link></li>
-            <li><Link href="/terms/">Terms of Use</Link></li>
+            {(footerMenuLinks.length
+              ? footerMenuLinks.map((item) => ({ href: item.url, label: item.label, external: item.external, openInNewTab: item.open_in_new_tab }))
+              : [
+                  { href: "/about/", label: "About Us", external: false, openInNewTab: false },
+                  { href: "/contact/", label: "Contact Us", external: false, openInNewTab: false },
+                  { href: "/counselling/", label: "Counselling", external: false, openInNewTab: false },
+                  { href: "/reviews/", label: "Reviews", external: false, openInNewTab: false },
+                  { href: "/compare/", label: "Compare Schools", external: false, openInNewTab: false },
+                  { href: schoolDirectoryPath(), label: "All Schools", external: false, openInNewTab: false },
+                  { href: "/privacy/", label: "Privacy Policy", external: false, openInNewTab: false },
+                  { href: "/terms/", label: "Terms of Use", external: false, openInNewTab: false },
+                ]
+            ).map((item) => (
+              <li key={`${item.href}-${item.label}`}>
+                <Link href={item.href} target={item.openInNewTab ? "_blank" : undefined} rel={item.external || item.openInNewTab ? "noopener noreferrer" : undefined}>
+                  {item.label}
+                </Link>
+              </li>
+            ))}
           </ul>
         </div>
       ),
@@ -271,29 +316,46 @@ export default function SiteFooterSeo({
         <div className="footer-brand-strip__inner">
           <div className="footer-brand">
             <Image
-              src="/BoardingEdu_LOGO.jpeg"
-              alt="BoardingEdu"
+              src={footerLogo}
+              alt={brandName}
               className="footer-brand__logo"
               width={120}
               height={40}
               style={{ width: "120px", height: "auto" }}
             />
-            <p className="footer-brand__tagline">
-              Connecting Parents & Schools Across India
+            <p className="footer-brand__tagline cms-safe-copy">
+              {footerDescription}
             </p>
+            {websiteConfig?.social_links?.length ? (
+              <div className="cms-social-links">
+                {websiteConfig.social_links
+                  .slice()
+                  .sort((left, right) => left.display_order - right.display_order)
+                  .map((link) => (
+                    <a
+                      key={link.profile_id}
+                      href={link.url}
+                      target={link.open_in_new_tab ? "_blank" : undefined}
+                      rel={link.open_in_new_tab ? "noopener noreferrer" : undefined}
+                    >
+                      {link.platform}
+                    </a>
+                  ))}
+              </div>
+            ) : null}
           </div>
           <div className="footer-contact">
-            <a href={`tel:${SITE_PHONE}`} className="footer-contact__item">
+            <a href={`tel:${footerPhone}`} className="footer-contact__item">
               <Phone size={16} />
-              <span>{SITE_PHONE_DISPLAY}</span>
+              <span>{footerPhone}</span>
             </a>
-            <a href={`mailto:${SITE_EMAIL}`} className="footer-contact__item">
+            <a href={`mailto:${footerEmail}`} className="footer-contact__item">
               <Mail size={16} />
-              <span>{SITE_EMAIL}</span>
+              <span>{footerEmail}</span>
             </a>
             <div className="footer-contact__item">
               <MapPin size={16} />
-              <span>{india ? "India" : "India"}</span>
+              <span>{footerAddress}</span>
             </div>
           </div>
         </div>
@@ -329,7 +391,7 @@ export default function SiteFooterSeo({
 
       {/* Legal */}
       <div className="seo-footer__legal">
-        <p>© 2026 BoardingEdu Technologies Pvt. Ltd. · All rights reserved.</p>
+        <p>{copyrightText}</p>
         <nav aria-label="Legal">
           <Link href="/blogs/">Blogs</Link>
           <Link href="/privacy/">Privacy</Link>

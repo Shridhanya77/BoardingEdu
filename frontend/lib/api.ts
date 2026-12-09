@@ -131,7 +131,11 @@ async function parseBody(res: Response) {
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const url = apiRequestUrl(path);
 
-  const cacheKey = (init.method ?? "GET").toUpperCase() === "GET" && typeof window !== "undefined"
+  const cacheKey =
+    init.cache !== "no-store" &&
+    init.cache !== "reload" &&
+    (init.method ?? "GET").toUpperCase() === "GET" &&
+    typeof window !== "undefined"
     ? url.href
     : null;
   if (cacheKey) {
@@ -1363,6 +1367,134 @@ export async function setSchoolVerification(
     { method: "POST", body: JSON.stringify({ status, note }) },
   );
 }
+
+export type WebsiteNavigationItem = {
+  item_id: string;
+  label: string;
+  url: string;
+  sort_order: number;
+  enabled: boolean;
+  external: boolean;
+  open_in_new_tab: boolean;
+  css_class: string;
+};
+
+export type WebsiteNavigation = {
+  key: string;
+  name: string;
+  enabled: boolean;
+  items: WebsiteNavigationItem[];
+};
+
+export type WebsiteText = {
+  key: string;
+  label: string;
+  value: string;
+  max_characters: number;
+  status: string;
+};
+
+export type WebsiteCategory = {
+  category_key: string;
+  display_name: string;
+  heading: string;
+  description: string;
+  contact_phone: string;
+  whatsapp_number: string;
+  tel_url: string;
+  whatsapp_url: string;
+  show_contact: boolean;
+  is_active: boolean;
+  canonical_path: string;
+};
+
+export type WebsiteBanner = {
+  banner_id: string;
+  banner_number: number;
+  name: string;
+  placement: "HOME" | "LISTING" | "CITY" | "STATE" | "DETAIL";
+  heading: string;
+  subheading: string;
+  description: string;
+  desktop_image: string | null;
+  mobile_image: string | null;
+  background_image: string | null;
+  alt_text: string;
+  cta_text: string;
+  cta_url: string;
+  secondary_cta_text: string;
+  secondary_cta_url: string;
+  display_order: number;
+  enabled: boolean;
+};
+
+export type WebsiteSocialLink = {
+  profile_id: string;
+  platform: string;
+  url: string;
+  display_order: number;
+  is_active: boolean;
+  open_in_new_tab: boolean;
+};
+
+export type WebsiteConfiguration = {
+  settings: Record<string, unknown>;
+  branding: Record<string, unknown>;
+  footer: Record<string, unknown>;
+  header: WebsiteNavigation | null;
+  footer_menu: WebsiteNavigation | null;
+  announcements: Array<Record<string, unknown>>;
+  banners: WebsiteBanner[];
+  texts: WebsiteText[];
+  categories: WebsiteCategory[];
+  social_links: WebsiteSocialLink[];
+  seo: { items: Array<Record<string, unknown>> };
+  redirects: Array<Record<string, unknown>>;
+};
+
+export const website = {
+  publicConfig: () =>
+    request<WebsiteConfiguration>("/website/public/config/", { cache: "no-store" }),
+  page: (slug: string) =>
+    request<{
+      page_id: string;
+      title: string;
+      slug: string;
+      description: string;
+      seo_title: string;
+      seo_description: string;
+      seo_keywords: string;
+      canonical_url: string;
+      robots: string;
+      sitemap_include: boolean;
+      structured_data: Record<string, unknown>;
+      open_graph: Record<string, unknown>;
+      twitter_card: Record<string, unknown>;
+      sections: Array<{
+        section_id: string;
+        section_type: string;
+        title: string;
+        subtitle: string;
+        content: Record<string, unknown>;
+        background_color: string;
+        background_image: string | null;
+        background_image_url: string | null;
+        background_image_alt: string;
+        sort_order: number;
+        enabled: boolean;
+        status: string;
+      }>;
+    }>(`/website/pages/${encodeURIComponent(slug)}/`, { cache: "no-store" }),
+  legal: (slug: string) =>
+    request<{
+      document_id: string;
+      title: string;
+      slug: string;
+      content: string;
+      effective_date: string | null;
+      status: string;
+    }>(`/website/legal/${encodeURIComponent(slug)}/`, { cache: "no-store" }),
+};
 
 // ---------- Role dashboards ----------
 

@@ -20,6 +20,7 @@ import { requestSearchPalette } from "@/lib/search-palette";
 import { INDIA_REGION_PICKER_REQUEST_EVENT } from "@/lib/india-regions";
 import CounsellingModal from "@/components/home/CounsellingModal";
 import { Button } from "@/components/ui/Button";
+import { useWebsiteConfig } from "@/lib/website-config";
 
 function initials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -63,12 +64,44 @@ export default function NavBar() {
   const pathname = usePathname();
   const router = useRouter();
   const { user, status, logout } = useAuth();
+  const websiteConfig = useWebsiteConfig();
 
   const [menuOpen, setMenuOpen] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [mobileExploreOpen, setMobileExploreOpen] = useState(false);
   const [counsellingOpen, setCounsellingOpen] = useState(false);
   const [hasScrolled, setHasScrolled] = useState(false);
+  useEffect(() => {
+    if (!websiteConfig) return;
+    const branding = websiteConfig.branding;
+    const primary = typeof branding.primary_color === "string" ? branding.primary_color : "";
+    const secondary = typeof branding.secondary_color === "string" ? branding.secondary_color : "";
+    const accent = typeof branding.accent_color === "string" ? branding.accent_color : "";
+    const background = typeof branding.background_color === "string" ? branding.background_color : "";
+    const font = typeof branding.font_family === "string" ? branding.font_family : "";
+    if (primary) document.documentElement.style.setProperty("--cms-primary", primary);
+    if (secondary) document.documentElement.style.setProperty("--cms-secondary", secondary);
+    if (accent) document.documentElement.style.setProperty("--cms-accent", accent);
+    if (background) document.documentElement.style.setProperty("--cms-background", background);
+    if (font) document.documentElement.style.setProperty("--cms-font", font);
+    const text = typeof branding.text_color === "string" ? branding.text_color : "";
+    const radius = typeof branding.button_radius === "number" ? branding.button_radius : null;
+    if (text) {
+      document.documentElement.style.setProperty("--cms-text", text);
+      document.documentElement.style.setProperty("--ink", text);
+    }
+    if (radius !== null) document.documentElement.style.setProperty("--cms-radius", `${radius}px`);
+    const favicon = typeof branding.favicon === "string" ? branding.favicon : "";
+    if (favicon) {
+      let link = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
+      if (!link) {
+        link = document.createElement("link");
+        link.rel = "icon";
+        document.head.appendChild(link);
+      }
+      link.href = favicon;
+    }
+  }, [websiteConfig]);
   const menuRef = useRef<HTMLDivElement>(null);
   const mobileNavigationRef = useRef<HTMLElement | null>(null);
   const mobileMenuToggleRef = useRef<HTMLButtonElement>(null);
@@ -115,7 +148,37 @@ export default function NavBar() {
     ? `${user.first_name || ""} ${user.last_name || ""}`.trim() || user.username
     : "";
   const role = user?.role ?? null;
-  const links = headerLinks(role, pathname);
+  const links = websiteConfig?.header?.enabled
+    ? websiteConfig.header.items
+        .filter((item) => item.enabled)
+        .sort((left, right) => left.sort_order - right.sort_order)
+        .map((item) => ({
+          href: item.url,
+          label: item.label,
+          active: item.url === "/" ? pathname === "/" : pathname.startsWith(item.url),
+          external: item.external,
+          openInNewTab: item.open_in_new_tab,
+        }))
+    : headerLinks(role, pathname).map((item) => ({
+        ...item,
+        external: false,
+        openInNewTab: false,
+      }));
+  const brandName =
+    typeof websiteConfig?.branding.brand_name === "string"
+      ? websiteConfig.branding.brand_name
+      : "BoardingEdu";
+  const headerLogo =
+    (typeof websiteConfig?.branding.header_logo === "string" && websiteConfig.branding.header_logo) ||
+    (typeof websiteConfig?.branding.main_logo === "string" && websiteConfig.branding.main_logo) ||
+    "/BoardingEdu_LOGO.jpeg";
+  const announcement = websiteConfig?.announcements?.[0];
+  const announcementMessage =
+    announcement && typeof announcement.message === "string" ? announcement.message : "";
+  const announcementLinkUrl =
+    announcement && typeof announcement.link_url === "string" ? announcement.link_url : "";
+  const announcementLinkLabel =
+    announcement && typeof announcement.link_label === "string" ? announcement.link_label : "";
   usePreservedSidebarScroll(
     mobileNavigationRef,
     "boardingedu:mobile-primary-navigation",
@@ -150,14 +213,25 @@ export default function NavBar() {
   }
 
   return (
+    <>
+    {announcementMessage && (
+      <div className="cms-announcement-bar" role="status">
+        <span>{announcementMessage}</span>
+        {announcementLinkUrl && (
+          <Link href={announcementLinkUrl}>
+            {announcementLinkLabel || "Learn more"}
+          </Link>
+        )}
+      </div>
+    )}
     <header
       className={`site-header site-header--sticky${onHomePage ? " site-header--hero" : ""}${hasScrolled ? " site-header--scrolled" : ""}`}
     >
-      <Link className="brand" href="/" aria-label="BoardingEdu home">
+      <Link className="brand" href="/" aria-label={`${brandName} home`}>
         <Image
           className="brand__image"
-          src="/BoardingEdu_LOGO.jpeg"
-          alt="BoardingEdu"
+          src={headerLogo}
+          alt={brandName}
           width={128}
           height={128}
         />
@@ -169,6 +243,8 @@ export default function NavBar() {
             className={`site-header__link${item.active ? " is-active" : ""}`}
             href={item.href}
             key={item.href}
+            target={item.openInNewTab ? "_blank" : undefined}
+            rel={item.external || item.openInNewTab ? "noopener noreferrer" : undefined}
             onClick={item.label === "Explore Schools" ? requestExploreRegion : undefined}
           >
             {item.label}
@@ -375,5 +451,6 @@ export default function NavBar() {
       )}
       {counsellingOpen && <CounsellingModal onClose={closeCounselling} />}
     </header>
+    </>
   );
 }

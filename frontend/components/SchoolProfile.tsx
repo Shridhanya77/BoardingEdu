@@ -26,9 +26,13 @@ import { reviews, schools } from "@/lib/api";
 import {
   homeSchoolCategory,
   schoolProfilePathFromSlugs,
+  schoolTypeCategory,
   schoolTypeLabel,
   toSeoSlug,
 } from "@/lib/seo-slugs";
+import ContactCategoryMarker from "@/components/site/ContactCategoryMarker";
+import HomepageBanners from "@/components/site/HomepageBanners";
+import CMSPageRenderer from "@/components/CMSPageRenderer";
 import { boardListingPath, placeListingPath } from "@/lib/school-urls";
 import { schoolProfileFaqs } from "@/lib/school-faqs";
 import { faqJsonLd, schoolJsonLd } from "@/lib/structured-data";
@@ -361,6 +365,15 @@ export default async function SchoolProfile({
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: faqStructuredData }} />
       <SchoolEnquiryProvider school={school} initialOpen={initialEnquiryOpen}>
       <div className="school-detail">
+        <ContactCategoryMarker categoryKey={
+          school.school_types_detail.some((type) => schoolTypeCategory(type.type_code, type.slug, type.type_name) === "boarding-school")
+            ? "BOARDING_SCHOOLS"
+            : school.school_types_detail.some((type) => schoolTypeCategory(type.type_code, type.slug, type.type_name) === "day-boarding-school")
+              ? "DAY_BOARDING_SCHOOLS"
+              : school.school_types_detail.some((type) => homeSchoolCategory(type.type_code, type.slug, type.type_name) === "day-school")
+                ? "DAY_SCHOOLS"
+                : null
+        } />
         <Link className="school-detail__back" href="/schools"><ArrowLeft size={15} /> Back to schools</Link>
 
         <nav className="school-breadcrumbs" aria-label="Breadcrumb">
@@ -371,6 +384,8 @@ export default async function SchoolProfile({
           {school.location_detail && <><span>/</span><span>{school.location_detail.location_name}</span></>}
           <span>/</span><span aria-current="page">{school.school_name}</span>
         </nav>
+        <CMSPageRenderer slug="school-detail" fallback={null} />
+        <HomepageBanners placement="DETAIL" />
 
         <section
           className="school-detail__hero school-hero-card"

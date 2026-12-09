@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
 import "./globals.css";
 import NavBar from "@/components/NavBar";
+import CategoryContactStrip from "@/components/site/CategoryContactStrip";
 import JsonLd from "@/components/JsonLd";
 import { AuthProvider } from "@/lib/auth";
 import { SearchExperienceProvider } from "@/lib/search-experience";
@@ -93,6 +94,7 @@ export default function RootLayout({
               <JsonLd data={organizationJsonLd()} />
               <JsonLd data={websiteJsonLd()} />
               <NavBar />
+              <CategoryContactStrip />
               <GlobalSearchPalette />
               {children}
               <SearchAnalyticsConsent />

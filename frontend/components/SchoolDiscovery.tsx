@@ -40,6 +40,10 @@ import {
   reviews,
   schools,
 } from "@/lib/api";
+import ContactCategoryMarker from "@/components/site/ContactCategoryMarker";
+import HomepageBanners from "@/components/site/HomepageBanners";
+import CMSPageRenderer from "@/components/CMSPageRenderer";
+import { useWebsiteConfig, useWebsitePage } from "@/lib/website-config";
 import { publicSchoolImageUrl, schoolCoverImageUrl } from "@/lib/school-media";
 import { boardsAffiliatedLabel } from "@/lib/board-labels";
 import type {
@@ -711,6 +715,20 @@ export default function SchoolDiscovery({ initialFilter, relatedSearches, breadc
   const pathname = usePathname();
   const [reviewsDialogOpen, setReviewsDialogOpen] = useState(false);
   const isHomePage = pathname === "/" || (pathname === "/reviews/" && reviewsDialogOpen);
+  const cmsPageSlug = initialFilter?.city ? "city" : initialFilter?.state ? "state" : "listing";
+  const bannerPlacement = initialFilter?.city ? "CITY" : initialFilter?.state ? "STATE" : "LISTING";
+  const websiteConfig = useWebsiteConfig();
+  const homePage = useWebsitePage("home", isHomePage);
+  const [homePageContent, setHomePageContent] = useState<{
+    kicker?: string;
+    heading?: string;
+    heading_highlight?: string;
+    description?: string;
+    search_placeholder?: string;
+    search_aria?: string;
+    background_color?: string;
+    background_image_url?: string | null;
+  }>({});
   const { comparedSchools, toggleSchool } = useSearchExperience();
   const [comparePromoMessage, setComparePromoMessage] = useState("");
   const [homeReviews, setHomeReviews] = useState<ReviewListItem[]>([]);
@@ -738,6 +756,20 @@ export default function SchoolDiscovery({ initialFilter, relatedSearches, breadc
   const [trustDetailsOpen, setTrustDetailsOpen] = useState(false);
   const howItWorksRef = useRef<HTMLOListElement>(null);
   const pendingListingScroll = useRef<string | null>(null);
+  useEffect(() => {
+    if (!homePage) return;
+    const hero = homePage.sections
+      .filter((section) => section.enabled && section.status === "PUBLISHED")
+      .sort((left, right) => left.sort_order - right.sort_order)
+      .find((section) => section.section_type === "HERO");
+    if (hero?.content) {
+      setHomePageContent({
+        ...(hero.content as Omit<typeof homePageContent, "background_color" | "background_image_url">),
+        background_color: hero.background_color,
+        background_image_url: hero.background_image_url,
+      });
+    }
+  }, [homePage]);
   useEffect(() => {
     if (window.sessionStorage.getItem(finderScrollStorageKey)) {
       window.sessionStorage.removeItem(finderScrollStorageKey);
@@ -1378,7 +1410,17 @@ export default function SchoolDiscovery({ initialFilter, relatedSearches, breadc
     ),
   )?.board_name;
   const selectedListingSchoolType = schoolTypes.find((type) => type.school_type_id === schoolType[0]);
-  const listingCategoryLabel = homeCategory === "residential-school"
+  const contactCategoryKey = isHomePage
+    ? null
+    : homeCategory === "day-school"
+      ? "DAY_SCHOOLS"
+      : homeCategory === "residential-school"
+        ? "BOARDING_SCHOOLS"
+        : null;
+  const cmsCategory = websiteConfig?.categories?.find((item) => item.category_key === contactCategoryKey);
+  const listingCategoryLabel = cmsCategory?.display_name
+    ? cmsCategory.display_name.replace(/s$/i, "")
+    : homeCategory === "residential-school"
     ? "Boarding School"
     : homeCategory === "day-school"
       ? "Day School"
@@ -2933,6 +2975,7 @@ export default function SchoolDiscovery({ initialFilter, relatedSearches, breadc
 
   return (
     <main className={`discovery-page ${isHomePage ? "discovery-page--home" : "discovery-page--listing"}`}>
+      <ContactCategoryMarker categoryKey={contactCategoryKey} />
       {!isHomePage && breadcrumbs && breadcrumbs.length > 0 && (
         <nav className="breadcrumbs" aria-label="Breadcrumb">
           <ol>
@@ -2950,34 +2993,49 @@ export default function SchoolDiscovery({ initialFilter, relatedSearches, breadc
           </ol>
         </nav>
       )}
+      {!isHomePage && <CMSPageRenderer slug={cmsPageSlug} fallback={null} />}
 
-      <section className="hero" id={isHomePage ? "explore" : undefined}>
+      <section
+        className="hero"
+        id={isHomePage ? "explore" : undefined}
+        style={isHomePage ? {
+          ...(homePageContent.background_color ? { backgroundColor: homePageContent.background_color } : {}),
+          ...(homePageContent.background_image_url
+            ? {
+                backgroundImage: `url("${homePageContent.background_image_url}")`,
+                backgroundPosition: "center",
+                backgroundSize: "cover",
+              }
+            : {}),
+        } : undefined}
+      >
         <div className="hero__copy">
           <div className="hero__kicker">
             <span className="hero__pulse" />
-            MADE FOR YOUR SCHOOL SEARCH
+            {websiteConfig?.texts?.find((item) => item.key === "home.hero.kicker")?.value || homePageContent.kicker || "MADE FOR YOUR SCHOOL SEARCH"}
           </div>
 
-          <h1>
+          <h1 className="cms-safe-heading">
             {isHomePage ? (
-              <>Find the Right School <span>for Your Child</span></>
+              <>{websiteConfig?.texts?.find((item) => item.key === "home.hero.heading")?.value || homePageContent.heading || "Find the Right School"} <span>{websiteConfig?.texts?.find((item) => item.key === "home.hero.heading_highlight")?.value || homePageContent.heading_highlight || "for Your Child"}</span></>
             ) : (
               <>{listingHeading}</>
             )}
           </h1>
 
-          <p>
+          <p className="cms-safe-copy">
             {isHomePage
-              ? "Compare school fees, boards, and facilities. Find the right fit for your child."
-              : listingDescription}
+              ? websiteConfig?.texts?.find((item) => item.key === "home.hero.description")?.value || homePageContent.description || "Compare school fees, boards, and facilities. Find the right fit for your child."
+              : cmsCategory?.description || listingDescription}
           </p>
+          <HomepageBanners placement={isHomePage ? "HOME" : bannerPlacement} />
 
           {isHomePage && (
             <div id="hero-search">
             <SchoolSearchAutocomplete
               variant="hero"
-              placeholder="Search a school, city, state, or board"
-              ariaLabel="Search schools and locations"
+              placeholder={websiteConfig?.texts?.find((item) => item.key === "home.hero.search_placeholder")?.value || homePageContent.search_placeholder || "Search a school, city, state, or board"}
+              ariaLabel={homePageContent.search_aria || "Search schools and locations"}
               onFreeTextSubmit={(value) => {
                 void navigateHomeSearch(value);
               }}

@@ -110,10 +110,31 @@ class MediaAssetSerializer(serializers.ModelSerializer):
 
 
 class PageSectionSerializer(serializers.ModelSerializer):
+    background_image_url = serializers.SerializerMethodField()
+    background_image_alt = serializers.SerializerMethodField()
+
     class Meta:
         model = PageSection
-        fields = "__all__"
+        fields = [
+            "section_id", "page", "section_type", "title", "subtitle", "content",
+            "background_color", "background_image", "background_image_url",
+            "background_image_alt", "sort_order", "enabled", "status", "publish_at",
+            "published_at", "created_at", "updated_at", "created_by", "updated_by",
+        ]
         read_only_fields = ["section_id", "created_at", "updated_at", "created_by", "updated_by"]
+
+    def get_background_image_url(self, obj):
+        if not obj.background_image or not obj.background_image.file:
+            return None
+        url = obj.background_image.file.url
+        request = self.context.get("request")
+        return request.build_absolute_uri(url) if request else url
+
+    def get_background_image_alt(self, obj):
+        return obj.background_image.alt_text if obj.background_image else ""
+
+    def validate_background_color(self, value):
+        return validate_hex_color(value)
 
 
 class WebsitePageSerializer(serializers.ModelSerializer):

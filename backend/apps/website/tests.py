@@ -1,8 +1,15 @@
+import tempfile
+
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
+from django.test.utils import override_settings
 from rest_framework.test import APIClient
 
 from apps.users.models import User
-from .models import BrandingSettings, LegalDocument, SiteSettings
+from .models import (
+    BrandingSettings, HomepageBanner, LegalDocument, MediaAsset, PageSection, SiteSettings,
+    WebsitePage,
+)
 
 
 class WebsiteControlCenterTests(TestCase):
@@ -39,6 +46,46 @@ class WebsiteControlCenterTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["title"], "Privacy Policy")
 
+    def test_public_page_templates_and_placed_banners_are_editable(self):
+        page = WebsitePage.objects.get(slug="city")
+        with tempfile.TemporaryDirectory() as media_root, override_settings(MEDIA_ROOT=media_root):
+            image = MediaAsset.objects.create(
+                title="City background",
+                alt_text="City skyline",
+                file=SimpleUploadedFile("city-background.jpg", b"test-image", content_type="image/jpeg"),
+            )
+            PageSection.objects.create(
+                page=page,
+                section_type="HERO",
+                title="City page heading",
+                background_color="#123456",
+                background_image=image,
+                content={"description": "Editable city introduction"},
+                status="PUBLISHED",
+            )
+            page_response = self.client.get("/api/website/pages/city/")
+        self.assertEqual(page_response.status_code, 200)
+        section = page_response.json()["sections"][0]
+        self.assertEqual(section["title"], "City page heading")
+        self.assertEqual(section["background_color"], "#123456")
+        self.assertIn("city-background.jpg", section["background_image_url"])
+        self.assertEqual(section["background_image_alt"], "City skyline")
+
+        HomepageBanner.objects.create(
+            banner_number=999,
+            name="City banner",
+            placement="CITY",
+            heading="A city banner",
+            status="PUBLISHED",
+        )
+        config_response = self.client.get("/api/website/public/config/")
+        self.assertEqual(config_response.status_code, 200)
+        banner = next(
+            item for item in config_response.json()["banners"]
+            if item["banner_number"] == 999
+        )
+        self.assertEqual(banner["placement"], "CITY")
+
     def test_unauthorized_roles_cannot_change_platform_settings(self):
         self.client.force_authenticate(self.staff)
         response = self.client.patch(
@@ -60,6 +107,23 @@ class WebsiteControlCenterTests(TestCase):
         )
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["brand_name"], "Updated BoardingEdu")
+
+    def test_public_config_returns_the_latest_admin_changes(self):
+        BrandingSettings.load()
+        self.client.get("/api/website/public/config/")
+        self.client.force_authenticate(self.super_admin)
+        update = self.client.patch(
+            "/api/website/branding/1/",
+            {"primary_color": "#345678"},
+            format="json",
+        )
+        self.assertEqual(update.status_code, 200)
+
+        self.client.force_authenticate(user=None)
+        response = self.client.get("/api/website/public/config/")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["branding"]["primary_color"], "#345678")
+        self.assertIn("no-store", response.headers["Cache-Control"])
 
     def test_character_limit_rejects_text_that_is_too_long(self):
         from .models import ManagedText

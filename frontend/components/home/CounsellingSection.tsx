@@ -18,9 +18,12 @@ import CounsellingLocationMultiSelect from "@/components/home/CounsellingLocatio
 import { gradeSelectOptions } from "@/lib/grade-labels";
 import TurnstileWidget from "@/components/TurnstileWidget";
 import { useToast } from "@/components/ui/Toast";
+import { useWebsitePage } from "@/lib/website-config";
 
 export default function CounsellingSection() {
   const { toast } = useToast();
+  const page = useWebsitePage("counselling");
+  const [pageContent, setPageContent] = useState<Record<string, unknown>>({});
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
@@ -69,6 +72,19 @@ export default function CounsellingSection() {
       cancelled = true;
     };
   }, []);
+
+  useEffect(() => {
+    const section = page?.sections.find((item) =>
+      item.enabled && item.status === "PUBLISHED" && item.section_type === "CTA",
+    );
+    if (section?.content) {
+      setPageContent({
+        ...section.content,
+        title: section.title,
+        description: section.subtitle,
+      });
+    }
+  }, [page]);
 
   const availableStates = useMemo(
     () => stateChoices.filter((state) => state.country_id === countryId),
@@ -152,12 +168,12 @@ export default function CounsellingSection() {
     <section className="home-section counselling" id="counselling">
       <div className="counselling__intro">
         <div className="section-eyebrow">100% FREE SERVICE</div>
-        <h2>Free admission counselling</h2>
-        <p>Share your contact details, preferred locations, and class. Our team will call you back.</p>
+        <h2>{typeof pageContent.title === "string" ? pageContent.title : "Free admission counselling"}</h2>
+        <p>{typeof pageContent.description === "string" ? pageContent.description : "Share your contact details, preferred locations, and class. Our team will call you back."}</p>
       </div>
 
       <form className="counselling__form" onSubmit={onSubmit}>
-        <h3>Request a call</h3>
+        <h3>{typeof pageContent.button_label === "string" ? pageContent.button_label : "Request a call"}</h3>
         <p>Share a few details and our counsellor will call you back. Fields marked * are required.</p>
 
         <label>

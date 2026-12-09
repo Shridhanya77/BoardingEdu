@@ -1,5 +1,6 @@
 from django.contrib import admin
 from django.utils import timezone
+from django.utils.html import format_html_join
 
 from .models import (
     Announcement, AuditLog, BrandingSettings, ContentVersion, EmailTemplate,
@@ -54,6 +55,43 @@ class SiteSettingsAdmin(SuperAdminOnlyMixin, admin.ModelAdmin):
 @admin.register(BrandingSettings)
 class BrandingSettingsAdmin(SuperAdminOnlyMixin, admin.ModelAdmin):
     list_display = ("brand_name", "primary_color", "accent_color", "updated_at")
+    readonly_fields = ("current_logo_previews",)
+    fieldsets = (
+        ("Brand identity", {"fields": ("brand_name", "tagline", "description", "logo_alt", "current_logo_previews")}),
+        ("Logos and icons", {"fields": (
+            "main_logo", "header_logo", "footer_logo", "mobile_logo", "dark_logo",
+            "light_logo", "favicon", "apple_touch_icon", "admin_logo",
+        )}),
+        ("Images", {"fields": ("social_sharing_image", "open_graph_image", "placeholder_image")}),
+        ("Colours and style", {"fields": (
+            "primary_color", "secondary_color", "accent_color", "background_color",
+            "text_color", "button_radius", "font_family",
+        )}),
+    )
+
+    @admin.display(description="Current logos")
+    def current_logo_previews(self, obj):
+        if obj is None:
+            return "Save the settings after uploading to see the current logo previews."
+        images = [
+            (label, getattr(obj, field), obj.logo_alt or label)
+            for label, field in (
+                ("Main logo", "main_logo"),
+                ("Header logo", "header_logo"),
+                ("Footer logo", "footer_logo"),
+                ("Mobile logo", "mobile_logo"),
+            )
+            if getattr(obj, field)
+        ]
+        if not images:
+            return "No logos uploaded yet."
+        return format_html_join(
+            "",
+            '<div style="display:inline-block;margin:0 20px 12px 0;vertical-align:top">'
+            "<strong>{}</strong><br><img src=\"{}\" alt=\"{}\" "
+            'style="max-width:180px;max-height:80px;object-fit:contain"></div>',
+            ((label, image.url, alt) for label, image, alt in images),
+        )
 
 
 @admin.register(FooterSettings)
@@ -64,7 +102,11 @@ class FooterSettingsAdmin(SuperAdminOnlyMixin, admin.ModelAdmin):
 class PageSectionInline(admin.TabularInline):
     model = PageSection
     extra = 0
-    fields = ("sort_order", "enabled", "section_type", "title", "status", "published_at")
+    fields = (
+        "sort_order", "enabled", "section_type", "title", "subtitle", "content",
+        "background_color", "background_image", "status", "publish_at", "published_at",
+    )
+    classes = ("collapse",)
 
 
 @admin.register(WebsitePage)
@@ -74,6 +116,14 @@ class WebsitePageAdmin(SuperAdminOnlyMixin, admin.ModelAdmin):
     search_fields = ("title", "slug", "description")
     prepopulated_fields = {"slug": ("title",)}
     inlines = [PageSectionInline]
+    fieldsets = (
+        ("Page", {"fields": ("title", "slug", "page_type", "description", "is_homepage")}),
+        ("Publication", {"fields": ("status", "publish_at", "published_at")}),
+        ("Search and sharing", {"fields": (
+            "seo_title", "seo_description", "seo_keywords", "canonical_url", "robots",
+            "sitemap_include", "structured_data", "open_graph", "twitter_card",
+        )}),
+    )
     actions = ["publish_selected", "unpublish_selected"]
 
     @admin.action(description="Publish selected pages")
@@ -159,17 +209,41 @@ class AuditLogAdmin(SuperAdminOnlyMixin, admin.ModelAdmin):
 
 @admin.register(HomepageBanner)
 class HomepageBannerAdmin(SuperAdminOnlyMixin, admin.ModelAdmin):
-    list_display = ("banner_number", "name", "display_order", "enabled", "status", "starts_at", "ends_at")
+    list_display = ("banner_number", "name", "placement", "display_order", "enabled", "status", "starts_at", "ends_at")
     list_editable = ("display_order", "enabled")
-    list_filter = ("status", "enabled", "audience")
+    list_filter = ("placement", "status", "enabled", "audience")
     search_fields = ("name", "heading", "subheading")
     ordering = ("display_order", "banner_number")
+    readonly_fields = ("current_image_previews",)
     fieldsets = (
-        ("Banner", {"fields": ("banner_number", "name", "heading", "subheading", "description", "alt_text", "audience")}),
-        ("Images", {"fields": ("desktop_image", "mobile_image", "background_image"), "description": "Use PNG or WEBP. Wide desktop images work best around 1600×700."}),
+        ("Banner", {"fields": ("banner_number", "name", "placement", "heading", "subheading", "description", "alt_text", "audience")}),
+        ("Images", {"fields": ("current_image_previews", "desktop_image", "mobile_image", "background_image"), "description": "Use PNG or WEBP. Wide desktop images work best around 1600×700."}),
         ("Buttons", {"fields": ("cta_text", "cta_url", "secondary_cta_text", "secondary_cta_url")}),
         ("Visibility", {"fields": ("display_order", "enabled", "status", "publish_at", "starts_at", "ends_at")}),
     )
+
+    @admin.display(description="Current banner images")
+    def current_image_previews(self, obj):
+        if obj is None:
+            return "Save the banner after uploading to see the current image previews."
+        images = [
+            (label, getattr(obj, field))
+            for label, field in (
+                ("Desktop", "desktop_image"),
+                ("Mobile", "mobile_image"),
+                ("Background", "background_image"),
+            )
+            if getattr(obj, field)
+        ]
+        if not images:
+            return "No banner images uploaded yet."
+        return format_html_join(
+            "",
+            '<div style="display:inline-block;margin:0 20px 12px 0;vertical-align:top">'
+            "<strong>{}</strong><br><img src=\"{}\" alt=\"\" "
+            'style="max-width:240px;max-height:100px;object-fit:contain"></div>',
+            ((label, image.url) for label, image in images),
+        )
 
 
 @admin.register(ManagedText)

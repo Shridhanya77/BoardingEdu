@@ -4,6 +4,7 @@ import { ArrowRight, Mail, Phone } from "lucide-react";
 import CallbackRequestForm from "@/components/contact/CallbackRequestForm";
 import { pageMetadata } from "@/lib/seo";
 import { SITE_EMAIL, SITE_PHONE, SITE_PHONE_DISPLAY } from "@/lib/site";
+import CMSPageRenderer from "@/components/CMSPageRenderer";
 
 export const metadata: Metadata = pageMetadata({
   title: "Contact BoardingEdu | School Search Help",
@@ -14,6 +15,9 @@ export const metadata: Metadata = pageMetadata({
 
 export default function ContactPage() {
   return (
+    <CMSPageRenderer
+      slug="contact"
+      fallback={
     <main className="info-page contact-page">
       <nav className="school-breadcrumbs" aria-label="Breadcrumb">
         <Link href="/">Home</Link>
@@ -64,5 +68,7 @@ export default function ContactPage() {
         <CallbackRequestForm titleId="contact-callback-title" />
       </section>
     </main>
+      }
+    />
   );
 }

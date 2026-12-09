@@ -1,4 +1,4 @@
-"""Validation, safe email rendering, URL dry-runs, and public cache control."""
+"""Validation, safe email rendering, and URL dry-runs."""
 
 from __future__ import annotations
 
@@ -6,11 +6,9 @@ import re
 from html import escape
 from html.parser import HTMLParser
 
-from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from rest_framework.exceptions import ValidationError as DRFValidationError
 
-PUBLIC_CONFIG_VERSION = "website-public-config-version"
 HEX_COLOR = re.compile(r"^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$")
 TEMPLATE_TOKEN = re.compile(r"\{([a-z][a-z0-9_]*)\}")
 APPROVED_FONTS = {"Inter", "Georgia", "Source Serif 4"}
@@ -50,16 +48,6 @@ OTP_TEMPLATE_KEYS = {
 
 ALLOWED_HTML_TAGS = {"p", "br", "strong", "em", "ul", "ol", "li", "a", "h2", "h3", "h4", "blockquote"}
 ALLOWED_HTML_ATTRS = {"a": {"href"}}
-
-
-def invalidate_public_config():
-    current = cache.get(PUBLIC_CONFIG_VERSION) or 0
-    cache.set(PUBLIC_CONFIG_VERSION, int(current) + 1, None)
-
-
-def public_config_cache_key(host):
-    version = cache.get(PUBLIC_CONFIG_VERSION) or 0
-    return f"website-public-config:{version}:{host}"
 
 
 def normalize_public_phone(value):

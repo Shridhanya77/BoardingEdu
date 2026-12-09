@@ -1,6 +1,7 @@
-from django.core.cache import cache
 from django.db.models import Q
 from django.utils import timezone
+from django.utils.decorators import method_decorator
+from django.views.decorators.cache import never_cache
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.permissions import AllowAny
@@ -24,7 +25,7 @@ from .serializers import (
     SocialProfileSerializer, UrlTemplateSerializer, WebsitePageSerializer,
 )
 from .services import (
-    public_config_cache_key, render_email_template, url_dry_run, validate_url_pattern,
+    render_email_template, url_dry_run, validate_url_pattern,
 )
 
 
@@ -156,6 +157,7 @@ class MediaAssetViewSet(CMSViewSetMixin, viewsets.ModelViewSet):
         self._audit("upload", instance)
 
 
+@method_decorator(never_cache, name="dispatch")
 class WebsitePageViewSet(CMSViewSetMixin, viewsets.ModelViewSet):
     public_read = True
     queryset = WebsitePage.objects.prefetch_related("sections").all()
@@ -212,6 +214,7 @@ class NavigationItemViewSet(CMSViewSetMixin, viewsets.ModelViewSet):
     filterset_fields = ["menu", "parent", "enabled"]
 
 
+@method_decorator(never_cache, name="dispatch")
 class LegalDocumentViewSet(CMSViewSetMixin, viewsets.ModelViewSet):
     public_read = True
     queryset = LegalDocument.objects.all()
@@ -301,8 +304,6 @@ class HomepageBannerViewSet(CMSViewSetMixin, viewsets.ModelViewSet):
             return Response({"detail": "banner_ids must be a list."}, status=400)
         for index, banner_id in enumerate(ordered_ids):
             HomepageBanner.objects.filter(banner_id=banner_id).update(display_order=index)
-        from .services import invalidate_public_config
-        invalidate_public_config()
         return Response(self.get_serializer(self.get_queryset(), many=True).data)
 
 
@@ -365,14 +366,11 @@ class UrlTemplateViewSet(CMSViewSetMixin, viewsets.ModelViewSet):
         return Response(self.get_serializer(template).data)
 
 
+@method_decorator(never_cache, name="dispatch")
 class PublicWebsiteConfigurationView(viewsets.ViewSet):
     permission_classes = [AllowAny]
 
     def list(self, request):
-        cache_key = public_config_cache_key(request.get_host())
-        cached = cache.get(cache_key)
-        if cached is not None:
-            return Response(cached)
         now = timezone.now()
         settings_obj = SiteSettings.load()
         branding = BrandingSettings.load()
@@ -428,5 +426,4 @@ class PublicWebsiteConfigurationView(viewsets.ViewSet):
                 context={"request": request},
             ).data,
         }
-        cache.set(cache_key, payload, 30)
         return Response(payload)

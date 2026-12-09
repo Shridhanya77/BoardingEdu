@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight, Compass, GraduationCap, SearchCheck } from "lucide-react";
 import { pageMetadata } from "@/lib/seo";
+import CMSPageRenderer from "@/components/CMSPageRenderer";
 
 export const metadata: Metadata = pageMetadata({
   title: "About BoardingEdu | Find the Right School",
@@ -33,6 +34,9 @@ const steps = [
 
 export default function AboutPage() {
   return (
+    <CMSPageRenderer
+      slug="about"
+      fallback={
     <main className="info-page about-page">
       <nav className="school-breadcrumbs" aria-label="Breadcrumb">
         <Link href="/">Home</Link>
@@ -88,5 +92,7 @@ export default function AboutPage() {
         </Link>
       </section>
     </main>
+      }
+    />
   );
 }

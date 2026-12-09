@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { BadgeCheck, Loader2, ShieldX } from "lucide-react";
-import { dashboards, reviews as reviewApi, setSchoolVerification, type ReviewListItem } from "@/lib/api";
+import { API_BASE, dashboards, reviews as reviewApi, setSchoolVerification, type ReviewListItem } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import {
   DashboardPanel,
@@ -78,6 +78,55 @@ export default function AdminDashboardPage() {
       subtitle="Schools, users, enquiries and reviews across BoardingEdu."
     >
       <DashboardState loading={loading} error={error} onRetry={reload} />
+
+      {user?.role === "SUPER_ADMIN" && (
+        <DashboardPanel
+          title="Website Control Center"
+          subtitle="Manage branding, pages, navigation, footer, legal content, media, SEO, email templates and platform settings."
+        >
+          <div className="dash-pills">
+            {[
+              ["Website Content", "websitepage"],
+              ["Branding & Logos", "brandingsettings"],
+              ["Header & Navigation", "navigationmenu"],
+              ["Footer Management", "footersettings"],
+              ["Legal & Policies", "legaldocument"],
+              ["SEO Management", "seosettings"],
+              ["Media Library", "mediaasset"],
+              ["Email Templates", "emailtemplate"],
+              ["Banners by page", "homepagebanner"],
+              ["Editable Text", "managedtext"],
+              ["Listing page content", "institutioncategoryconfig"],
+              ["Social links", "socialprofile"],
+              ["URL templates", "urltemplate"],
+              ["Announcements", "announcement"],
+              ["Platform Settings", "sitesettings"],
+              ["Content Versions", "contentversion"],
+              ["Audit Logs", "auditlog"],
+            ].map(([label, model]) => (
+              <a
+                className="dash-pill"
+                href={`${new URL(API_BASE).origin}/admin/website/${model}/`}
+                key={label}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                {label}
+              </a>
+            ))}
+          </div>
+          <p style={{ marginTop: "14px" }}>
+            <a
+              className="dash-action dash-action--approve"
+              href={`${new URL(API_BASE).origin}/admin/`}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Open Django Website Control Center
+            </a>
+          </p>
+        </DashboardPanel>
+      )}
 
       {data && (
         <>
