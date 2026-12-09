@@ -21,6 +21,7 @@ import { INDIA_REGION_PICKER_REQUEST_EVENT } from "@/lib/india-regions";
 import CounsellingModal from "@/components/home/CounsellingModal";
 import { Button } from "@/components/ui/Button";
 import { useWebsiteConfig } from "@/lib/website-config";
+import type { WebsiteNavigationItem } from "@/lib/api";
 
 function initials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -30,6 +31,36 @@ function initials(name: string): string {
 }
 
 type HeaderLink = { href: string; label: string; active: boolean };
+
+type NavLink = {
+  id: string;
+  href: string;
+  label: string;
+  active: boolean;
+  external: boolean;
+  openInNewTab: boolean;
+  children: NavLink[];
+};
+
+function navigationTree(items: WebsiteNavigationItem[], pathname: string): NavLink[] {
+  const enabled = items.filter((item) => item.enabled);
+  const toLink = (item: WebsiteNavigationItem): NavLink => ({
+    id: item.item_id,
+    href: item.url,
+    label: item.label,
+    active: item.url === "/" ? pathname === "/" : pathname.startsWith(item.url),
+    external: item.external,
+    openInNewTab: item.open_in_new_tab,
+    children: enabled
+      .filter((child) => child.parent === item.item_id)
+      .sort((left, right) => left.sort_order - right.sort_order)
+      .map(toLink),
+  });
+  return enabled
+    .filter((item) => !item.parent)
+    .sort((left, right) => left.sort_order - right.sort_order)
+    .map(toLink);
+}
 
 function headerLinks(role: UserRole | null, pathname: string): HeaderLink[] {
   const home = pathname === "/" || pathname === "";
@@ -79,6 +110,26 @@ export default function NavBar() {
     const accent = typeof branding.accent_color === "string" ? branding.accent_color : "";
     const background = typeof branding.background_color === "string" ? branding.background_color : "";
     const font = typeof branding.font_family === "string" ? branding.font_family : "";
+    const themeVars: Array<[string, unknown]> = [
+      ["--cms-primary", branding.primary_color],
+      ["--cms-secondary", branding.secondary_color],
+      ["--cms-accent", branding.accent_color],
+      ["--cms-background", branding.background_color],
+      ["--cms-font", branding.font_family],
+      ["--cms-heading-font", branding.heading_font],
+      ["--cms-heading", branding.heading_color],
+      ["--cms-surface", branding.surface_color],
+      ["--cms-border", branding.border_color],
+      ["--cms-nav-bg", branding.nav_background],
+      ["--cms-nav-text", branding.nav_text],
+      ["--cms-footer-bg", branding.footer_background],
+      ["--cms-footer-text", branding.footer_text],
+      ["--cms-button-text", branding.button_text],
+      ["--cms-link", branding.link_color],
+    ];
+    themeVars.forEach(([name, value]) => {
+      if (typeof value === "string" && value) document.documentElement.style.setProperty(name, value);
+    });
     if (primary) document.documentElement.style.setProperty("--cms-primary", primary);
     if (secondary) document.documentElement.style.setProperty("--cms-secondary", secondary);
     if (accent) document.documentElement.style.setProperty("--cms-accent", accent);
@@ -86,10 +137,19 @@ export default function NavBar() {
     if (font) document.documentElement.style.setProperty("--cms-font", font);
     const text = typeof branding.text_color === "string" ? branding.text_color : "";
     const radius = typeof branding.button_radius === "number" ? branding.button_radius : null;
+    const buttonBackground = typeof branding.button_background === "string" ? branding.button_background : "";
     if (text) {
       document.documentElement.style.setProperty("--cms-text", text);
       document.documentElement.style.setProperty("--ink", text);
     }
+    if (typeof branding.surface_color === "string" && branding.surface_color) {
+      document.documentElement.style.setProperty("--surface", branding.surface_color);
+    }
+    if (typeof branding.border_color === "string" && branding.border_color) {
+      document.documentElement.style.setProperty("--line", branding.border_color);
+    }
+    if (buttonBackground) document.documentElement.style.setProperty("--cms-button-bg", buttonBackground);
+    else document.documentElement.style.removeProperty("--cms-button-bg");
     if (radius !== null) document.documentElement.style.setProperty("--cms-radius", `${radius}px`);
     const favicon = typeof branding.favicon === "string" ? branding.favicon : "";
     if (favicon) {
@@ -149,20 +209,15 @@ export default function NavBar() {
     : "";
   const role = user?.role ?? null;
   const links = websiteConfig?.header?.enabled
-    ? websiteConfig.header.items
-        .filter((item) => item.enabled)
-        .sort((left, right) => left.sort_order - right.sort_order)
-        .map((item) => ({
-          href: item.url,
-          label: item.label,
-          active: item.url === "/" ? pathname === "/" : pathname.startsWith(item.url),
-          external: item.external,
-          openInNewTab: item.open_in_new_tab,
-        }))
+    ? navigationTree(websiteConfig.header.items, pathname)
     : headerLinks(role, pathname).map((item) => ({
-        ...item,
+        id: item.href,
+        href: item.href,
+        label: item.label,
+        active: item.active,
         external: false,
         openInNewTab: false,
+        children: [] as NavLink[],
       }));
   const brandName =
     typeof websiteConfig?.branding.brand_name === "string"
@@ -239,16 +294,31 @@ export default function NavBar() {
 
       <nav className="site-header__nav" aria-label="Primary">
         {links.map((item) => (
-          <Link
-            className={`site-header__link${item.active ? " is-active" : ""}`}
-            href={item.href}
-            key={item.href}
-            target={item.openInNewTab ? "_blank" : undefined}
-            rel={item.external || item.openInNewTab ? "noopener noreferrer" : undefined}
-            onClick={item.label === "Explore Schools" ? requestExploreRegion : undefined}
-          >
-            {item.label}
-          </Link>
+          <div className={item.children.length ? "cms-nav-menu" : undefined} key={item.id}>
+            <Link
+              className={`site-header__link${item.active ? " is-active" : ""}`}
+              href={item.href}
+              target={item.openInNewTab ? "_blank" : undefined}
+              rel={item.external || item.openInNewTab ? "noopener noreferrer" : undefined}
+              onClick={item.label === "Explore Schools" ? requestExploreRegion : undefined}
+            >
+              {item.label}
+            </Link>
+            {item.children.length > 0 && (
+              <div className="cms-nav-menu__panel">
+                {item.children.map((child) => (
+                  <Link
+                    key={child.id}
+                    href={child.href}
+                    target={child.openInNewTab ? "_blank" : undefined}
+                    rel={child.external || child.openInNewTab ? "noopener noreferrer" : undefined}
+                  >
+                    {child.label}
+                  </Link>
+                ))}
+              </div>
+            )}
+          </div>
         ))}
         {showCounselling && (
           <button
@@ -363,7 +433,7 @@ export default function NavBar() {
             ref={mobileNavigationRef}
           >
             {links.map((item) => item.label === "Explore Schools" ? (
-              <div className="mobile-navigation__explore" key={item.href}>
+              <div className="mobile-navigation__explore" key={item.id}>
                 <button
                   className={`mobile-navigation__link mobile-navigation__explore-toggle${item.active ? " is-active" : ""}`}
                   type="button"
@@ -403,15 +473,26 @@ export default function NavBar() {
                 )}
               </div>
             ) : (
-              <Link
-                className={`mobile-navigation__link${item.active ? " is-active" : ""}`}
-                href={item.href}
-                key={item.href}
-                onClick={() => setMobileNavOpen(false)}
-                aria-current={item.active ? "page" : undefined}
-              >
-                {item.label}
-              </Link>
+              <div key={item.id}>
+                <Link
+                  className={`mobile-navigation__link${item.active ? " is-active" : ""}`}
+                  href={item.href}
+                  onClick={() => setMobileNavOpen(false)}
+                  aria-current={item.active ? "page" : undefined}
+                >
+                  {item.label}
+                </Link>
+                {item.children.map((child) => (
+                  <Link
+                    className="mobile-navigation__type-link"
+                    href={child.href}
+                    key={child.id}
+                    onClick={() => setMobileNavOpen(false)}
+                  >
+                    {child.label}
+                  </Link>
+                ))}
+              </div>
             ))}
             {showCounselling && (
               <button

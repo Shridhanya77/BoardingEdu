@@ -5,6 +5,7 @@ import Link from "next/link";
 import { BedDouble, SunMedium } from "lucide-react";
 import { schools } from "@/lib/api";
 import { schoolDirectoryPath } from "@/lib/school-urls";
+import { cmsText, useWebsiteConfig } from "@/lib/website-config";
 
 function formatCount(value: number | null) {
   if (value == null) return "Browse schools";
@@ -12,6 +13,7 @@ function formatCount(value: number | null) {
 }
 
 export default function HomeCategoryCards() {
+  const config = useWebsiteConfig();
   const [dayCount, setDayCount] = useState<number | null>(null);
   const [boardingCount, setBoardingCount] = useState<number | null>(null);
 
@@ -38,8 +40,8 @@ export default function HomeCategoryCards() {
     <section className="home-categories" aria-labelledby="home-categories-title">
       <div className="home-section__heading">
         <div>
-          <div className="section-eyebrow">EXPLORE</div>
-          <h2 id="home-categories-title">Explore schools by category</h2>
+          <div className="section-eyebrow">{cmsText(config, "home.categories.eyebrow", "EXPLORE")}</div>
+          <h2 id="home-categories-title">{cmsText(config, "home.categories.heading", "Explore schools by category")}</h2>
         </div>
       </div>
       <div className="home-categories__grid">

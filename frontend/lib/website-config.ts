@@ -124,3 +124,18 @@ export function textValue(config: WebsiteConfiguration | null, key: string) {
   const match = config?.texts?.find((item) => item.key === key && item.status === "PUBLISHED");
   return match?.value || "";
 }
+
+export function cmsText(config: WebsiteConfiguration | null, key: string, fallback: string) {
+  const value = textValue(config, key).trim();
+  return value || fallback;
+}
+
+export function publishedSection(
+  page: { sections: Array<{ section_type: string; enabled: boolean; status: string }> } | null,
+  type: string,
+) {
+  if (!page) return true;
+  return page.sections.some((section) => (
+    section.section_type === type && section.enabled && section.status === "PUBLISHED"
+  ));
+}

@@ -367,6 +367,18 @@ class UrlTemplateViewSet(CMSViewSetMixin, viewsets.ModelViewSet):
 
 
 @method_decorator(never_cache, name="dispatch")
+class PublicRedirectsView(viewsets.ViewSet):
+    permission_classes = [AllowAny]
+
+    def list(self, request):
+        return Response(RedirectRuleSerializer(
+            RedirectRule.objects.filter(enabled=True),
+            many=True,
+            context={"request": request},
+        ).data)
+
+
+@method_decorator(never_cache, name="dispatch")
 class PublicWebsiteConfigurationView(viewsets.ViewSet):
     permission_classes = [AllowAny]
 
@@ -415,7 +427,7 @@ class PublicWebsiteConfigurationView(viewsets.ViewSet):
             ).data,
             "seo": {
                 "items": SEOSettingsSerializer(
-                    SEOSettings.objects.filter(sitemap_include=True),
+                    SEOSettings.objects.all(),
                     many=True,
                     context={"request": request},
                 ).data,

@@ -11,9 +11,9 @@ import PublicSiteFooter from "@/components/home/PublicSiteFooter";
 import MobileTabBar from "@/components/home/MobileTabBar";
 import GlobalSearchPalette from "@/components/search/GlobalSearchPalette";
 import { ToastProvider } from "@/components/ui/Toast";
-import { homeSeoKeywords } from "@/lib/home-content";
 import { organizationJsonLd, websiteJsonLd } from "@/lib/structured-data";
-import { SITE_NAME, SITE_URL } from "@/lib/site";
+import { loadPublicWebsiteConfig, metadataFromWebsiteConfig } from "@/lib/cms-metadata";
+import MaintenanceGate from "@/components/site/MaintenanceGate";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -30,50 +30,25 @@ export const viewport: Viewport = {
   initialScale: 1,
 };
 
-export const metadata: Metadata = {
-  metadataBase: new URL(SITE_URL),
-  title: "Find the Right School for Your Child | BoardingEdu",
-  description:
-    "Explore day, day boarding, and boarding schools in India. Compare locations, boards, fees, and facilities, then contact schools directly.",
-  keywords: homeSeoKeywords,
-  applicationName: SITE_NAME,
-  authors: [{ name: SITE_NAME, url: SITE_URL }],
-  creator: SITE_NAME,
-  publisher: SITE_NAME,
-  icons: {
-    icon: [{ url: "/BoardingEdu_LOGO.jpeg", type: "image/jpeg" }],
-    shortcut: [{ url: "/BoardingEdu_LOGO.jpeg", type: "image/jpeg" }],
-    apple: [{ url: "/BoardingEdu_LOGO.jpeg", type: "image/jpeg" }],
-  },
-  alternates: {
-    canonical: "/",
-  },
-  manifest: "/manifest.webmanifest",
-  appleWebApp: {
-    capable: true,
-    title: SITE_NAME,
-    statusBarStyle: "default",
-  },
-  formatDetection: { telephone: false, address: false, email: false },
-  ...(googleSiteVerification
-    ? { verification: { google: googleSiteVerification } }
-    : {}),
-  openGraph: {
-    type: "website",
-    siteName: SITE_NAME,
-    locale: "en_IN",
-    title: "Find the Right School for Your Child | BoardingEdu",
-    description:
-      "Explore day and boarding schools in India. Compare locations, education boards, fees, and facilities.",
-    url: SITE_URL,
-    images: [{ url: `${SITE_URL}/BoardingEdu_LOGO.jpeg` }],
-  },
-  twitter: {
-    card: "summary_large_image",
-    title: "Find the Right School for Your Child | BoardingEdu",
-    description: "Search, compare, and enquire with schools across India.",
-  },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const config = await loadPublicWebsiteConfig();
+  const siteName = typeof config?.settings.website_name === "string" && config.settings.website_name
+    ? config.settings.website_name
+    : "BoardingEdu";
+  return {
+    ...metadataFromWebsiteConfig(config),
+    manifest: "/manifest.webmanifest",
+    appleWebApp: {
+      capable: true,
+      title: siteName,
+      statusBarStyle: "default",
+    },
+    formatDetection: { telephone: false, address: false, email: false },
+    ...(googleSiteVerification
+      ? { verification: { google: googleSiteVerification } }
+      : {}),
+  };
+}
 
 export default function RootLayout({
   children,
@@ -96,7 +71,7 @@ export default function RootLayout({
               <NavBar />
               <CategoryContactStrip />
               <GlobalSearchPalette />
-              {children}
+              <MaintenanceGate>{children}</MaintenanceGate>
               <SearchAnalyticsConsent />
               <PublicSiteFooter />
               <MobileTabBar />

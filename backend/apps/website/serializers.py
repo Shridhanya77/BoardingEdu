@@ -70,6 +70,39 @@ class BrandingSettingsSerializer(SingletonSerializerMixin, serializers.ModelSeri
     def validate_font_family(self, value):
         return validate_font(value)
 
+    def validate_heading_font(self, value):
+        return validate_font(value)
+
+    def validate_surface_color(self, value):
+        return validate_hex_color(value)
+
+    def validate_heading_color(self, value):
+        return validate_hex_color(value)
+
+    def validate_nav_background(self, value):
+        return validate_hex_color(value)
+
+    def validate_nav_text(self, value):
+        return validate_hex_color(value)
+
+    def validate_footer_background(self, value):
+        return validate_hex_color(value)
+
+    def validate_footer_text(self, value):
+        return validate_hex_color(value)
+
+    def validate_button_background(self, value):
+        return validate_hex_color(value)
+
+    def validate_button_text(self, value):
+        return validate_hex_color(value)
+
+    def validate_link_color(self, value):
+        return validate_hex_color(value)
+
+    def validate_border_color(self, value):
+        return validate_hex_color(value)
+
     def validate_button_radius(self, value):
         if value > 24:
             raise serializers.ValidationError("Button radius must stay between 0 and 24.")
@@ -147,6 +180,22 @@ class WebsitePageSerializer(serializers.ModelSerializer):
 
     def validate_slug(self, value):
         return value.strip().lower()
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        request = self.context.get("request")
+        user = getattr(request, "user", None)
+        is_super = bool(
+            user and user.is_authenticated and (
+                user.is_superuser or getattr(user, "role", None) == "SUPER_ADMIN"
+            )
+        )
+        if not is_super:
+            data["sections"] = [
+                section for section in data.get("sections", [])
+                if section.get("enabled") and section.get("status") == "PUBLISHED"
+            ]
+        return data
 
 
 class NavigationItemSerializer(serializers.ModelSerializer):

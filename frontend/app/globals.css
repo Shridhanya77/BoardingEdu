@@ -31380,3 +31380,52 @@ select:focus-visible {
     grid-template-columns: 1fr;
   }
 }
+
+.cms-nav-menu {
+  position: relative;
+}
+.cms-nav-menu__panel {
+  display: none;
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  z-index: 30;
+  min-width: 220px;
+  padding: 8px;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: var(--shadow-md);
+}
+.cms-nav-menu:hover .cms-nav-menu__panel,
+.cms-nav-menu:focus-within .cms-nav-menu__panel {
+  display: grid;
+}
+.cms-nav-menu__panel a {
+  padding: 8px 10px;
+  border-radius: 8px;
+  color: var(--ink);
+  text-decoration: none;
+}
+.cms-nav-menu__panel a:hover {
+  background: var(--surface);
+}
+.site-header--hero.site-header--scrolled {
+  background: var(--cms-nav-bg, rgb(255 255 255 / 96%));
+}
+.site-header--hero.site-header--scrolled .site-header__link,
+.site-header--hero.site-header--scrolled .header-login {
+  color: var(--cms-nav-text, #344b63);
+}
+.seo-footer {
+  background: var(--cms-footer-bg, #04101f);
+  color: var(--cms-footer-text, #d4e1f2);
+}
+.primary-button {
+  background: var(--cms-button-bg, linear-gradient(180deg, #f8a93d, #e77b1a));
+  color: var(--cms-button-text, #fff);
+}
+.home-section__heading h2 {
+  color: var(--cms-heading, var(--ink));
+  font-family: var(--cms-heading-font, var(--font-sans));
+}

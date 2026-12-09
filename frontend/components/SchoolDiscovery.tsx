@@ -43,7 +43,7 @@ import {
 import ContactCategoryMarker from "@/components/site/ContactCategoryMarker";
 import HomepageBanners from "@/components/site/HomepageBanners";
 import CMSPageRenderer from "@/components/CMSPageRenderer";
-import { useWebsiteConfig, useWebsitePage } from "@/lib/website-config";
+import { cmsText, publishedSection, useWebsiteConfig, useWebsitePage } from "@/lib/website-config";
 import { publicSchoolImageUrl, schoolCoverImageUrl } from "@/lib/school-media";
 import { boardsAffiliatedLabel } from "@/lib/board-labels";
 import type {
@@ -770,6 +770,21 @@ export default function SchoolDiscovery({ initialFilter, relatedSearches, breadc
       });
     }
   }, [homePage]);
+  const homeText = (key: string, fallback: string) => cmsText(websiteConfig, key, fallback);
+  const homeSectionOn = (type: string) => publishedSection(homePage, type);
+  const processSteps = howItWorksSteps.map((step, index) => {
+    const section = homePage?.sections.find((item) => item.section_type === "PROCESS");
+    const overrides = Array.isArray(section?.content.steps) ? section.content.steps : [];
+    const override = overrides[index] && typeof overrides[index] === "object"
+      ? overrides[index] as { title?: unknown; text?: unknown }
+      : null;
+    return {
+      ...step,
+      action: step.title,
+      title: typeof override?.title === "string" && override.title ? override.title : step.title,
+      text: typeof override?.text === "string" && override.text ? override.text : step.text,
+    };
+  });
   useEffect(() => {
     if (window.sessionStorage.getItem(finderScrollStorageKey)) {
       window.sessionStorage.removeItem(finderScrollStorageKey);
@@ -3153,8 +3168,8 @@ export default function SchoolDiscovery({ initialFilter, relatedSearches, breadc
 
       {isHomePage && (
         <>
-          <HomeCounsellingPrompt onBook={() => setHomeEnquiryOpen(true)} />
-          <HomeCategoryCards />
+          {homeSectionOn("COUNSEL_PROMPT") && <HomeCounsellingPrompt onBook={() => setHomeEnquiryOpen(true)} />}
+          {homeSectionOn("CATEGORIES") && <HomeCategoryCards />}
         </>
       )}
 
@@ -3187,7 +3202,7 @@ export default function SchoolDiscovery({ initialFilter, relatedSearches, breadc
 
       {isHomePage && (
         <>
-      <section className="trust-strip" aria-label="Verified BoardingEdu directory facts">
+      {homeSectionOn("TRUST") && <section className="trust-strip" aria-label="Verified BoardingEdu directory facts">
         <div className="trust-strip__stats">
           <div className="trust-stat">
             <strong><AnimatedCount value={homeSummary?.schools_listed ?? null} /></strong>
@@ -3203,8 +3218,8 @@ export default function SchoolDiscovery({ initialFilter, relatedSearches, breadc
           </div>
         </div>
         <div className="trust-strip__trust">
-          <strong>Information you can explore with confidence</strong>
-          <p>Making school discovery clearer for parents. Explore school information and compare available details before making a decision.</p>
+          <strong>{homeText("home.trust.heading", "Information you can explore with confidence")}</strong>
+          <p>{homeText("home.trust.description", "Making school discovery clearer for parents. Explore school information and compare available details before making a decision.")}</p>
           <button
             type="button"
             className="trust-strip__disclosure"
@@ -3239,27 +3254,27 @@ export default function SchoolDiscovery({ initialFilter, relatedSearches, breadc
             <span className="sr-only"> {homeSummaryError}</span>
           </p>
         )}
-      </section>
+      </section>}
 
-      <section
+      {homeSectionOn("PROCESS") && <section
         className="home-section home-how-it-works"
         id="how-it-works"
         aria-labelledby="home-how-it-works-title"
       >
         <div className="home-section__heading home-section__heading--centered">
           <div>
-            <span className="section-eyebrow">A CLEARER SCHOOL SEARCH</span>
-            <h2 id="home-how-it-works-title">How BoardingEdu works</h2>
+            <span className="section-eyebrow">{homeText("home.process.eyebrow", "A CLEARER SCHOOL SEARCH")}</span>
+            <h2 id="home-how-it-works-title">{homeText("home.process.heading", "How BoardingEdu works")}</h2>
           </div>
         </div>
         <ol className="home-how-it-works__steps" ref={howItWorksRef}>
-          {howItWorksSteps.map((step, index) => (
-            <li key={step.title}>
-              {step.title === "Discover" || step.title === "Enquire" ? (
+          {processSteps.map((step, index) => (
+            <li key={step.action}>
+              {step.action === "Discover" || step.action === "Enquire" ? (
                 <button
                   type="button"
                   onClick={
-                    step.title === "Discover"
+                    step.action === "Discover"
                       ? openHomeRegionPicker
                       : () => setHomeEnquiryOpen(true)
                   }
@@ -3278,7 +3293,7 @@ export default function SchoolDiscovery({ initialFilter, relatedSearches, breadc
             </li>
           ))}
         </ol>
-      </section>
+      </section>}
 
       <RecentlyViewedSchools />
 
@@ -3316,11 +3331,11 @@ export default function SchoolDiscovery({ initialFilter, relatedSearches, breadc
         </section>
       )}
 
-      <section className="home-section compare-promo" id="compare-schools">
+      {homeSectionOn("COMPARE") && <section className="home-section compare-promo" id="compare-schools">
         <div className="compare-promo__intro">
-          <span className="compare-promo__eyebrow"><BarChart3 size={15} /> YOUR SHORTLIST, SIDE BY SIDE</span>
-          <h2>Compare schools</h2>
-          <p>Shortlist up to three schools, then compare what matters to your family.</p>
+          <span className="compare-promo__eyebrow"><BarChart3 size={15} /> {homeText("home.compare.eyebrow", "YOUR SHORTLIST, SIDE BY SIDE")}</span>
+          <h2>{homeText("home.compare.heading", "Compare schools")}</h2>
+          <p>{homeText("home.compare.description", "Shortlist up to three schools, then compare what matters to your family.")}</p>
           <Link href="/compare/" className="compare-promo__action">
             Open school comparison <ArrowRight size={16} />
           </Link>
@@ -3406,14 +3421,14 @@ export default function SchoolDiscovery({ initialFilter, relatedSearches, breadc
             </div>
           )}
         </div>
-      </section>
+      </section>}
 
-      {(stateCards.length > 0 || statesLoading || statesError) && (
+      {(stateCards.length > 0 || statesLoading || statesError) && homeSectionOn("STATES") && (
         <section className="home-section home-section--states" id="states">
           <div className="home-section__heading">
             <div>
-              <div className="section-eyebrow">EXPLORE BY STATE</div>
-              <h2>Top states for school search</h2>
+              <div className="section-eyebrow">{homeText("home.states.eyebrow", "EXPLORE BY STATE")}</div>
+              <h2>{homeText("home.states.heading", "Top states for school search")}</h2>
               <p>Choose a state to explore its cities and school listings.</p>
             </div>
           </div>
@@ -3593,11 +3608,11 @@ export default function SchoolDiscovery({ initialFilter, relatedSearches, breadc
         </div>
       )}
 
-      <section className="home-section home-section--cities" id="cities">
+      {homeSectionOn("CITIES") && <section className="home-section home-section--cities" id="cities">
         <div className="home-section__heading">
           <div>
-            <div className="section-eyebrow">SCHOOL LOCATIONS</div>
-            <h2>Top cities for school search</h2>
+            <div className="section-eyebrow">{homeText("home.cities.eyebrow", "SCHOOL LOCATIONS")}</div>
+            <h2>{homeText("home.cities.heading", "Top cities for school search")}</h2>
           </div>
           <div className="home-section__heading-actions">
             {citiesError && (
@@ -3665,13 +3680,13 @@ export default function SchoolDiscovery({ initialFilter, relatedSearches, breadc
             </button>
           </div>
         )}
-      </section>
+      </section>}
 
-      <section className="home-section home-section--boards" id="boards">
+      {homeSectionOn("BOARDS") && <section className="home-section home-section--boards" id="boards">
         <div className="home-section__heading">
           <div>
-            <div className="section-eyebrow">EXPLORE CURRICULA</div>
-            <h2>Browse by board</h2>
+            <div className="section-eyebrow">{homeText("home.boards.eyebrow", "EXPLORE CURRICULA")}</div>
+            <h2>{homeText("home.boards.heading", "Browse by board")}</h2>
           </div>
           <HomeSectionTypeSelector
             value={boardsSectionCategory}
@@ -3758,21 +3773,21 @@ export default function SchoolDiscovery({ initialFilter, relatedSearches, breadc
             </p>
           )}
         </div>
-      </section>
+      </section>}
 
       {(featuredLoading ||
         Boolean(featuredError) ||
         featuredCardSchools.length > 0 ||
-        featuredBannerSchools.length === 0) && (
+        featuredBannerSchools.length === 0) && homeSectionOn("FEATURED") && (
         <section className="home-section home-section--featured" id="featured">
           <div className="home-section__heading">
             <div>
-              <div className="section-eyebrow">A FEW PLACES TO BEGIN</div>
-              <h2>Featured schools</h2>
+              <div className="section-eyebrow">{homeText("home.featured.eyebrow", "A FEW PLACES TO BEGIN")}</div>
+              <h2>{homeText("home.featured.heading", "Featured schools")}</h2>
             </div>
 
             <Link href="/schools">
-              Browse the directory <ArrowRight size={15} />
+              {homeText("home.featured.button", "Browse the directory")} <ArrowRight size={15} />
             </Link>
           </div>
 
@@ -3797,11 +3812,11 @@ export default function SchoolDiscovery({ initialFilter, relatedSearches, breadc
 
       <CounsellingSection />
 
-      <section className="home-section talk-to-us" id="talk-to-us">
+      {homeSectionOn("TALK") && <section className="home-section talk-to-us" id="talk-to-us">
         <div className="talk-to-us__heading">
-          <span className="section-eyebrow">NEED A HAND?</span>
-          <h2>Talk to our team</h2>
-          <p>Questions about your school search? We&apos;re happy to help.</p>
+          <span className="section-eyebrow">{homeText("home.talk.eyebrow", "NEED A HAND?")}</span>
+          <h2>{homeText("home.talk.heading", "Talk to our team")}</h2>
+          <p>{homeText("home.talk.description", "Questions about your school search? We're happy to help.")}</p>
         </div>
         <div className="talk-to-us__options">
           <a href={`mailto:${SITE_EMAIL}`}>
@@ -3817,42 +3832,41 @@ export default function SchoolDiscovery({ initialFilter, relatedSearches, breadc
             <ArrowRight size={16} />
           </a>
         </div>
-      </section>
+      </section>}
 
-      <section
+      {homeSectionOn("SCHOOL_CTA") && <section
         className="home-section home-section--school-cta"
         id="for-schools"
       >
         <div className="school-cta">
           <div>
             <div className="section-eyebrow section-eyebrow--light">
-              FOR SCHOOLS
+              {homeText("home.schools_cta.eyebrow", "FOR SCHOOLS")}
             </div>
-            <h2>Are You a School?</h2>
+            <h2>{homeText("home.schools_cta.heading", "Are You a School?")}</h2>
             <p>
-              Showcase your school, connect with parents, and manage admission
-              enquiries through BoardingEdu.
+              {homeText("home.schools_cta.description", "Showcase your school, connect with parents, and manage admission enquiries through BoardingEdu.")}
             </p>
           </div>
 
           <div className="school-cta__actions">
             <Link href="/signup/school/" className="primary-button">
-              List Your School
+              {homeText("home.schools_cta.primary", "List Your School")}
             </Link>
             <Link href="/contact/" className="secondary-button">
-              Talk to us
+              {homeText("home.schools_cta.secondary", "Talk to us")}
             </Link>
           </div>
         </div>
-      </section>
+      </section>}
 
-      {isHomePage && <ParentTools />}
+      {isHomePage && homeSectionOn("PARENT_TOOLS") && <ParentTools />}
 
-      <section className="home-section home-section--faq" id="faq">
+      {homeSectionOn("FAQ") && <section className="home-section home-section--faq" id="faq">
         <div className="home-section__heading home-section__heading--centered">
           <div>
-            <div className="section-eyebrow">FAQ</div>
-            <h2>Common questions</h2>
+            <div className="section-eyebrow">{homeText("home.faq.eyebrow", "FAQ")}</div>
+            <h2>{homeText("home.faq.heading", "Common questions")}</h2>
             <p>The five most common questions, with more revealed as you explore.</p>
           </div>
         </div>
@@ -3909,18 +3923,18 @@ export default function SchoolDiscovery({ initialFilter, relatedSearches, breadc
             </p>
           </div>
         </div>
-      </section>
+      </section>}
 
-      <section className="home-section home-reviews" id="home-reviews" aria-labelledby="home-reviews-heading">
+      {homeSectionOn("REVIEWS") && <section className="home-section home-reviews" id="home-reviews" aria-labelledby="home-reviews-heading">
         <div className="home-section__heading">
           <div>
-            <div className="section-eyebrow">PARENT VOICES</div>
+            <div className="section-eyebrow">{homeText("home.reviews.eyebrow", "PARENT VOICES")}</div>
             <h2 id="home-reviews-heading">
               {reviewCategory === "day-school"
                 ? "Day school parent reviews"
                 : reviewCategory === "residential-school"
                   ? "Boarding school parent reviews"
-                  : "Reviews from school communities"}
+                  : homeText("home.reviews.heading", "Reviews from school communities")}
             </h2>
             <p>
               {reviewCategory
@@ -3982,7 +3996,7 @@ export default function SchoolDiscovery({ initialFilter, relatedSearches, breadc
             onClose={closeReviewsDialog}
           />
         )}
-      </section>
+      </section>}
 
       <SectionRail />
 

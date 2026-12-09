@@ -173,3 +173,39 @@ class WebsiteControlCenterTests(TestCase):
         self.client.force_authenticate(self.staff)
         response = self.client.get("/api/website/email-templates/")
         self.assertEqual(response.status_code, 403)
+
+    def test_published_homepage_heading_reaches_public_config(self):
+        from .models import ManagedText
+
+        text = ManagedText.objects.get(key="home.hero.heading")
+        self.client.force_authenticate(self.super_admin)
+        response = self.client.patch(
+            f"/api/website/texts/{text.key}/",
+            {"value": "Discover the Best Schools", "status": "PUBLISHED"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 200)
+        self.client.force_authenticate(user=None)
+        public = self.client.get("/api/website/public/config/")
+        match = next(item for item in public.json()["texts"] if item["key"] == "home.hero.heading")
+        self.assertEqual(match["value"], "Discover the Best Schools")
+        featured = next(item for item in public.json()["texts"] if item["key"] == "home.featured.heading")
+        self.assertEqual(featured["value"], "Featured schools")
+
+    def test_disabled_homepage_section_is_hidden_publicly(self):
+        section = PageSection.objects.get(page__slug="home", section_type="FEATURED")
+        section.enabled = False
+        section.save(update_fields=["enabled"])
+        response = self.client.get("/api/website/pages/home/")
+        self.assertEqual(response.status_code, 200)
+        types = [item["section_type"] for item in response.json()["sections"]]
+        self.assertNotIn("FEATURED", types)
+        self.client.force_authenticate(self.super_admin)
+        admin_view = self.client.get("/api/website/pages/home/")
+        admin_types = [item["section_type"] for item in admin_view.json()["sections"]]
+        self.assertIn("FEATURED", admin_types)
+
+    def test_homepage_seo_record_is_public(self):
+        response = self.client.get("/api/website/public/config/")
+        paths = {item["path"] for item in response.json()["seo"]["items"]}
+        self.assertIn("/", paths)

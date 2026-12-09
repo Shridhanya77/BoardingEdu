@@ -65,7 +65,9 @@ class BrandingSettingsAdmin(SuperAdminOnlyMixin, admin.ModelAdmin):
         ("Images", {"fields": ("social_sharing_image", "open_graph_image", "placeholder_image")}),
         ("Colours and style", {"fields": (
             "primary_color", "secondary_color", "accent_color", "background_color",
-            "text_color", "button_radius", "font_family",
+            "surface_color", "text_color", "heading_color", "link_color", "border_color",
+            "nav_background", "nav_text", "footer_background", "footer_text",
+            "button_background", "button_text", "button_radius", "font_family", "heading_font",
         )}),
     )
 

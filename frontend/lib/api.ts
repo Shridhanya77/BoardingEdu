@@ -1370,6 +1370,7 @@ export async function setSchoolVerification(
 
 export type WebsiteNavigationItem = {
   item_id: string;
+  parent: string | null;
   label: string;
   url: string;
   sort_order: number;

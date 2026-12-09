@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { CalendarDays, Compass, Info, Sparkles } from "lucide-react";
+import { cmsText, useWebsiteConfig } from "@/lib/website-config";
 
 const CLASS_BANDS = [
   { min: 3, max: 3, label: "Nursery" },
@@ -52,6 +53,7 @@ function boardSuggestion(board: BoardChoice, budget: BudgetChoice, style: StyleC
 }
 
 export default function ParentTools() {
+  const config = useWebsiteConfig();
   const [dob, setDob] = useState("");
   const [board, setBoard] = useState<BoardChoice>("");
   const [budget, setBudget] = useState<BudgetChoice>("");
@@ -73,8 +75,8 @@ export default function ParentTools() {
     <section className="home-section home-tools" id="parent-tools" aria-labelledby="parent-tools-title">
       <div className="home-section__heading home-section__heading--centered">
         <div>
-          <div className="section-eyebrow">PARENT TOOLS</div>
-          <h2 id="parent-tools-title">Two quick checks before you shortlist</h2>
+          <div className="section-eyebrow">{cmsText(config, "home.tools.eyebrow", "PARENT TOOLS")}</div>
+          <h2 id="parent-tools-title">{cmsText(config, "home.tools.heading", "Two quick checks before you shortlist")}</h2>
           <p>These are starting points. Each school sets its own age cutoff and board.</p>
         </div>
       </div>

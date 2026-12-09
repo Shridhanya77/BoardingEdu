@@ -6,7 +6,7 @@ from .views import (
     ContentVersionViewSet, EmailTemplateViewSet, FooterSettingsViewSet,
     HomepageBannerViewSet, InstitutionCategoryConfigViewSet, LegalDocumentViewSet,
     ManagedTextViewSet, MediaAssetViewSet, NavigationItemViewSet,
-    NavigationMenuViewSet, PageSectionViewSet, PublicWebsiteConfigurationView,
+    NavigationMenuViewSet, PageSectionViewSet, PublicRedirectsView, PublicWebsiteConfigurationView,
     RedirectRuleViewSet, SEOSettingsViewSet, SiteSettingsViewSet, SocialProfileViewSet,
     UrlTemplateViewSet, WebsitePageViewSet,
 )
@@ -34,6 +34,7 @@ router.register("texts", ManagedTextViewSet, basename="website-texts")
 router.register("categories", InstitutionCategoryConfigViewSet, basename="website-categories")
 router.register("social-links", SocialProfileViewSet, basename="website-social-links")
 router.register("url-templates", UrlTemplateViewSet, basename="website-url-templates")
+router.register("public/redirects", PublicRedirectsView, basename="website-public-redirects")
 router.register("public/config", PublicWebsiteConfigurationView, basename="website-public-config")
 
 urlpatterns = [path("", include(router.urls))]
