@@ -48,7 +48,13 @@ class WebsiteControlCenterTests(TestCase):
 
     def test_public_page_templates_and_placed_banners_are_editable(self):
         page = WebsitePage.objects.get(slug="city")
-        with tempfile.TemporaryDirectory() as media_root, override_settings(MEDIA_ROOT=media_root):
+        storage_override = override_settings(
+            STORAGES={
+                "default": {"BACKEND": "django.core.files.storage.InMemoryStorage"},
+                "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
+            },
+        )
+        with tempfile.TemporaryDirectory() as media_root, storage_override, override_settings(MEDIA_ROOT=media_root):
             image = MediaAsset.objects.create(
                 title="City background",
                 alt_text="City skyline",
@@ -209,3 +215,34 @@ class WebsiteControlCenterTests(TestCase):
         response = self.client.get("/api/website/public/config/")
         paths = {item["path"] for item in response.json()["seo"]["items"]}
         self.assertIn("/", paths)
+
+    def test_clear_override_restores_default_text(self):
+        from .models import ManagedText
+
+        text = ManagedText.objects.get(key="listing.filters.heading")
+        self.client.force_authenticate(self.super_admin)
+        self.client.patch(
+            f"/api/website/texts/{text.key}/",
+            {"value": "Custom heading", "status": "PUBLISHED"},
+            format="json",
+        )
+        clear = self.client.post(f"/api/website/texts/{text.key}/clear_override/")
+        self.assertEqual(clear.status_code, 200)
+        self.assertEqual(clear.json()["value"], "")
+        public = self.client.get("/api/website/public/config/")
+        match = next(item for item in public.json()["texts"] if item["key"] == text.key)
+        self.assertEqual(match["value"], text.default_value)
+        self.assertFalse(match["is_overridden"])
+
+    def test_character_limit_is_fixed_in_code(self):
+        from .models import ManagedText
+
+        text = ManagedText.objects.get(key="home.hero.heading")
+        self.client.force_authenticate(self.super_admin)
+        response = self.client.patch(
+            f"/api/website/texts/{text.key}/",
+            {"value": "X" * (text.max_characters + 1)},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("Maximum allowed", str(response.json()))

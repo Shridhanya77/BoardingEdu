@@ -19,7 +19,7 @@ from .serializers import (
     AnnouncementSerializer, AuditLogSerializer, BrandingSettingsSerializer,
     ContentVersionSerializer, EmailTemplateSerializer, EmailTemplateVersionSerializer,
     FooterSettingsSerializer, HomepageBannerSerializer, InstitutionCategoryConfigSerializer,
-    LegalDocumentSerializer, ManagedTextSerializer, MediaAssetSerializer,
+    LegalDocumentSerializer, ManagedTextSerializer, MediaAssetSerializer, PublicManagedTextSerializer,
     NavigationItemSerializer, NavigationMenuSerializer, PageSectionSerializer,
     RedirectRuleSerializer, SEOSettingsSerializer, SiteSettingsSerializer,
     SocialProfileSerializer, UrlTemplateSerializer, WebsitePageSerializer,
@@ -176,6 +176,31 @@ class WebsitePageViewSet(CMSViewSetMixin, viewsets.ModelViewSet):
         return queryset
 
     @action(detail=True, methods=["post"])
+    def restore_defaults(self, request, slug=None):
+        page = self.get_object()
+        sections = page.sections.all()
+        for section in sections:
+            section.title = ""
+            section.subtitle = ""
+            section.content = {}
+            section.background_color = ""
+            section.save(update_fields=["title", "subtitle", "content", "background_color", "updated_at"])
+        prefix_map = {
+            "home": "home.",
+            "listing": "listing.",
+            "city": "listing.",
+            "state": "listing.",
+            "school-detail": "profile.",
+            "counselling": "counselling.",
+            "compare": "compare.",
+        }
+        prefix = prefix_map.get(page.slug, f"{page.slug}.")
+        texts = ManagedText.objects.filter(key__startswith=prefix)
+        count = texts.update(value="")
+        self._audit("restore_page_defaults", page, changes={"texts_cleared": count, "sections": sections.count()})
+        return Response(self.get_serializer(page).data)
+
+    @action(detail=True, methods=["post"])
     def restore(self, request, slug=None):
         instance = self.get_object()
         version_id = request.data.get("version_id")
@@ -197,6 +222,18 @@ class PageSectionViewSet(CMSViewSetMixin, viewsets.ModelViewSet):
     lookup_field = "section_id"
     lookup_url_kwarg = "section_id"
     filterset_fields = ["page", "section_type", "enabled", "status"]
+    http_method_names = ["get", "put", "patch", "head", "options", "post"]
+
+    @action(detail=True, methods=["post"])
+    def clear_override(self, request, section_id=None):
+        section = self.get_object()
+        section.title = ""
+        section.subtitle = ""
+        section.content = {}
+        section.background_color = ""
+        section.save(update_fields=["title", "subtitle", "content", "background_color", "updated_at"])
+        self._audit("clear_section_override", section)
+        return Response(self.get_serializer(section).data)
 
 
 class NavigationMenuViewSet(CMSViewSetMixin, viewsets.ModelViewSet):
@@ -313,9 +350,44 @@ class ManagedTextViewSet(CMSViewSetMixin, viewsets.ModelViewSet):
     lookup_field = "key"
     lookup_url_kwarg = "key"
     lookup_value_regex = "[^/]+"
-    http_method_names = ["get", "put", "patch", "head", "options"]
+    http_method_names = ["get", "put", "patch", "head", "options", "post"]
     filterset_fields = ["group", "status"]
     search_fields = ["label", "key", "value"]
+
+    @action(detail=True, methods=["post"])
+    def clear_override(self, request, key=None):
+        instance = self.get_object()
+        instance.value = ""
+        instance.updated_by = request.user
+        instance.save(update_fields=["value", "updated_by", "updated_at"])
+        self._audit("clear_text_override", instance)
+        return Response(self.get_serializer(instance).data)
+
+    @action(detail=False, methods=["post"])
+    def restore_defaults(self, request):
+        scope = (request.data.get("scope") or "group").lower()
+        prefix = (request.data.get("prefix") or "").strip()
+        group = (request.data.get("group") or "").strip()
+        if scope not in {"field", "group", "page", "website"}:
+            return Response({"detail": "scope must be field, group, page, or website."}, status=400)
+        if scope == "field":
+            keys = request.data.get("keys") or []
+            if not isinstance(keys, list) or not keys:
+                return Response({"detail": "Provide keys as a non-empty list."}, status=400)
+            queryset = ManagedText.objects.filter(key__in=keys)
+        elif scope == "page":
+            if not prefix:
+                return Response({"detail": "Provide prefix for page scope, e.g. listing."}, status=400)
+            queryset = ManagedText.objects.filter(key__startswith=f"{prefix}.")
+        elif scope == "group":
+            if not group:
+                return Response({"detail": "Provide group name."}, status=400)
+            queryset = ManagedText.objects.filter(group=group)
+        else:
+            queryset = ManagedText.objects.all()
+        restored = queryset.update(value="")
+        self._audit("restore_text_defaults", changes={"scope": scope, "count": restored})
+        return Response({"restored": restored})
 
 
 class InstitutionCategoryConfigViewSet(CMSViewSetMixin, viewsets.ModelViewSet):
@@ -405,7 +477,7 @@ class PublicWebsiteConfigurationView(viewsets.ViewSet):
             "footer_menu": NavigationMenuSerializer(footer_menu, context={"request": request}).data if footer_menu else None,
             "announcements": AnnouncementSerializer(announcements, many=True, context={"request": request}).data,
             "banners": HomepageBannerSerializer(banners, many=True, context={"request": request}).data,
-            "texts": ManagedTextSerializer(
+            "texts": PublicManagedTextSerializer(
                 ManagedText.objects.filter(status=ManagedText.STATUS_PUBLISHED),
                 many=True,
                 context={"request": request},

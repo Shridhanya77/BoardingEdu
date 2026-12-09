@@ -20,7 +20,7 @@ import { requestSearchPalette } from "@/lib/search-palette";
 import { INDIA_REGION_PICKER_REQUEST_EVENT } from "@/lib/india-regions";
 import CounsellingModal from "@/components/home/CounsellingModal";
 import { Button } from "@/components/ui/Button";
-import { useWebsiteConfig } from "@/lib/website-config";
+import { cmsText, useWebsiteConfig } from "@/lib/website-config";
 import type { WebsiteNavigationItem } from "@/lib/api";
 
 function initials(name: string): string {
@@ -327,7 +327,7 @@ export default function NavBar() {
             className="site-header__link site-header__counselling"
             onClick={() => setCounsellingOpen(true)}
           >
-            Get counselling
+            {cmsText(websiteConfig, "nav.counselling", "Get counselling")}
           </button>
         )}
       </nav>
@@ -339,7 +339,7 @@ export default function NavBar() {
           onClick={requestSearchPalette}
           aria-label="Search schools"
         >
-          <Search size={16} aria-hidden /> Search schools
+          <Search size={16} aria-hidden /> {cmsText(websiteConfig, "nav.search", "Search schools")}
         </button>
         {status === "loading" ? (
           <span className="header-action header-action--muted" aria-busy>Loading…</span>

@@ -178,6 +178,10 @@ class PageSection(PublishableModel):
     title = models.CharField(max_length=240, blank=True)
     subtitle = models.CharField(max_length=500, blank=True)
     content = models.JSONField(default=dict, blank=True)
+    default_title = models.CharField(max_length=240, blank=True)
+    default_subtitle = models.CharField(max_length=500, blank=True)
+    default_content = models.JSONField(default=dict, blank=True)
+    default_background_color = models.CharField(max_length=20, blank=True)
     background_color = models.CharField(max_length=20, blank=True)
     background_image = models.ForeignKey(MediaAsset, null=True, blank=True, on_delete=models.SET_NULL)
     sort_order = models.PositiveIntegerField(default=0)
@@ -353,12 +357,18 @@ class HomepageBanner(PublishableModel):
 
 
 class ManagedText(PublishableModel):
+    TYPE_TEXT = "TEXT"
+    TYPE_COLOR = "COLOR"
+    TYPE_CHOICES = [(TYPE_TEXT, "Text"), (TYPE_COLOR, "Colour")]
+
     text_id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     key = models.CharField(max_length=120, unique=True)
     label = models.CharField(max_length=160)
     group = models.CharField(max_length=80, default="Homepage")
-    value = models.CharField(max_length=500, blank=True)
-    max_characters = models.PositiveSmallIntegerField(default=80)
+    field_type = models.CharField(max_length=10, choices=TYPE_CHOICES, default=TYPE_TEXT)
+    default_value = models.CharField(max_length=500, blank=True)
+    value = models.CharField(max_length=500, blank=True, help_text="Override. Leave blank to use the default.")
+    max_characters = models.PositiveSmallIntegerField(default=80, editable=False)
     floor = models.PositiveSmallIntegerField(default=20, editable=False)
     ceiling = models.PositiveSmallIntegerField(default=160, editable=False)
 
@@ -370,6 +380,18 @@ class ManagedText(PublishableModel):
     def clean(self):
         from .services import validate_managed_text
         validate_managed_text(self)
+
+    def save(self, *args, **kwargs):
+        from .text_registry import TEXT_REGISTRY
+        spec = TEXT_REGISTRY.get(self.key)
+        if spec:
+            self.label = spec.label
+            self.group = spec.group
+            self.field_type = spec.field_type
+            self.max_characters = spec.limit
+            if not self.default_value:
+                self.default_value = spec.default
+        super().save(*args, **kwargs)
 
     def __str__(self):
         return self.label

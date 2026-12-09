@@ -30,6 +30,7 @@ import { useSearchExperience } from "@/lib/search-experience";
 import { schoolTypeLabel } from "@/lib/seo-slugs";
 import { publicSchoolImageUrl } from "@/lib/school-media";
 import { boardsAffiliatedLabel } from "@/lib/board-labels";
+import { cmsText, useWebsiteConfig } from "@/lib/website-config";
 
 const FACILITY_CATEGORY_ORDER = [
   "ACADEMIC",
@@ -69,6 +70,8 @@ export default function ComparePage({
 }: {
   shortlistOnly?: boolean;
 }) {
+  const websiteConfig = useWebsiteConfig();
+  const compareText = (key: string, fallback: string) => cmsText(websiteConfig, key, fallback);
   const {
     comparedSchools,
     hydrated,
@@ -555,7 +558,7 @@ export default function ComparePage({
   return (
     <main className="compare-page compare-page--studio">
       <Link className="school-detail__back" href="/schools">
-        <ArrowLeft size={15} /> Back to school search
+        <ArrowLeft size={15} /> {compareText("compare.back", "Back to school search")}
       </Link>
       <div className="compare-page__heading compare-page__heading--center">
         <div>

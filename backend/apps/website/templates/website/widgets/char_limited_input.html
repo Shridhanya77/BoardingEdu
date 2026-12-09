@@ -1,0 +1,7 @@
+{% include "django/forms/widgets/input.html" %}
+<p class="help cms-char-counter" data-cms-char-counter>
+  <span class="cms-char-count">{{ widget.counter }}</span>
+  {% if widget.remaining == 0 and widget.value %}
+    <strong class="cms-char-limit-msg">Character limit reached. Maximum allowed: {{ widget.max_characters }} characters.</strong>
+  {% endif %}
+</p>

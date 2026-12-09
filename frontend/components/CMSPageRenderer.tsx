@@ -24,7 +24,15 @@ export default function CMSPageRenderer({
 
   const sections = page.sections
     .filter((section) => section.enabled && section.status === "PUBLISHED")
-    .sort((left, right) => left.sort_order - right.sort_order);
+    .sort((left, right) => left.sort_order - right.sort_order)
+    .map((section) => ({
+      ...section,
+      title: (section as { effective_title?: string }).effective_title || section.title,
+      subtitle: (section as { effective_subtitle?: string }).effective_subtitle || section.subtitle,
+      content: (section as { effective_content?: Record<string, unknown> }).effective_content || section.content,
+      background_color:
+        (section as { effective_background_color?: string }).effective_background_color || section.background_color,
+    }));
 
   if (!sections.length) return <>{fallback}</>;
 

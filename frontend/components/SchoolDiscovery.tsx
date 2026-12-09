@@ -43,7 +43,7 @@ import {
 import ContactCategoryMarker from "@/components/site/ContactCategoryMarker";
 import HomepageBanners from "@/components/site/HomepageBanners";
 import CMSPageRenderer from "@/components/CMSPageRenderer";
-import { cmsText, publishedSection, useWebsiteConfig, useWebsitePage } from "@/lib/website-config";
+import { cmsColor, cmsText, publishedSection, useWebsiteConfig, useWebsitePage } from "@/lib/website-config";
 import { publicSchoolImageUrl, schoolCoverImageUrl } from "@/lib/school-media";
 import { boardsAffiliatedLabel } from "@/lib/board-labels";
 import type {
@@ -284,9 +284,7 @@ const orderingOptions: Record<
 };
 
 /** Human labels for the sort dropdown — one source for the list and the chips. */
-const orderingLabels: Partial<
-  Record<NonNullable<SchoolFilters["ordering"]>, string>
-> = {
+const orderingFallbacks: Partial<Record<NonNullable<SchoolFilters["ordering"]>, string>> = {
   "-is_featured": "Recommended",
   "-average_rating": "Highest rated",
   "-review_count": "Most popular",
@@ -296,6 +294,18 @@ const orderingLabels: Partial<
   established_year: "Oldest established",
   school_name: "Name: A to Z",
   "-school_name": "Name: Z to A",
+};
+
+const orderingTokenKeys: Partial<Record<NonNullable<SchoolFilters["ordering"]>, string>> = {
+  "-is_featured": "listing.sort.featured",
+  "-average_rating": "listing.sort.rating",
+  "-review_count": "listing.sort.reviews",
+  annual_fee: "listing.sort.fee_low",
+  "-annual_fee": "listing.sort.fee_high",
+  "-established_year": "listing.sort.newest",
+  established_year: "listing.sort.oldest",
+  school_name: "listing.sort.name_az",
+  "-school_name": "listing.sort.name_za",
 };
 
 const schoolTypeBrowseOrder: HomeSchoolCategory[] = [
@@ -428,6 +438,7 @@ function SchoolCard({
   const isCompared = comparedSchools.some(
     (item) => item.school_id === school.school_id
   );
+  const websiteConfig = useWebsiteConfig();
   const [coverImageFailed, setCoverImageFailed] = useState(false);
   const [logoImageFailed, setLogoImageFailed] = useState(false);
   const location = [school.city_name, school.state_name]
@@ -573,7 +584,7 @@ function SchoolCard({
           <div className="school-card__actions">
             <Link className="school-card__enquire" href={schoolEnquiryPath(school)}>
               <MessageSquare size={15} aria-hidden />
-              Enquire
+              {cmsText(websiteConfig, "listing.card.enquire", "Enquire")}
             </Link>
             <label className="school-compare">
               <input
@@ -594,7 +605,7 @@ function SchoolCard({
               />
               Compare
             </label>
-            <Link className="school-card__view" href={href}>View Details</Link>
+            <Link className="school-card__view" href={href}>{cmsText(websiteConfig, "listing.card.details", "View details")}</Link>
           </div>
         </div>
       </div>
@@ -762,16 +773,35 @@ export default function SchoolDiscovery({ initialFilter, relatedSearches, breadc
       .filter((section) => section.enabled && section.status === "PUBLISHED")
       .sort((left, right) => left.sort_order - right.sort_order)
       .find((section) => section.section_type === "HERO");
-    if (hero?.content) {
+    if (hero) {
+      const heroContent = (hero.effective_content || hero.content || {}) as Omit<
+        typeof homePageContent,
+        "background_color" | "background_image_url"
+      >;
       setHomePageContent({
-        ...(hero.content as Omit<typeof homePageContent, "background_color" | "background_image_url">),
-        background_color: hero.background_color,
+        ...heroContent,
+        background_color: hero.effective_background_color || hero.background_color,
         background_image_url: hero.background_image_url,
       });
     }
   }, [homePage]);
   const homeText = (key: string, fallback: string) => cmsText(websiteConfig, key, fallback);
+  const listingText = (key: string, fallback: string) => cmsText(websiteConfig, key, fallback);
   const homeSectionOn = (type: string) => publishedSection(homePage, type);
+  const orderingLabel = (ordering: NonNullable<SchoolFilters["ordering"]>) => {
+    const token = orderingTokenKeys[ordering];
+    const fallback = orderingFallbacks[ordering] || "Sort";
+    return token ? cmsText(websiteConfig, token, fallback) : fallback;
+  };
+  useEffect(() => {
+    if (!websiteConfig) return;
+    const cardBg = cmsColor(websiteConfig, "listing.color.card_bg", "#ffffff");
+    const filterHeading = cmsColor(websiteConfig, "listing.color.filter_heading", "#12243a");
+    const buttonBg = cmsColor(websiteConfig, "listing.color.primary_button_bg", "#0f3d2e");
+    document.documentElement.style.setProperty("--cms-listing-card-bg", cardBg);
+    document.documentElement.style.setProperty("--cms-listing-filter-heading", filterHeading);
+    document.documentElement.style.setProperty("--cms-listing-primary-btn", buttonBg);
+  }, [websiteConfig]);
   const processSteps = howItWorksSteps.map((step, index) => {
     const section = homePage?.sections.find((item) => item.section_type === "PROCESS");
     const overrides = Array.isArray(section?.content.steps) ? section.content.steps : [];
@@ -1352,10 +1382,18 @@ export default function SchoolDiscovery({ initialFilter, relatedSearches, breadc
       schoolTypeBrowseOrder.map((category) => ({
         category,
         slug: homeSchoolCategoryPath(category),
-        label: schoolTypeBrowseCopy[category].label,
-        text: schoolTypeBrowseCopy[category].text,
+        label: cmsText(
+          websiteConfig,
+          category === "day-school" ? "listing.type.day.title" : "listing.type.boarding.title",
+          schoolTypeBrowseCopy[category].label,
+        ),
+        text: cmsText(
+          websiteConfig,
+          category === "day-school" ? "listing.type.day.description" : "listing.type.boarding.description",
+          schoolTypeBrowseCopy[category].text,
+        ),
       })),
-    [],
+    [websiteConfig],
   );
 
   const initialCountry = initialFilter?.country;
@@ -2680,9 +2718,7 @@ export default function SchoolDiscovery({ initialFilter, relatedSearches, breadc
       ? [
           {
             key: "ordering",
-            label: `Sorted by ${
-              orderingLabels[ordering ?? DEFAULT_ORDERING] ?? DEFAULT_ORDERING
-            }`,
+            label: `Sorted by ${orderingLabel(ordering ?? DEFAULT_ORDERING)}`,
             onClear: () => setOrdering(DEFAULT_ORDERING),
           },
         ]
@@ -3027,12 +3063,12 @@ export default function SchoolDiscovery({ initialFilter, relatedSearches, breadc
         <div className="hero__copy">
           <div className="hero__kicker">
             <span className="hero__pulse" />
-            {websiteConfig?.texts?.find((item) => item.key === "home.hero.kicker")?.value || homePageContent.kicker || "MADE FOR YOUR SCHOOL SEARCH"}
+            {homeText("home.hero.kicker", homePageContent.kicker || "MADE FOR YOUR SCHOOL SEARCH")}
           </div>
 
           <h1 className="cms-safe-heading">
             {isHomePage ? (
-              <>{websiteConfig?.texts?.find((item) => item.key === "home.hero.heading")?.value || homePageContent.heading || "Find the Right School"} <span>{websiteConfig?.texts?.find((item) => item.key === "home.hero.heading_highlight")?.value || homePageContent.heading_highlight || "for Your Child"}</span></>
+              <>{homeText("home.hero.heading", homePageContent.heading || "Find the Right School")} <span>{homeText("home.hero.heading_highlight", homePageContent.heading_highlight || "for Your Child")}</span></>
             ) : (
               <>{listingHeading}</>
             )}
@@ -3040,7 +3076,7 @@ export default function SchoolDiscovery({ initialFilter, relatedSearches, breadc
 
           <p className="cms-safe-copy">
             {isHomePage
-              ? websiteConfig?.texts?.find((item) => item.key === "home.hero.description")?.value || homePageContent.description || "Compare school fees, boards, and facilities. Find the right fit for your child."
+              ? homeText("home.hero.description", homePageContent.description || "Compare school fees, boards, and facilities. Find the right fit for your child.")
               : cmsCategory?.description || listingDescription}
           </p>
           <HomepageBanners placement={isHomePage ? "HOME" : bannerPlacement} />
@@ -3049,7 +3085,7 @@ export default function SchoolDiscovery({ initialFilter, relatedSearches, breadc
             <div id="hero-search">
             <SchoolSearchAutocomplete
               variant="hero"
-              placeholder={websiteConfig?.texts?.find((item) => item.key === "home.hero.search_placeholder")?.value || homePageContent.search_placeholder || "Search a school, city, state, or board"}
+              placeholder={homeText("home.hero.search_placeholder", homePageContent.search_placeholder || "Search a school, city, state, or board")}
               ariaLabel={homePageContent.search_aria || "Search schools and locations"}
               onFreeTextSubmit={(value) => {
                 void navigateHomeSearch(value);
@@ -4089,12 +4125,12 @@ export default function SchoolDiscovery({ initialFilter, relatedSearches, breadc
             <div className="filters-panel__heading">
               <div>
                 <SlidersHorizontal size={17} />
-                <h3>Refine your search</h3>
+                <h3>{listingText("listing.filters.heading", "Refine your search")}</h3>
               </div>
 
               {hasFilters && (
                 <button type="button" onClick={clearFilters}>
-                  Clear all
+                  {listingText("listing.filters.clear", "Clear all")}
                 </button>
               )}
               <button
@@ -4108,7 +4144,7 @@ export default function SchoolDiscovery({ initialFilter, relatedSearches, breadc
             </div>
 
             <fieldset className="filter-group">
-              <legend>School type{schoolType.length ? ` (${schoolType.length})` : ""}</legend>
+              <legend>{listingText("listing.filters.school_type", "School type")}{schoolType.length ? ` (${schoolType.length})` : ""}</legend>
               <div className="filter-checklist" id="school-type-filter">
                 {(["Day School", "Day Boarding School", "Boarding School"] as const).map((label) => {
                   const rows = schoolTypes.filter((type) =>
@@ -4146,7 +4182,7 @@ export default function SchoolDiscovery({ initialFilter, relatedSearches, breadc
             </fieldset>
 
             <fieldset className="filter-group">
-              <legend>Education board{board.length ? ` (${board.length})` : ""}</legend>
+              <legend>{listingText("listing.filters.board", "Education board")}{board.length ? ` (${board.length})` : ""}</legend>
               <div className="filter-checklist" id="board-filter">
                 {boards.map((item) => (
                   <label className="filter-check" key={item.board_id}>
@@ -4178,9 +4214,9 @@ export default function SchoolDiscovery({ initialFilter, relatedSearches, breadc
             </fieldset>
 
             <fieldset className="filter-group">
-              <legend>Annual fee</legend>
+              <legend>{listingText("listing.filters.fee", "Annual fee")}</legend>
               <p className="filter-select-label">
-                Published fee details for the current academic year
+                {listingText("listing.filters.fee_help", "Published fee details for the current academic year")}
               </p>
               <FeeRangeFilter
                 value={feeRange}
@@ -4195,7 +4231,7 @@ export default function SchoolDiscovery({ initialFilter, relatedSearches, breadc
             </fieldset>
 
             <fieldset className="filter-group">
-              <legend>Gender</legend>
+              <legend>{listingText("listing.filters.gender", "Gender")}</legend>
 
               <div className="gender-options">
                 {genderOptions.map((option) => (
@@ -4235,13 +4271,13 @@ export default function SchoolDiscovery({ initialFilter, relatedSearches, breadc
               <div className="listing-region-hint" role="status">
                 <MapPin size={18} aria-hidden />
                 <div>
-                  <strong>Browse all of India</strong>
+                  <strong>{listingText("listing.region.heading", "Browse all of India")}</strong>
                   <p>
-                    Schools load below. Optional: pick a region to narrow results faster.
+                    {listingText("listing.region.description", "Schools load below. Optional: pick a region to narrow results faster.")}
                   </p>
                 </div>
                 <button type="button" className="listing-region-hint__action" onClick={() => setRegionPickerOpen(true)}>
-                  Choose region
+                  {listingText("listing.region.button", "Choose region")}
                 </button>
               </div>
             )}
@@ -4274,7 +4310,7 @@ export default function SchoolDiscovery({ initialFilter, relatedSearches, breadc
                 aria-haspopup="dialog"
               >
                 <SlidersHorizontal size={15} />
-                Filters
+                {listingText("listing.toolbar.filters", "Filters")}
                 {(board.length + schoolType.length + (gender ? 1 : 0) +
                   (feeMin !== undefined || feeMax !== undefined ? 1 : 0)) > 0 && (
                   <span className="mobile-filter-trigger__count">
@@ -4291,7 +4327,7 @@ export default function SchoolDiscovery({ initialFilter, relatedSearches, breadc
                   {loading && results.length === 0
                     ? "Searching schools…"
                     : totalCount === 0
-                      ? "No schools found"
+                      ? listingText("listing.empty.title", "No schools found")
                       : `Showing ${firstResultIndex}–${lastResultIndex} of ${totalCount} schools`}
                 </span>
               </div>
@@ -4306,11 +4342,11 @@ export default function SchoolDiscovery({ initialFilter, relatedSearches, breadc
                     const selected = orderingOptions[event.target.value];
                     if (selected) setOrdering(selected);
                   }}
-                  aria-label="Sort schools"
+                  aria-label={listingText("listing.toolbar.sort_aria", "Sort schools")}
                 >
                   {Object.values(orderingOptions).map((value) => (
                     <option value={value} key={value}>
-                      {orderingLabels[value] ?? value}
+                      {orderingLabel(value)}
                     </option>
                   ))}
                 </select>
@@ -4324,7 +4360,7 @@ export default function SchoolDiscovery({ initialFilter, relatedSearches, breadc
                   onClick={() => setSchoolView("grid")}
                 >
                   <LayoutGrid size={16} aria-hidden />
-                  <span>Grid</span>
+                  <span>{listingText("listing.toolbar.grid", "Grid")}</span>
                 </button>
                 <button
                   type="button"
@@ -4334,7 +4370,7 @@ export default function SchoolDiscovery({ initialFilter, relatedSearches, breadc
                   onClick={() => setSchoolView("list")}
                 >
                   <ListView size={16} aria-hidden />
-                  <span>List</span>
+                  <span>{listingText("listing.toolbar.list", "List")}</span>
                 </button>
                 <button
                   type="button"
@@ -4344,7 +4380,7 @@ export default function SchoolDiscovery({ initialFilter, relatedSearches, breadc
                   onClick={() => setSchoolView("map")}
                 >
                   <MapView size={16} aria-hidden />
-                  <span>Map</span>
+                  <span>{listingText("listing.toolbar.map", "Map")}</span>
                 </button>
               </div>
             </div>
@@ -4422,10 +4458,10 @@ export default function SchoolDiscovery({ initialFilter, relatedSearches, breadc
               <EmptyState
                 variant="panel"
                 icon={Search}
-                title="No schools found"
+                title={listingText("listing.empty.title", "No schools found")}
                 description={
                   search
-                    ? `No schools matched “${search}”. Try a city or shorter search.`
+                    ? listingText("listing.empty.search", `No schools matched "${search}". Try a city or shorter search.`)
                     : "Your selected filters do not match any schools. Remove a filter to broaden the results."
                 }
                 hints={emptyStateHints}

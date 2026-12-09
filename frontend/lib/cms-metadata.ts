@@ -75,3 +75,71 @@ export function metadataFromWebsiteConfig(config: WebsiteConfiguration | null): 
     },
   };
 }
+
+/** SEO for a public path from CMS `SEOSettings` + site defaults. */
+export function metadataFromWebsiteConfigForPath(
+  config: WebsiteConfiguration | null,
+  path: string,
+  fallbacks?: { title?: string; description?: string; keywords?: string[] },
+): Metadata {
+  const normalized = path.startsWith("/") ? path : `/${path}`;
+  const seo = config?.seo.items.find((item) => item.path === normalized) ?? {};
+  const openGraph = record((seo as { open_graph?: unknown }).open_graph ?? seo.open_graph);
+  const twitter = record((seo as { twitter_card?: unknown }).twitter_card ?? seo.twitter_card);
+  const branding = config?.branding ?? {};
+  const settings = config?.settings ?? {};
+  const siteName = textSetting(settings.website_name) || textSetting(branding.brand_name) || SITE_NAME;
+  const title =
+    textSetting((seo as { title?: string }).title)
+    || textSetting((seo as { seo_title?: string }).seo_title)
+    || fallbacks?.title
+    || siteName;
+  const description =
+    textSetting((seo as { description?: string }).description)
+    || textSetting((seo as { seo_description?: string }).seo_description)
+    || fallbacks?.description
+    || textSetting(settings.description)
+    || DEFAULT_DESCRIPTION;
+  const favicon = textSetting(branding.favicon) || "/BoardingEdu_LOGO.jpeg";
+  const shareImage =
+    textSetting(branding.social_sharing_image)
+    || textSetting(openGraph.image)
+    || `${SITE_URL}/BoardingEdu_LOGO.jpeg`;
+  const canonical = textSetting((seo as { canonical_url?: string }).canonical_url) || normalized;
+  const robots = textSetting((seo as { robots?: string }).robots) || "index,follow";
+  const index = !robots.includes("noindex");
+  const follow = !robots.includes("nofollow");
+
+  return {
+    metadataBase: new URL(SITE_URL),
+    title,
+    description,
+    keywords: fallbacks?.keywords,
+    applicationName: siteName,
+    alternates: { canonical },
+    robots: { index, follow },
+    openGraph: {
+      type: "website",
+      siteName,
+      locale: "en_IN",
+      title: textSetting(openGraph.title) || title,
+      description: textSetting(openGraph.description) || description,
+      url: `${SITE_URL}${canonical}`,
+      images: [{ url: shareImage }],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: textSetting(twitter.title) || title,
+      description: textSetting(twitter.description) || description,
+      images: [textSetting(twitter.image) || shareImage],
+    },
+  };
+}
+
+export async function cmsMetadataForPath(
+  path: string,
+  fallbacks?: { title?: string; description?: string; keywords?: string[] },
+): Promise<Metadata> {
+  const config = await loadPublicWebsiteConfig();
+  return metadataFromWebsiteConfigForPath(config, path, fallbacks);
+}

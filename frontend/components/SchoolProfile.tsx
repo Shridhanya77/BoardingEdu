@@ -56,6 +56,7 @@ import SchoolTravelPanel from "./SchoolTravelPanel";
 import ReadMore from "./ReadMore";
 import type { SchoolSectionId } from "@/lib/school-sections";
 import { SITE_PHONE } from "@/lib/site";
+import CmsText from "@/components/site/CmsText";
 
 async function loadReviewData(schoolId: string): Promise<{
   reviews: ReviewListItem[];
@@ -374,7 +375,7 @@ export default async function SchoolProfile({
                 ? "DAY_SCHOOLS"
                 : null
         } />
-        <Link className="school-detail__back" href="/schools"><ArrowLeft size={15} /> Back to schools</Link>
+        <Link className="school-detail__back" href="/schools"><ArrowLeft size={15} /> <CmsText token="profile.back_link" fallback="Back to schools" /></Link>
 
         <nav className="school-breadcrumbs" aria-label="Breadcrumb">
           <Link href="/">Home</Link><span>/</span>
@@ -475,7 +476,7 @@ export default async function SchoolProfile({
             <article className="detail-panel" id="overview">
               <div className="detail-panel__heading">
                 <span className="detail-panel__icon"><Landmark size={18} /></span>
-                <div><h2>Overview</h2></div>
+                <div><h2><CmsText token="profile.panel.overview" fallback="Overview" /></h2></div>
               </div>
               <ReadMore
                 text={
@@ -519,7 +520,7 @@ export default async function SchoolProfile({
               <div className="detail-panel__heading">
                 <span className="detail-panel__icon"><BookOpen size={18} /></span>
                 <div>
-                  <h2>Admission documents</h2>
+                  <h2><CmsText token="profile.panel.admissions" fallback="Admission documents" /></h2>
                   <p>Brochures and documents shared by the school.</p>
                 </div>
               </div>
@@ -576,7 +577,7 @@ export default async function SchoolProfile({
               <div className="detail-panel__heading">
                 <span className="detail-panel__icon"><Star size={18} /></span>
                 <div>
-                  <h2>Campus &amp; facilities</h2>
+                  <h2><CmsText token="profile.panel.facilities" fallback="Campus & facilities" /></h2>
                   <p>Tap a facility to see details.</p>
                 </div>
               </div>
@@ -620,7 +621,7 @@ export default async function SchoolProfile({
               <div className="detail-panel__heading">
                 <span className="detail-panel__icon"><Star size={18} /></span>
                 <div>
-                  <h2>Reviews</h2>
+                  <h2><CmsText token="profile.panel.reviews" fallback="Reviews" /></h2>
                   <p>Experiences shared by families.</p>
                 </div>
               </div>
@@ -636,7 +637,10 @@ export default async function SchoolProfile({
             <article className="detail-panel" id="location">
               <div className="detail-panel__heading">
                 <span className="detail-panel__icon"><MapPin size={18} /></span>
-                <div><h2>Location &amp; address</h2><p>Contact the school to confirm visiting details.</p></div>
+                <div>
+                  <h2><CmsText token="profile.panel.location" fallback="Location & address" /></h2>
+                  <p><CmsText token="profile.panel.location_help" fallback="Contact the school to confirm visiting details." /></p>
+                </div>
               </div>
               <section className="school-travel" aria-labelledby="school-travel-heading">
                 <div className="school-travel__heading">
@@ -718,7 +722,7 @@ export default async function SchoolProfile({
               <section className="school-detail-recommendations" aria-labelledby="school-detail-recommendations-heading">
                 <div className="school-detail-recommendations__heading">
                   <span className="school-detail-recommendations__eyebrow">POPULAR IN {cityName}</span>
-                  <h2 id="school-detail-recommendations-heading">Families also explore</h2>
+                  <h2 id="school-detail-recommendations-heading"><CmsText token="profile.recommendations.heading" fallback="Families also explore" /></h2>
                   <p>Popular schools, with verified family reviews where available.</p>
                 </div>
                 <div className="school-detail-recommendations__list">
@@ -768,7 +772,7 @@ export default async function SchoolProfile({
                 </Link>
               </section>
             )}
-            <p className="school-detail__disclaimer">BoardingEdu shares directory information for discovery. Please verify fees, admission requirements, and facilities with the school.</p>
+            <p className="school-detail__disclaimer"><CmsText token="profile.disclaimer" fallback="BoardingEdu shares directory information for discovery. Please verify fees, admission requirements, and facilities with the school." /></p>
           </aside>
         </div>
 

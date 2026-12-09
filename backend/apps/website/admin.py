@@ -2,6 +2,7 @@ from django.contrib import admin
 from django.utils import timezone
 from django.utils.html import format_html_join
 
+from .forms import ManagedTextAdminForm
 from .models import (
     Announcement, AuditLog, BrandingSettings, ContentVersion, EmailTemplate,
     EmailTemplateVersion, FooterSettings, HomepageBanner, InstitutionCategoryConfig,
@@ -250,18 +251,41 @@ class HomepageBannerAdmin(SuperAdminOnlyMixin, admin.ModelAdmin):
 
 @admin.register(ManagedText)
 class ManagedTextAdmin(SuperAdminOnlyMixin, admin.ModelAdmin):
-    list_display = ("label", "group", "value", "max_characters", "status")
-    list_filter = ("group", "status")
-    search_fields = ("label", "key", "value")
-    readonly_fields = ("key", "floor", "ceiling", "character_count")
-    fields = ("label", "group", "key", "value", "max_characters", "floor", "ceiling", "character_count", "status")
+    form = ManagedTextAdminForm
+    list_display = ("label", "group", "effective_preview", "max_characters", "status")
+    list_filter = ("group", "status", "field_type")
+    search_fields = ("label", "key", "value", "default_value")
+    readonly_fields = (
+        "key", "label", "group", "field_type", "default_value", "max_characters",
+        "floor", "ceiling", "character_count", "effective_preview",
+    )
+    fields = (
+        "label", "group", "key", "field_type", "default_value", "value",
+        "max_characters", "character_count", "effective_preview", "status",
+    )
+    actions = ("clear_selected_overrides",)
+
+    class Media:
+        js = ("website/admin_managed_text.js",)
+
+    @admin.display(description="Effective value")
+    def effective_preview(self, obj):
+        from .text_registry import effective_managed_text
+        if obj is None:
+            return ""
+        return effective_managed_text(obj)
 
     @admin.display(description="Character count")
     def character_count(self, obj):
         if obj is None or not getattr(obj, "max_characters", None):
             return ""
-        used = len(obj.value or "")
-        return f"{used} / {obj.max_characters} · {max(obj.max_characters - used, 0)} remaining"
+        used = len((obj.value or "").strip())
+        remaining = max(obj.max_characters - used, 0)
+        return f"{used} / {obj.max_characters} · {remaining} remaining"
+
+    @admin.action(description="Clear override (restore default)")
+    def clear_selected_overrides(self, request, queryset):
+        queryset.update(value="")
 
 
 @admin.register(InstitutionCategoryConfig)

@@ -1391,8 +1391,12 @@ export type WebsiteText = {
   key: string;
   label: string;
   value: string;
+  default_value?: string;
+  override_value?: string;
   max_characters: number;
+  field_type?: "TEXT" | "COLOR";
   status: string;
+  is_overridden?: boolean;
 };
 
 export type WebsiteCategory = {
@@ -1477,6 +1481,10 @@ export const website = {
         title: string;
         subtitle: string;
         content: Record<string, unknown>;
+        effective_title?: string;
+        effective_subtitle?: string;
+        effective_content?: Record<string, unknown>;
+        effective_background_color?: string;
         background_color: string;
         background_image: string | null;
         background_image_url: string | null;

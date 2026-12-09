@@ -126,8 +126,18 @@ export function textValue(config: WebsiteConfiguration | null, key: string) {
 }
 
 export function cmsText(config: WebsiteConfiguration | null, key: string, fallback: string) {
+  const match = config?.texts?.find((item) => item.key === key && item.status === "PUBLISHED");
+  if (match?.value?.trim()) return match.value.trim();
+  if (match?.default_value?.trim()) return match.default_value.trim();
   const value = textValue(config, key).trim();
   return value || fallback;
+}
+
+export function cmsColor(config: WebsiteConfiguration | null, key: string, fallback: string) {
+  const match = config?.texts?.find((item) => item.key === key && item.status === "PUBLISHED");
+  const raw = match?.value?.trim() || match?.default_value?.trim() || "";
+  if (raw && /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(raw)) return raw;
+  return fallback;
 }
 
 export function publishedSection(

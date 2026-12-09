@@ -18,10 +18,11 @@ import CounsellingLocationMultiSelect from "@/components/home/CounsellingLocatio
 import { gradeSelectOptions } from "@/lib/grade-labels";
 import TurnstileWidget from "@/components/TurnstileWidget";
 import { useToast } from "@/components/ui/Toast";
-import { useWebsitePage } from "@/lib/website-config";
+import { cmsText, useWebsiteConfig, useWebsitePage } from "@/lib/website-config";
 
 export default function CounsellingSection() {
   const { toast } = useToast();
+  const websiteConfig = useWebsiteConfig();
   const page = useWebsitePage("counselling");
   const [pageContent, setPageContent] = useState<Record<string, unknown>>({});
   const [name, setName] = useState("");
@@ -173,8 +174,8 @@ export default function CounsellingSection() {
       </div>
 
       <form className="counselling__form" onSubmit={onSubmit}>
-        <h3>{typeof pageContent.button_label === "string" ? pageContent.button_label : "Request a call"}</h3>
-        <p>Share a few details and our counsellor will call you back. Fields marked * are required.</p>
+        <h3>{cmsText(websiteConfig, "counselling.form.title", typeof pageContent.button_label === "string" ? pageContent.button_label : "Request a call")}</h3>
+        <p>{cmsText(websiteConfig, "counselling.form.intro", "Share a few details and our counsellor will call you back. Fields marked * are required.")}</p>
 
         <label>
           <span>Your name <span aria-hidden="true">*</span></span>
@@ -241,7 +242,7 @@ export default function CounsellingSection() {
         )}
         <TurnstileWidget onToken={setTurnstileToken} />
         <button type="submit" disabled={submitting}>
-          {submitting ? "Sending…" : "Get Free Counselling →"}
+          {submitting ? "Sending…" : cmsText(websiteConfig, "counselling.submit", "Get Free Counselling →")}
         </button>
         <p className="counselling__lock">
           We use your details only to respond to this counselling request.

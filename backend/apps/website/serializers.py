@@ -145,16 +145,27 @@ class MediaAssetSerializer(serializers.ModelSerializer):
 class PageSectionSerializer(serializers.ModelSerializer):
     background_image_url = serializers.SerializerMethodField()
     background_image_alt = serializers.SerializerMethodField()
+    effective_title = serializers.SerializerMethodField()
+    effective_subtitle = serializers.SerializerMethodField()
+    effective_content = serializers.SerializerMethodField()
+    effective_background_color = serializers.SerializerMethodField()
 
     class Meta:
         model = PageSection
         fields = [
             "section_id", "page", "section_type", "title", "subtitle", "content",
+            "default_title", "default_subtitle", "default_content", "default_background_color",
             "background_color", "background_image", "background_image_url",
-            "background_image_alt", "sort_order", "enabled", "status", "publish_at",
+            "background_image_alt", "effective_title", "effective_subtitle",
+            "effective_content", "effective_background_color",
+            "sort_order", "enabled", "status", "publish_at",
             "published_at", "created_at", "updated_at", "created_by", "updated_by",
         ]
-        read_only_fields = ["section_id", "created_at", "updated_at", "created_by", "updated_by"]
+        read_only_fields = [
+            "section_id", "default_title", "default_subtitle", "default_content",
+            "default_background_color", "created_at", "updated_at", "created_by", "updated_by",
+            "effective_title", "effective_subtitle", "effective_content", "effective_background_color",
+        ]
 
     def get_background_image_url(self, obj):
         if not obj.background_image or not obj.background_image.file:
@@ -168,6 +179,22 @@ class PageSectionSerializer(serializers.ModelSerializer):
 
     def validate_background_color(self, value):
         return validate_hex_color(value)
+
+    def get_effective_title(self, obj):
+        from .services import section_effective_title
+        return section_effective_title(obj)
+
+    def get_effective_subtitle(self, obj):
+        from .services import section_effective_subtitle
+        return section_effective_subtitle(obj)
+
+    def get_effective_content(self, obj):
+        from .services import section_effective_content
+        return section_effective_content(obj)
+
+    def get_effective_background_color(self, obj):
+        from .services import section_effective_background
+        return section_effective_background(obj)
 
 
 class WebsitePageSerializer(serializers.ModelSerializer):
@@ -203,6 +230,18 @@ class NavigationItemSerializer(serializers.ModelSerializer):
         model = NavigationItem
         fields = "__all__"
         read_only_fields = ["item_id"]
+
+    def validate_url(self, value):
+        path = (value or "").strip()
+        if not path:
+            raise serializers.ValidationError("Enter a URL path or link.")
+        if path.startswith("http://") or path.startswith("https://"):
+            return path
+        if not path.startswith("/"):
+            path = f"/{path}"
+        if len(path) > 500:
+            raise serializers.ValidationError("URLs must be 500 characters or fewer.")
+        return path
 
 
 class NavigationMenuSerializer(serializers.ModelSerializer):
@@ -278,35 +317,79 @@ class HomepageBannerSerializer(serializers.ModelSerializer):
 class ManagedTextSerializer(serializers.ModelSerializer):
     current_characters = serializers.SerializerMethodField()
     remaining_characters = serializers.SerializerMethodField()
+    effective_value = serializers.SerializerMethodField()
+    is_overridden = serializers.SerializerMethodField()
 
     class Meta:
         model = ManagedText
         fields = "__all__"
         read_only_fields = [
-            "text_id", "key", "floor", "ceiling", "created_at", "updated_at",
+            "text_id", "key", "label", "group", "field_type", "default_value",
+            "max_characters", "floor", "ceiling", "created_at", "updated_at",
             "created_by", "updated_by", "current_characters", "remaining_characters",
+            "effective_value", "is_overridden",
         ]
 
     def get_current_characters(self, obj):
-        return len(obj.value or "")
+        return len((obj.value or "").strip())
 
     def get_remaining_characters(self, obj):
-        return max(obj.max_characters - len(obj.value or ""), 0)
+        from .text_registry import effective_managed_text
+        text = (obj.value or "").strip()
+        return max(obj.max_characters - len(text), 0)
+
+    def get_effective_value(self, obj):
+        from .text_registry import effective_managed_text
+        return effective_managed_text(obj)
+
+    def get_is_overridden(self, obj):
+        from .text_registry import is_overridden
+        return is_overridden(obj.default_value, obj.value)
 
     def validate(self, attrs):
         instance = self.instance
+        if attrs.get("max_characters") is not None:
+            raise serializers.ValidationError({
+                "max_characters": "Character limits are fixed in application code.",
+            })
+        if attrs.get("default_value") is not None:
+            raise serializers.ValidationError({
+                "default_value": "Default values cannot be changed from the API.",
+            })
         probe = ManagedText(
-            key=getattr(instance, "key", ""),
+            key=getattr(instance, "key", attrs.get("key", "")),
+            default_value=getattr(instance, "default_value", ""),
             value=attrs.get("value", getattr(instance, "value", "")),
-            max_characters=attrs.get("max_characters", getattr(instance, "max_characters", 80)),
-            floor=getattr(instance, "floor", 20),
-            ceiling=getattr(instance, "ceiling", 160),
+            max_characters=getattr(instance, "max_characters", 80),
+            field_type=getattr(instance, "field_type", ManagedText.TYPE_TEXT),
         )
         try:
             validate_managed_text(probe)
         except Exception as exc:
             raise serializers.ValidationError(getattr(exc, "message_dict", str(exc)))
         return attrs
+
+
+class PublicManagedTextSerializer(serializers.ModelSerializer):
+    value = serializers.SerializerMethodField()
+    is_overridden = serializers.SerializerMethodField()
+
+    class Meta:
+        model = ManagedText
+        fields = [
+            "key", "label", "value", "default_value", "override_value",
+            "max_characters", "field_type", "status", "is_overridden",
+        ]
+
+    override_value = serializers.CharField(source="value", read_only=True)
+
+    def get_value(self, obj):
+        from .text_registry import effective_managed_text
+        return effective_managed_text(obj)
+
+    def get_is_overridden(self, obj):
+        from .text_registry import is_overridden
+        return is_overridden(obj.default_value, obj.value)
 
 
 class InstitutionCategoryConfigSerializer(serializers.ModelSerializer):

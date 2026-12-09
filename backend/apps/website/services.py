@@ -95,14 +95,40 @@ def validate_font(value):
 
 
 def validate_managed_text(instance):
-    if not instance.floor <= instance.max_characters <= instance.ceiling:
+    from .text_registry import TEXT_REGISTRY, registry_limit
+
+    spec = TEXT_REGISTRY.get(instance.key)
+    limit = spec.limit if spec else registry_limit(instance.key, getattr(instance, "max_characters", 80) or 80)
+    override = (instance.value or "").strip()
+    if spec and spec.field_type == "COLOR" and override:
+        validate_hex_color(override)
+    if len(override) > limit:
         raise ValidationError({
-            "max_characters": f"Limit must stay between {instance.floor} and {instance.ceiling}.",
+            "value": (
+                f"Character limit reached. Maximum allowed: {limit} characters."
+            ),
         })
-    if len(instance.value or "") > instance.max_characters:
-        raise ValidationError({
-            "value": f"This text is {len(instance.value)} characters. The limit is {instance.max_characters}.",
-        })
+
+
+def section_effective_title(section) -> str:
+    return (section.title or "").strip() or (section.default_title or "").strip()
+
+
+def section_effective_subtitle(section) -> str:
+    return (section.subtitle or "").strip() or (section.default_subtitle or "").strip()
+
+
+def section_effective_background(section) -> str:
+    return (section.background_color or "").strip() or (section.default_background_color or "").strip()
+
+
+def section_effective_content(section) -> dict:
+    base = dict(section.default_content or {})
+    override = section.content or {}
+    if not isinstance(override, dict):
+        return base
+    merged = {**base, **override}
+    return merged
 
 
 def validate_url_pattern(key, pattern):

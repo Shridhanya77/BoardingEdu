@@ -1,0 +1,258 @@
+"""Fixed CMS text/color tokens — limits and defaults are defined in code only."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class TextTokenSpec:
+    key: str
+    label: str
+    group: str
+    default: str
+    limit: int
+    field_type: str = "TEXT"  # TEXT | COLOR
+
+
+def _specs() -> tuple[TextTokenSpec, ...]:
+    return (
+        # Homepage (defaults match the live AdmissionTeam / BoardingEdu UI)
+        TextTokenSpec("home.hero.kicker", "Homepage kicker", "Homepage", "MADE FOR YOUR SCHOOL SEARCH", 48),
+        TextTokenSpec("home.hero.heading", "Homepage heading", "Homepage", "Find the Right School", 70),
+        TextTokenSpec("home.hero.heading_highlight", "Homepage heading highlight", "Homepage", "for Your Child", 40),
+        TextTokenSpec(
+            "home.hero.description",
+            "Homepage description",
+            "Homepage",
+            "Compare school fees, boards, and facilities. Find the right fit for your child.",
+            220,
+        ),
+        TextTokenSpec("home.hero.search_placeholder", "Search placeholder", "Homepage", "Search a school, city, state, or board", 80),
+        TextTokenSpec("home.explore.heading", "Explore heading", "Homepage", "Find What You're Looking For", 70),
+        TextTokenSpec("home.process.eyebrow", "How it works eyebrow", "Homepage", "A CLEARER SCHOOL SEARCH", 48),
+        TextTokenSpec("home.process.heading", "How it works heading", "Homepage", "How BoardingEdu works", 70),
+        TextTokenSpec("home.compare.eyebrow", "Compare eyebrow", "Homepage", "YOUR SHORTLIST, SIDE BY SIDE", 48),
+        TextTokenSpec("home.compare.heading", "Compare heading", "Homepage", "Compare schools", 70),
+        TextTokenSpec(
+            "home.compare.description",
+            "Compare description",
+            "Homepage",
+            "Shortlist up to three schools, then compare what matters to your family.",
+            220,
+        ),
+        TextTokenSpec("home.states.eyebrow", "States eyebrow", "Homepage", "EXPLORE BY STATE", 48),
+        TextTokenSpec("home.states.heading", "States heading", "Homepage", "Top states for school search", 80),
+        TextTokenSpec("home.cities.eyebrow", "Cities eyebrow", "Homepage", "SCHOOL LOCATIONS", 48),
+        TextTokenSpec("home.cities.heading", "Cities heading", "Homepage", "Top cities for school search", 80),
+        TextTokenSpec("home.boards.eyebrow", "Boards eyebrow", "Homepage", "EXPLORE CURRICULA", 48),
+        TextTokenSpec("home.boards.heading", "Boards heading", "Homepage", "Browse by board", 70),
+        TextTokenSpec("home.featured.eyebrow", "Featured schools eyebrow", "Homepage", "A FEW PLACES TO BEGIN", 48),
+        TextTokenSpec("home.featured.heading", "Featured schools heading", "Homepage", "Featured schools", 70),
+        TextTokenSpec("home.featured.button", "Featured schools button", "Homepage", "Browse the directory", 40),
+        TextTokenSpec("home.talk.eyebrow", "Talk to us eyebrow", "Homepage", "NEED A HAND?", 40),
+        TextTokenSpec("home.talk.heading", "Talk to us heading", "Homepage", "Talk to our team", 70),
+        TextTokenSpec(
+            "home.talk.description",
+            "Talk to us description",
+            "Homepage",
+            "Questions about your school search? We're happy to help.",
+            180,
+        ),
+        TextTokenSpec("home.schools_cta.eyebrow", "School CTA eyebrow", "Homepage", "FOR SCHOOLS", 40),
+        TextTokenSpec("home.schools_cta.heading", "School CTA heading", "Homepage", "Are You a School?", 70),
+        TextTokenSpec(
+            "home.schools_cta.description",
+            "School CTA description",
+            "Homepage",
+            "Showcase your school, connect with parents, and manage admission enquiries through BoardingEdu.",
+            240,
+        ),
+        TextTokenSpec("home.schools_cta.primary", "School CTA primary button", "Homepage", "List Your School", 25),
+        TextTokenSpec("home.schools_cta.secondary", "School CTA secondary button", "Homepage", "Talk to us", 25),
+        TextTokenSpec("home.faq.eyebrow", "FAQ eyebrow", "Homepage", "FAQ", 24),
+        TextTokenSpec("home.faq.heading", "FAQ heading", "Homepage", "Common questions", 70),
+        TextTokenSpec("home.reviews.eyebrow", "Reviews eyebrow", "Homepage", "PARENT VOICES", 40),
+        TextTokenSpec("home.reviews.heading", "Reviews heading", "Homepage", "Reviews from school communities", 80),
+        TextTokenSpec(
+            "home.trust.heading",
+            "Trust heading",
+            "Homepage",
+            "Information you can explore with confidence",
+            90,
+        ),
+        TextTokenSpec(
+            "home.trust.description",
+            "Trust description",
+            "Homepage",
+            "Making school discovery clearer for parents. Explore school information and compare available details before making a decision.",
+            240,
+        ),
+        TextTokenSpec("home.counsel.heading", "Counselling prompt heading", "Homepage", "Need help choosing the right school?", 80),
+        TextTokenSpec(
+            "home.counsel.description",
+            "Counselling prompt description",
+            "Homepage",
+            "Talk to an admission counsellor and get a shortlist based on class, city, and school type.",
+            220,
+        ),
+        TextTokenSpec("home.counsel.button", "Counselling prompt button", "Homepage", "Book expert counselling", 48),
+        TextTokenSpec("home.categories.eyebrow", "Categories eyebrow", "Homepage", "EXPLORE", 32),
+        TextTokenSpec("home.categories.heading", "Categories heading", "Homepage", "Explore schools by category", 70),
+        TextTokenSpec("home.tools.eyebrow", "Parent tools eyebrow", "Homepage", "PARENT TOOLS", 40),
+        TextTokenSpec("home.tools.heading", "Parent tools heading", "Homepage", "Two quick checks before you shortlist", 80),
+        # School listing
+        TextTokenSpec("listing.filters.heading", "Filters heading", "School listing", "Refine your search", 60),
+        TextTokenSpec("listing.filters.clear", "Clear filters", "School listing", "Clear all", 25),
+        TextTokenSpec("listing.filters.school_type", "School type legend", "School listing", "School type", 35),
+        TextTokenSpec("listing.filters.board", "Board legend", "School listing", "Education board", 35),
+        TextTokenSpec("listing.filters.fee", "Fee legend", "School listing", "Annual fee", 35),
+        TextTokenSpec(
+            "listing.filters.fee_help",
+            "Fee helper",
+            "School listing",
+            "Published fee details for the current academic year",
+            180,
+        ),
+        TextTokenSpec("listing.filters.gender", "Gender legend", "School listing", "Gender", 35),
+        TextTokenSpec("listing.toolbar.filters", "Filters button", "School listing", "Filters", 25),
+        TextTokenSpec("listing.toolbar.grid", "Grid view label", "School listing", "Grid", 20),
+        TextTokenSpec("listing.toolbar.list", "List view label", "School listing", "List", 20),
+        TextTokenSpec("listing.toolbar.map", "Map view label", "School listing", "Map", 20),
+        TextTokenSpec("listing.toolbar.sort_aria", "Sort control aria", "School listing", "Sort schools", 40),
+        TextTokenSpec("listing.results.region_aria", "Results region aria", "School listing", "School results", 40),
+        TextTokenSpec("listing.empty.title", "No results title", "School listing", "No schools found", 60),
+        TextTokenSpec(
+            "listing.empty.search",
+            "No results (search)",
+            "School listing",
+            "No schools matched your search. Try a city or shorter search.",
+            180,
+        ),
+        TextTokenSpec("listing.region.heading", "Region hint heading", "School listing", "Browse all of India", 60),
+        TextTokenSpec(
+            "listing.region.description",
+            "Region hint description",
+            "School listing",
+            "Schools load below. Optional: pick a region to narrow results faster.",
+            180,
+        ),
+        TextTokenSpec("listing.region.button", "Region hint button", "School listing", "Choose region", 25),
+        TextTokenSpec("listing.sort.featured", "Sort: recommended", "School listing", "Recommended", 35),
+        TextTokenSpec("listing.sort.rating", "Sort: rating", "School listing", "Highest rated", 35),
+        TextTokenSpec("listing.sort.reviews", "Sort: reviews", "School listing", "Most popular", 35),
+        TextTokenSpec("listing.sort.fee_low", "Sort: fee low", "School listing", "Annual fees: low to high", 45),
+        TextTokenSpec("listing.sort.fee_high", "Sort: fee high", "School listing", "Annual fees: high to low", 45),
+        TextTokenSpec("listing.sort.newest", "Sort: newest", "School listing", "Newest established", 45),
+        TextTokenSpec("listing.sort.oldest", "Sort: oldest", "School listing", "Oldest established", 45),
+        TextTokenSpec("listing.sort.name_az", "Sort: name A-Z", "School listing", "Name: A to Z", 35),
+        TextTokenSpec("listing.sort.name_za", "Sort: name Z-A", "School listing", "Name: Z to A", 35),
+        TextTokenSpec("listing.card.enquire", "School card enquire", "School listing", "Enquire", 25),
+        TextTokenSpec("listing.card.details", "School card details", "School listing", "View details", 25),
+        TextTokenSpec("listing.type.day.title", "Day schools tile", "School listing", "Day Schools", 65),
+        TextTokenSpec(
+            "listing.type.day.description",
+            "Day schools description",
+            "School listing",
+            "Regular school hours, with students travelling home at the end of the day.",
+            180,
+        ),
+        TextTokenSpec("listing.type.boarding.title", "Boarding schools tile", "School listing", "Boarding Schools", 65),
+        TextTokenSpec(
+            "listing.type.boarding.description",
+            "Boarding schools description",
+            "School listing",
+            "Compare day boarding and full boarding schools with residential care.",
+            180,
+        ),
+        TextTokenSpec("listing.color.card_bg", "Listing card background", "School listing", "#ffffff", 7, "COLOR"),
+        TextTokenSpec("listing.color.filter_heading", "Filter heading colour", "School listing", "#12243a", 7, "COLOR"),
+        TextTokenSpec("listing.color.primary_button_bg", "Listing primary button", "School listing", "#0f3d2e", 7, "COLOR"),
+        # School profile shell labels
+        TextTokenSpec("profile.back_link", "Back link", "School profile", "Back to schools", 40),
+        TextTokenSpec("profile.panel.overview", "Overview heading", "School profile", "Overview", 60),
+        TextTokenSpec("profile.panel.admissions", "Admissions heading", "School profile", "Admission documents", 60),
+        TextTokenSpec("profile.panel.facilities", "Facilities heading", "School profile", "Campus & facilities", 60),
+        TextTokenSpec("profile.panel.reviews", "Reviews heading", "School profile", "Reviews", 60),
+        TextTokenSpec("profile.panel.location", "Location heading", "School profile", "Location & address", 60),
+        TextTokenSpec(
+            "profile.panel.location_help",
+            "Location helper",
+            "School profile",
+            "Contact the school to confirm visiting details.",
+            180,
+        ),
+        TextTokenSpec("profile.recommendations.heading", "Recommendations heading", "School profile", "Families also explore", 60),
+        TextTokenSpec(
+            "profile.disclaimer",
+            "Profile disclaimer",
+            "School profile",
+            "BoardingEdu shares directory information for discovery. Please verify fees, admission requirements, and facilities with the school.",
+            240,
+        ),
+        # Counselling
+        TextTokenSpec("counselling.form.title", "Counselling form title", "Counselling", "Request a call", 60),
+        TextTokenSpec(
+            "counselling.form.intro",
+            "Counselling form intro",
+            "Counselling",
+            "Share a few details and our counsellor will call you back. Fields marked * are required.",
+            220,
+        ),
+        TextTokenSpec("counselling.submit", "Counselling submit", "Counselling", "Get Free Counselling →", 40),
+        # Navigation / chrome
+        TextTokenSpec("nav.counselling", "Header counselling", "Navigation", "Get counselling", 25),
+        TextTokenSpec("nav.search", "Header search", "Navigation", "Search schools", 25),
+        # Compare
+        TextTokenSpec("compare.page.title", "Compare page title", "Compare", "Compare Schools", 70),
+        TextTokenSpec(
+            "compare.page.description",
+            "Compare page intro",
+            "Compare",
+            "Compare selected day and boarding schools side by side, including boards, fees, and location details.",
+            180,
+        ),
+        TextTokenSpec("compare.back", "Back to search", "Compare", "Back to school search", 40),
+        TextTokenSpec("compare.empty.title", "Compare empty title", "Compare", "No schools to compare yet", 60),
+        TextTokenSpec(
+            "compare.empty.description",
+            "Compare empty description",
+            "Compare",
+            "Shortlist schools from search results, then open compare to see them side by side.",
+            180,
+        ),
+    )
+
+
+TEXT_REGISTRY: dict[str, TextTokenSpec] = {spec.key: spec for spec in _specs()}
+
+
+def registry_limit(key: str, fallback: int = 80) -> int:
+    return TEXT_REGISTRY[key].limit if key in TEXT_REGISTRY else fallback
+
+
+def registry_default(key: str) -> str:
+    return TEXT_REGISTRY[key].default if key in TEXT_REGISTRY else ""
+
+
+def registry_group(key: str) -> str:
+    return TEXT_REGISTRY[key].group if key in TEXT_REGISTRY else "General"
+
+
+def registry_label(key: str) -> str:
+    return TEXT_REGISTRY[key].label if key in TEXT_REGISTRY else key
+
+
+def effective_text_value(default_value: str, override_value: str) -> str:
+    if override_value is not None and str(override_value).strip():
+        return str(override_value).strip()
+    return (default_value or "").strip()
+
+
+def is_overridden(default_value: str, override_value: str) -> bool:
+    return bool(str(override_value or "").strip()) and str(override_value).strip() != (default_value or "").strip()
+
+
+def effective_managed_text(record) -> str:
+    default = getattr(record, "default_value", "") or registry_default(getattr(record, "key", ""))
+    return effective_text_value(default, getattr(record, "value", ""))

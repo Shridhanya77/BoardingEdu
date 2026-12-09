@@ -31429,3 +31429,12 @@ select:focus-visible {
   color: var(--cms-heading, var(--ink));
   font-family: var(--cms-heading-font, var(--font-sans));
 }
+.school-card {
+  background: var(--cms-listing-card-bg, var(--card));
+}
+.filters-panel__heading h3 {
+  color: var(--cms-listing-filter-heading, var(--ink));
+}
+.school-card__enquire {
+  background: var(--cms-listing-primary-btn, var(--primary));
+}
