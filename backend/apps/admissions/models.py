@@ -94,6 +94,8 @@ class AdmissionEnquiry(models.Model):
 
     SOURCE_CHOICES = [
         ("WEBSITE", "Website"),
+        ("SCHOOL_DETAIL", "School detail page"),
+        ("LISTING", "Listing page"),
         ("GOOGLE", "Google"),
         ("REFERENCE", "Reference"),
         ("EXPO", "Expo"),
@@ -102,10 +104,12 @@ class AdmissionEnquiry(models.Model):
 
     STATUS_CHOICES = [
         ("NEW", "New"),
+        ("CONTACTED", "Contacted"),
         ("ASSIGNED", "Assigned"),
         ("IN_PROGRESS", "In Progress"),
         ("CALL_BACK", "Call Back Scheduled"),
-        ("CONVERTED", "Converted to App"),
+        ("CONVERTED", "Converted"),
+        ("CLOSED", "Closed"),
         ("CLOSED_LOST", "Closed - No Interest"),
         ("SPAM", "Spam"),
     ]
@@ -442,3 +446,85 @@ class ApplicationMessage(models.Model):
 
     def __str__(self):
         return f"{self.enquiry_id} message"
+
+
+class EnquiryInternalNote(models.Model):
+    """Staff-only follow-up note. Never shown to the parent."""
+
+    note_id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    enquiry = models.ForeignKey(
+        AdmissionEnquiry,
+        on_delete=models.CASCADE,
+        related_name="internal_notes",
+    )
+    author = models.ForeignKey(
+        "users.User",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="enquiry_notes",
+    )
+    body = models.TextField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "enquiry_internal_notes"
+        ordering = ["created_at"]
+
+    def __str__(self):
+        return f"Note on {self.enquiry_id}"
+
+
+class EnquiryAccessEvent(models.Model):
+    """Audit row for enquiry access and contact-detail reveals."""
+
+    ACTION_LIST = "LIST"
+    ACTION_VIEW = "VIEW"
+    ACTION_CONTACT = "CONTACT_REVEAL"
+    ACTION_STATUS = "STATUS_UPDATE"
+    ACTION_NOTE = "NOTE"
+    ACTION_EXPORT = "EXPORT"
+    ACTION_CHOICES = [
+        (ACTION_LIST, "List"),
+        (ACTION_VIEW, "View"),
+        (ACTION_CONTACT, "Contact details revealed"),
+        (ACTION_STATUS, "Status update"),
+        (ACTION_NOTE, "Note"),
+        (ACTION_EXPORT, "Export"),
+    ]
+
+    event_id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    enquiry = models.ForeignKey(
+        AdmissionEnquiry,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="access_events",
+    )
+    actor = models.ForeignKey(
+        "users.User",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="enquiry_access_events",
+    )
+    school = models.ForeignKey(
+        "schools.School",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="enquiry_access_events",
+    )
+    action = models.CharField(max_length=32, choices=ACTION_CHOICES, db_index=True)
+    details = models.CharField(max_length=200, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "enquiry_access_events"
+        ordering = ["-created_at"]
+        indexes = [
+            models.Index(fields=["school", "action", "created_at"], name="enquiry_acc_school_action_idx"),
+        ]
+
+    def __str__(self):
+        return f"{self.action} {self.enquiry_id or ''}"

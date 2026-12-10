@@ -27,6 +27,7 @@ import {
   subscriptions,
   type CompletionSection,
   type ApplicationStatus,
+  type EnquiryNote,
   type EnquiryStatus,
   type SchoolAdmissionResourceRecord,
   type SchoolDashboardData,
@@ -62,13 +63,17 @@ const APPLICATION_STATUS_LABELS: Record<ApplicationStatus, string> = {
 
 const STATUS_LABELS: Record<string, string> = {
   NEW: "New",
+  CONTACTED: "Contacted",
   ASSIGNED: "Assigned",
   IN_PROGRESS: "In progress",
   CALL_BACK: "Follow-up",
   CONVERTED: "Converted",
-  CLOSED_LOST: "Closed",
+  CLOSED: "Closed",
+  CLOSED_LOST: "Closed - no interest",
   SPAM: "Spam",
 };
+
+const CONTACT_LOCK = "Available with an eligible subscription";
 
 const CAMPUS_GROUPS = [
   { key: "ACADEMIC", label: "Classrooms & laboratories", hint: "Add each classroom, laboratory, or academic space." },
@@ -107,7 +112,7 @@ const NAV: { id: SectionId; label: string; Icon: typeof LayoutDashboard }[] = [
   { id: "gallery", label: "Photographs", Icon: Images },
   { id: "resources", label: "Brochure & documents", Icon: FileText },
   { id: "reviews", label: "Reviews", Icon: Star },
-  { id: "enquiries", label: "Admission leads", Icon: Mail },
+  { id: "enquiries", label: "Enquiries", Icon: Mail },
   { id: "plans", label: "Subscription plans", Icon: IndianRupee },
   { id: "subscription", label: "My subscription", Icon: ShieldCheck },
   { id: "payments", label: "Payment history", Icon: ClipboardCheck },
@@ -124,7 +129,7 @@ const SECTION_COPY: Partial<Record<SectionId, string>> = {
   gallery: "Preview and manage the logo, cover image, and school photographs.",
   resources: "Share a school brochure and make admission requirements clear.",
   reviews: "View parent feedback and track its moderation status.",
-  enquiries: "Review admission enquiries and follow their progress.",
+  enquiries: "Review parent enquiries. Contact details follow your subscription.",
   plans: "Compare plans available to your school.",
   subscription: "Review your current subscription.",
   payments: "Review subscription payment history.",
@@ -1493,45 +1498,64 @@ function EnquiryBoard({
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("ALL");
   const [selected, setSelected] = useState<string | null>(null);
-  const locked = !data.subscription?.active;
+  const [notes, setNotes] = useState<EnquiryNote[]>([]);
+  const contactsOpen = Boolean(
+    data.subscription?.view_parent_contact_details ?? data.subscription?.lead_access,
+  );
   const rows = useMemo(() => {
     const needle = query.trim().toLowerCase();
     return data.recent_enquiries.filter((row) => {
       if (status !== "ALL" && row.status !== status) return false;
       if (!needle) return true;
-      return `${row.enquiry_code} ${row.grade_name} ${row.parent_name} ${row.child_name} ${row.parent_email}`.toLowerCase().includes(needle);
+      const contact = row.contacts_locked ? "" : `${row.parent_phone} ${row.parent_email}`;
+      return `${row.enquiry_code} ${row.parent_name} ${row.school_name} ${row.message} ${contact}`.toLowerCase().includes(needle);
     });
   }, [data.recent_enquiries, query, status]);
-  const open = rows.find((row) => row.enquiry_id === selected) ?? null;
+  const open = rows.find((row) => row.enquiry_id === selected) ?? data.recent_enquiries.find((row) => row.enquiry_id === selected) ?? null;
+
+  useEffect(() => {
+    if (!selected) {
+      setNotes([]);
+      return;
+    }
+    let cancelled = false;
+    dashboards.enquiryNotes(selected)
+      .then((payload) => {
+        if (!cancelled) setNotes(payload.notes);
+      })
+      .catch(() => {
+        if (!cancelled) setNotes([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [selected]);
 
   return (
     <div className="sa-stack">
-      {locked && (
+      {!contactsOpen && (
         <article className="sa-card">
-          <header><h2>Contacts are locked</h2></header>
+          <header><h2>Parent contact details are locked</h2></header>
           <p>
-            {data.subscription?.status === "EXPIRED"
-              ? "The subscription has expired. Lead counts stay visible, but parent and student contact details are hidden until you renew."
-              : "You can see that enquiries arrived. Parent names, student names, mobile numbers, and email addresses stay hidden until a subscription is active."}
+            You can read every enquiry for your school. Phone numbers and email addresses stay hidden until the school has an active subscription that includes parent contact access.
           </p>
           <button className="sa-primary" type="button" onClick={onUpgrade}>
-            {data.subscription?.status === "EXPIRED" ? "Renew subscription" : "Unlock leads"}
+            Unlock Parent Contact Details
           </button>
         </article>
       )}
       <div className="sa-kpis">
-        <Kpi label="Total leads" value={data.stats.enquiries_total} hint="Received by this school" />
-        <Kpi label="New" value={data.enquiry_status.NEW ?? 0} hint="Not yet handled" tone="blue" />
-        <Kpi label="Follow-up" value={data.enquiry_status.CALL_BACK ?? 0} hint="Call back scheduled" tone="gold" />
+        <Kpi label="Total enquiries" value={data.stats.enquiries_total} hint="Received by this school" />
+        <Kpi label="New enquiries" value={data.enquiry_status.NEW ?? 0} hint="Not yet handled" tone="blue" />
+        <Kpi label="Contacted" value={data.enquiry_status.CONTACTED ?? 0} hint="Marked as contacted" tone="gold" />
         <Kpi label="Converted" value={data.stats.enquiries_converted} hint="Moved forward" />
-        <Kpi label="In progress" value={(data.enquiry_status.IN_PROGRESS ?? 0) + (data.enquiry_status.ASSIGNED ?? 0)} hint="Being contacted" />
-        <Kpi label="Closed" value={(data.enquiry_status.CLOSED_LOST ?? 0) + (data.enquiry_status.SPAM ?? 0)} hint="Closed or spam" />
+        <Kpi label="Locked contact details" value={data.stats.contacts_locked ?? (contactsOpen ? 0 : data.stats.enquiries_total)} hint="Hidden phone and email" />
       </div>
       <article className="sa-card">
         <header>
-          <h2>Admission leads</h2>
+          <h2>Enquiry management</h2>
           <input
-            placeholder={locked ? "Search by lead code or grade" : "Search name, email, or code"}
+            placeholder={contactsOpen ? "Search name, email, or enquiry ID" : "Search name, message, or enquiry ID"}
             value={query}
             onChange={(event) => setQuery(event.target.value)}
           />
@@ -1542,51 +1566,63 @@ function EnquiryBoard({
             ))}
           </select>
         </header>
-        <table className="sa-table">
-          <thead>
-            <tr><th>Lead</th><th>Date</th><th>Grade</th><th>Session</th><th>Parent</th><th>Contact</th><th>Status</th></tr>
-          </thead>
-          <tbody>
-            {rows.length === 0 && <tr><td colSpan={7}>No leads match.</td></tr>}
-            {rows.map((row) => (
-              <tr key={row.enquiry_id}>
-                <td><button type="button" onClick={() => setSelected(row.enquiry_id)}>{row.enquiry_code}</button></td>
-                <td>{new Date(row.created_at).toLocaleDateString()}</td>
-                <td>{row.grade_name || "—"}</td>
-                <td>{row.academic_year || "—"}</td>
-                <td>{row.contacts_locked ? "Locked" : row.parent_name || "—"}</td>
-                <td>{row.contacts_locked ? "Locked" : row.parent_phone || row.parent_email || "—"}</td>
-                <td>
-                  <select
-                    value={row.status}
-                    disabled={busy}
-                    onChange={(event) => onStatus(row.enquiry_id, event.target.value as EnquiryStatus)}
-                  >
-                    {Object.entries(STATUS_LABELS).map(([value, label]) => (
-                      <option key={value} value={value}>{label}</option>
-                    ))}
-                  </select>
-                </td>
+        <div className="sa-table-scroll">
+          <table className="sa-table">
+            <thead>
+              <tr>
+                <th>Enquiry ID</th>
+                <th>Parent name</th>
+                <th>School</th>
+                <th>Enquiry date</th>
+                <th>Contact number</th>
+                <th>Email address</th>
+                <th>Status</th>
+                <th>Action</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {rows.length === 0 && <tr><td colSpan={8}>No enquiries match.</td></tr>}
+              {rows.map((row) => (
+                <tr key={row.enquiry_id}>
+                  <td>{row.enquiry_code}</td>
+                  <td>{row.parent_name || "—"}</td>
+                  <td>{row.school_name || "—"}</td>
+                  <td>{new Date(row.created_at).toLocaleString()}</td>
+                  <td>{row.contacts_locked ? <LockedContact /> : (row.parent_phone || "—")}</td>
+                  <td>{row.contacts_locked ? <LockedContact /> : (row.parent_email || "—")}</td>
+                  <td>
+                    <select
+                      aria-label={`Status for ${row.enquiry_code}`}
+                      value={row.status}
+                      disabled={busy}
+                      onChange={(event) => onStatus(row.enquiry_id, event.target.value as EnquiryStatus)}
+                    >
+                      {Object.entries(STATUS_LABELS).map(([value, label]) => (
+                        <option key={value} value={value}>{label}</option>
+                      ))}
+                    </select>
+                  </td>
+                  <td>
+                    <button type="button" onClick={() => setSelected(row.enquiry_id)}>View enquiry</button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </article>
       {open && (
         <article className="sa-card">
-          <header><h2>Lead {open.enquiry_code}</h2></header>
-          {open.contacts_locked ? (
-            <p>Personal details are locked. Upgrade the subscription to see the parent, student, mobile number, and email.</p>
-          ) : (
-            <>
-              <p>Parent: {open.parent_name || "—"}</p>
-              <p>Student: {open.child_name || "—"}</p>
-              <p>Mobile: {open.parent_phone ? <a href={`tel:${open.parent_phone}`}>{open.parent_phone}</a> : "—"}</p>
-              <p>Email: {open.parent_email ? <a href={`mailto:${open.parent_email}`}>{open.parent_email}</a> : "—"}</p>
-              <p>Message: {open.message || "—"}</p>
-            </>
+          <header><h2>Enquiry {open.enquiry_code}</h2></header>
+          <p>Parent: {open.parent_name || "—"}</p>
+          <p>Student: {open.child_name || "—"}</p>
+          <p>Phone number: {open.contacts_locked ? <LockedContact /> : (open.parent_phone ? <a href={`tel:${open.parent_phone}`}>{open.parent_phone}</a> : "—")}</p>
+          <p>Email address: {open.contacts_locked ? <LockedContact /> : (open.parent_email ? <a href={`mailto:${open.parent_email}`}>{open.parent_email}</a> : "—")}</p>
+          {open.contacts_locked && (
+            <button className="sa-primary" type="button" onClick={onUpgrade}>Unlock Parent Contact Details</button>
           )}
-          <p>Grade: {open.grade_name || "—"} · Session: {open.academic_year || "—"} · Source: {open.source || "—"}</p>
+          <p>Message: {open.message || "—"}</p>
+          <p>School: {open.school_name || "—"} · Date: {new Date(open.created_at).toLocaleString()} · Source: {open.source || "—"}</p>
           <form
             className="sa-form"
             onSubmit={(event) => {
@@ -1617,10 +1653,45 @@ function EnquiryBoard({
             </label>
             <button className="sa-btn" type="submit" disabled={busy}>Update parent application</button>
           </form>
+          <form
+            className="sa-form"
+            onSubmit={(event) => {
+              event.preventDefault();
+              const form = event.currentTarget;
+              const body = String(new FormData(form).get("note") || "").trim();
+              if (!body) return;
+              dashboards.addEnquiryNote(open.enquiry_id, body)
+                .then((payload) => {
+                  setNotes(payload.notes);
+                  form.reset();
+                })
+                .catch(() => undefined);
+            }}
+          >
+            <label>
+              Follow-up note
+              <textarea name="note" rows={3} placeholder="Internal note for your admissions team" />
+            </label>
+            <button className="sa-btn" type="submit" disabled={busy}>Save note</button>
+          </form>
+          {notes.length > 0 && (
+            <ul>
+              {notes.map((note) => (
+                <li key={note.note_id}>
+                  <strong>{note.author_name}</strong> · {new Date(note.created_at).toLocaleString()}
+                  <p>{note.body}</p>
+                </li>
+              ))}
+            </ul>
+          )}
         </article>
       )}
     </div>
   );
+}
+
+function LockedContact() {
+  return <span className="enquiry-lock">🔒 {CONTACT_LOCK}</span>;
 }
 
 function PlanList({ onPurchased }: { onPurchased: () => void }) {

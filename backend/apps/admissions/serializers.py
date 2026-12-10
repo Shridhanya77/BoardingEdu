@@ -136,26 +136,18 @@ class AdmissionEnquirySerializer(serializers.ModelSerializer):
         request = self.context.get("request")
         user = getattr(request, "user", None)
         if getattr(user, "role", None) != "SCHOOL_ADMIN":
+            data["contacts_locked"] = False
             return data
         from apps.subscriptions.access import viewer_can_see_contacts
 
         if viewer_can_see_contacts(user, instance):
             data["contacts_locked"] = False
             return data
-        for field in (
-            "parent_username",
-            "child_display_name",
-            "message",
-            "guest_full_name",
-            "guest_email",
-            "guest_phone",
-            "guest_child_name",
-            "guest_child_gender",
-        ):
-            data[field] = ""
-        data["guest_child_dob"] = None
-        data["parent_profile"] = None
-        data["child"] = None
+        data["guest_email"] = ""
+        data["guest_phone"] = ""
+        username = data.get("parent_username") or ""
+        if "@" in username or username.replace("+", "").isdigit():
+            data["parent_username"] = ""
         data["contacts_locked"] = True
         return data
 
@@ -287,11 +279,15 @@ class AdmissionEnquirySerializer(serializers.ModelSerializer):
             user__is_active=True,
         ).exclude(user__email="").values_list("user__email", flat=True)
         school_recipients = _unique_emails([school_email, *school_admin_emails])
+        from django.conf import settings
+
         platform_admin_emails = User.objects.filter(
             is_active=True,
             role__in=(User.ROLE_STAFF_ADMIN, User.ROLE_SUPER_ADMIN),
         ).exclude(email="").values_list("email", flat=True)
-        platform_recipients = _unique_emails(platform_admin_emails)
+        platform_recipients = _unique_emails(
+            [getattr(settings, "PLATFORM_ADMIN_EMAIL", ""), *platform_admin_emails]
+        )
 
         from apps.notifications.services import (
             notify_admin_panel_of_enquiry,

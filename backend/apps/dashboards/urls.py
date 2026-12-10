@@ -8,6 +8,16 @@ from .school_ops import (
     SchoolGradeWriteView,
     SchoolPhotoWriteView,
 )
+from .enquiry_api import (
+    AdminEnquiryExportView,
+    AdminEnquiryListView,
+    AdminEnquiryNotesView,
+    AdminEnquiryNotificationsView,
+    AdminEnquiryStatusView,
+    SchoolEnquiryExportView,
+    SchoolEnquiryListView,
+    SchoolEnquiryNotesView,
+)
 from .views import (
     AdminDashboardView,
     ParentDashboardView,
@@ -27,10 +37,42 @@ app_name = "dashboards"
 urlpatterns = [
     path("public/summary/", PublicPlatformSummaryView.as_view(), name="public-summary"),
     path("school/", SchoolDashboardView.as_view(), name="school"),
+    path("school/enquiries/", SchoolEnquiryListView.as_view(), name="school-enquiries"),
+    path(
+        "school/enquiries/export/",
+        SchoolEnquiryExportView.as_view(),
+        name="school-enquiries-export",
+    ),
     path(
         "school/enquiries/<uuid:enquiry_id>/status/",
         SchoolEnquiryStatusView.as_view(),
         name="school-enquiry-status",
+    ),
+    path(
+        "school/enquiries/<uuid:enquiry_id>/notes/",
+        SchoolEnquiryNotesView.as_view(),
+        name="school-enquiry-notes",
+    ),
+    path("admin/enquiries/", AdminEnquiryListView.as_view(), name="admin-enquiries"),
+    path(
+        "admin/enquiries/export/",
+        AdminEnquiryExportView.as_view(),
+        name="admin-enquiries-export",
+    ),
+    path(
+        "admin/enquiries/<uuid:enquiry_id>/status/",
+        AdminEnquiryStatusView.as_view(),
+        name="admin-enquiry-status",
+    ),
+    path(
+        "admin/enquiries/<uuid:enquiry_id>/notes/",
+        AdminEnquiryNotesView.as_view(),
+        name="admin-enquiry-notes",
+    ),
+    path(
+        "admin/enquiries/<uuid:enquiry_id>/notifications/",
+        AdminEnquiryNotificationsView.as_view(),
+        name="admin-enquiry-notifications",
     ),
     path("school/facilities/", SchoolFacilityWriteView.as_view(), name="school-facilities"),
     path(

@@ -69,17 +69,15 @@ class AdmissionEnquiryAdmin(AssignedSchoolAdminMixin, admin.ModelAdmin):
                 access_by_enquiry[obj.pk] = viewer_can_see_contacts(request.user, obj)
             return access_by_enquiry[obj.pk]
 
-        @admin.display(description="Parent")
-        def parent_name(obj):
-            return self.parent_name(obj) if contacts_open(obj) else "Locked"
-
         @admin.display(description="Contact")
         def contact_detail(obj):
-            return self.contact_detail(obj) if contacts_open(obj) else "Subscription required"
+            if contacts_open(obj):
+                return self.contact_detail(obj)
+            return "Available with an eligible subscription"
 
         return (
             self.list_display[0],
-            parent_name,
+            self.list_display[1],
             contact_detail,
             *self.list_display[3:],
         )
@@ -101,8 +99,7 @@ class AdmissionEnquiryAdmin(AssignedSchoolAdminMixin, admin.ModelAdmin):
     @admin.display(description="Contacts")
     def contact_lock_notice(self, obj):
         return (
-            "Parent name, student name, mobile number, and email stay hidden "
-            "until this school has an active subscription."
+            "Phone number and email address are available with an eligible subscription."
         )
 
     def _contacts_locked(self, request, obj=None):
@@ -124,7 +121,14 @@ class AdmissionEnquiryAdmin(AssignedSchoolAdminMixin, admin.ModelAdmin):
 
             school = request.user.school_admin_profile.school
             if current_subscription(school) is None:
-                return ("enquiry_code", "source", "status", "applying_for_grade__grade_name")
+                return (
+                    "enquiry_code",
+                    "guest_full_name",
+                    "message",
+                    "source",
+                    "status",
+                    "applying_for_grade__grade_name",
+                )
         return self.search_fields
 
     def get_fieldsets(self, request, obj=None):
@@ -136,6 +140,8 @@ class AdmissionEnquiryAdmin(AssignedSchoolAdminMixin, admin.ModelAdmin):
                         "fields": (
                             "enquiry_id",
                             "enquiry_code",
+                            "guest_full_name",
+                            "message",
                             "source",
                             "applying_for_grade",
                             "academic_year",

@@ -107,6 +107,17 @@ class UserViewSet(ReadWriteModelViewSet):
             return [RegistrationEmailThrottle()]
         return super().get_throttles()
 
+    def get_queryset(self):
+        user = self.request.user
+        if not getattr(user, "is_authenticated", False):
+            return User.objects.none()
+        if getattr(user, "is_superuser", False) or user.role in (
+            User.ROLE_SUPER_ADMIN,
+            User.ROLE_STAFF_ADMIN,
+        ):
+            return User.objects.all()
+        return User.objects.filter(pk=user.pk)
+
     def get_serializer_class(self):
         """Choose a serializer based on the requested action."""
         if self.action == "register":
@@ -228,6 +239,20 @@ class ParentProfileViewSet(ProfileBaseViewSet):
         "created_at",
         "updated_at",
     ]
+
+    def get_queryset(self):
+        user = self.request.user
+        qs = ParentProfile.objects.select_related("user")
+        if not getattr(user, "is_authenticated", False):
+            return qs.none()
+        if getattr(user, "is_superuser", False) or user.role in (
+            User.ROLE_SUPER_ADMIN,
+            User.ROLE_STAFF_ADMIN,
+        ):
+            return qs
+        if user.role == User.ROLE_PARENT:
+            return qs.filter(user=user)
+        return qs.none()
 
 
 # ============================================================

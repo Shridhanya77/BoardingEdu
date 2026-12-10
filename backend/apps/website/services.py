@@ -7,6 +7,7 @@ from html import escape
 from html.parser import HTMLParser
 
 from django.core.exceptions import ValidationError
+from django.utils.html import format_html, format_html_join
 from rest_framework.exceptions import ValidationError as DRFValidationError
 
 HEX_COLOR = re.compile(r"^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$")
@@ -389,11 +390,14 @@ def url_placeholder_help_html(template_key: str) -> str:
     rows = URL_PLACEHOLDER_CATALOG.get(template_key) or []
     if not rows:
         return "No placeholder reference for this template."
-    lines = ["<ul style=\"margin:0;padding-left:1.25rem;\">"]
-    for token, description in rows:
-        lines.append(f"<li><code>{token}</code> — {description}</li>")
-    lines.append("</ul>")
-    return "".join(lines)
+    return format_html(
+        '<ul style="margin:0;padding-left:1.25rem;">{}</ul>',
+        format_html_join(
+            "",
+            "<li><code>{}</code> — {}</li>",
+            rows,
+        ),
+    )
 
 
 def url_dry_run(template, proposed_pattern):

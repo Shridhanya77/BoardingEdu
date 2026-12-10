@@ -269,7 +269,7 @@ function SchoolEnquiryDialog({
     try {
       const payload: NewEnquiryInput = {
         school: school.school_id,
-        source: "WEBSITE",
+        source: "SCHOOL_DETAIL",
         priority: "MEDIUM",
         parent_full_name: form.parent_full_name.trim(),
         parent_email: form.parent_email.trim(),

@@ -15,7 +15,10 @@ class SubscriptionPlan(models.Model):
     duration_days = models.PositiveIntegerField(default=365)
     lead_access = models.BooleanField(
         default=True,
-        help_text="When enabled, an active subscription reveals parent and student contact details.",
+        help_text=(
+            "Entitlement view_parent_contact_details. When enabled, an active "
+            "subscription reveals parent phone numbers and email addresses."
+        ),
     )
     lead_quota = models.PositiveIntegerField(
         null=True,

@@ -1,8 +1,9 @@
 import tempfile
 
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import TestCase
+from django.test import Client, TestCase
 from django.test.utils import override_settings
+from django.urls import reverse
 from rest_framework.test import APIClient
 
 from apps.users.models import User
@@ -371,6 +372,72 @@ class WebsiteControlCenterTests(TestCase):
         )
         self.assertEqual(response.status_code, 400)
         self.assertIn("Maximum allowed", str(response.json()))
+
+    @override_settings(
+        STORAGES={
+            "default": {"BACKEND": "django.core.files.storage.InMemoryStorage"},
+            "staticfiles": {
+                "BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage",
+            },
+        },
+    )
+    def test_institution_category_admin_saves_and_validates_fields_without_server_error(self):
+        from .models import InstitutionCategoryConfig
+
+        category = InstitutionCategoryConfig.objects.get(category_key="DAY_SCHOOLS")
+        admin_client = Client()
+        admin_client.force_login(self.super_admin)
+        url = reverse(
+            "admin:website_institutioncategoryconfig_change",
+            args=(category.pk,),
+        )
+        data = {
+            "display_name": category.display_name,
+            "title": category.title,
+            "description": category.description,
+            "heading": category.heading,
+            "subtitle": category.subtitle,
+            "seo_title": category.seo_title,
+            "meta_description": category.meta_description,
+            "canonical_path": category.canonical_path,
+            "listing_slug": category.listing_slug,
+            "contact_phone": category.contact_phone,
+            "contact_call_label": "Admissions",
+            "whatsapp_number": category.whatsapp_number,
+            "enquiry_email": category.enquiry_email,
+            "cta_text": category.cta_text,
+            "cta_url": category.cta_url,
+            "is_active": "on" if category.is_active else "",
+            "show_contact": "on" if category.show_contact else "",
+            "display_order": category.display_order,
+            "_save": "Save",
+        }
+
+        response = admin_client.post(url, data)
+        self.assertEqual(response.status_code, 302)
+        category.refresh_from_db()
+        self.assertEqual(category.contact_call_label, "Admissions")
+
+        invalid_slug_response = admin_client.post(
+            url,
+            {**data, "listing_slug": "invalid/slug"},
+        )
+        self.assertEqual(invalid_slug_response.status_code, 200)
+        self.assertContains(invalid_slug_response, "<code>{country}</code>")
+        self.assertIn(
+            "listing_slug",
+            invalid_slug_response.context["adminform"].form.errors,
+        )
+
+        over_limit_response = admin_client.post(
+            url,
+            {**data, "contact_call_label": "A" * 41},
+        )
+        self.assertEqual(over_limit_response.status_code, 200)
+        self.assertIn(
+            "contact_call_label",
+            over_limit_response.context["adminform"].form.errors,
+        )
 
     def test_institution_seo_override_exposed_on_school_detail(self):
         from apps.schools.models import School

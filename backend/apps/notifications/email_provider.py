@@ -207,9 +207,24 @@ def get_otp_email_provider():
 
     raise EmailDeliveryError("email_not_configured")
 
+TEMPORARY_EMAIL_ERRORS = {
+    "provider_timeout",
+    "provider_connection_error",
+    "provider_temporary_error",
+    "queue_unavailable",
+}
+
+
 def get_email_provider():
-    if settings.EMAIL_PROVIDER == "cloudflare":
+    provider = (settings.EMAIL_PROVIDER or "").strip().lower()
+    if provider == "brevo":
+        return BrevoEmailProvider()
+    if provider == "cloudflare":
         return CloudflareEmailProvider()
-    if settings.EMAIL_PROVIDER == "resend":
+    if provider == "resend":
+        if settings.RESEND_API_KEY:
+            return ResendEmailProvider()
+        if getattr(settings, "BREVO_API_KEY", "") and getattr(settings, "BREVO_SENDER_EMAIL", ""):
+            return BrevoEmailProvider()
         return ResendEmailProvider()
     raise EmailDeliveryError("email_provider_not_supported")

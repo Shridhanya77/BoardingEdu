@@ -82,7 +82,16 @@ def _status_counts(queryset, field, choices):
     return {code: lookup.get(code, 0) for code, _label in choices}
 
 
+def no_store(response):
+    response["Cache-Control"] = "private, no-store, max-age=0"
+    response["Pragma"] = "no-cache"
+    response["Vary"] = "Authorization"
+    return response
+
+
 def _enquiry_row(enquiry, include_contacts=True):
+    from apps.admissions.contacts import parent_contact_details
+
     child_name = ""
     if enquiry.child_id:
         try:
@@ -91,21 +100,17 @@ def _enquiry_row(enquiry, include_contacts=True):
             child_name = ""
     if not child_name:
         child_name = enquiry.guest_child_name
-    parent_name = ""
-    parent_email = ""
-    parent_phone = ""
-    if enquiry.parent_profile_id:
+    contact = parent_contact_details(enquiry)
+    city = ""
+    state = ""
+    if enquiry.school_id:
         try:
-            user = enquiry.parent_profile.user
-            parent_name = user.get_full_name().strip() or user.username
-            parent_email = user.email
-            parent_phone = user.phone
+            city = enquiry.school.city.city_name if enquiry.school.city_id else ""
+            state = enquiry.school.state.state_name if enquiry.school.state_id else ""
         except Exception:
-            parent_name = ""
-    else:
-        parent_name = enquiry.guest_full_name
-        parent_email = enquiry.guest_email
-        parent_phone = enquiry.guest_phone
+            city = ""
+            state = ""
+    location = ", ".join(part for part in (city, state) if part)
     row = {
         "enquiry_id": str(enquiry.enquiry_id),
         "enquiry_code": enquiry.enquiry_code,
@@ -113,15 +118,16 @@ def _enquiry_row(enquiry, include_contacts=True):
         "priority": enquiry.priority,
         "created_at": enquiry.created_at,
         "school_name": enquiry.school.school_name if enquiry.school_id else "",
+        "school_location": location,
         "source": enquiry.source,
         "grade_name": enquiry.applying_for_grade.grade_name if enquiry.applying_for_grade_id else "",
         "academic_year": enquiry.academic_year.year_code if enquiry.academic_year_id else "",
         "contacts_locked": not include_contacts,
-        "parent_name": parent_name if include_contacts else "",
-        "parent_email": parent_email if include_contacts else "",
-        "parent_phone": parent_phone if include_contacts else "",
-        "child_name": child_name if include_contacts else "",
-        "message": enquiry.message if include_contacts else "",
+        "parent_name": contact["name"],
+        "parent_email": contact["email"] if include_contacts else "",
+        "parent_phone": contact["phone"] if include_contacts else "",
+        "child_name": child_name,
+        "message": enquiry.message,
         "application_status": getattr(enquiry, "application_status", "SUBMITTED"),
         "updated_at": enquiry.updated_at,
     }
@@ -199,7 +205,13 @@ class SchoolDashboardView(APIView):
 
         def enquiry_rows():
             rows = enquiries.select_related(
-                "school", "parent_profile__user", "child", "applying_for_grade", "academic_year"
+                "school",
+                "school__city",
+                "school__state",
+                "parent_profile__user",
+                "child",
+                "applying_for_grade",
+                "academic_year",
             ).order_by("-created_at")[:100]
             return [
                 _enquiry_row(row, include_contacts=viewer_can_see_contacts(request.user, row))
@@ -215,11 +227,23 @@ class SchoolDashboardView(APIView):
                 {"detail": "This dashboard is for school administrator accounts."},
                 status=403,
             )
+        from apps.subscriptions.access import current_subscription as contact_subscription
+
+        entitled = contact_subscription(school)
+        enquiry_total = enquiries.count()
+        if entitled is None:
+            locked_contacts = enquiry_total
+        elif not entitled.plan.lead_quota:
+            locked_contacts = 0
+        else:
+            locked_contacts = max(0, enquiry_total - entitled.plan.lead_quota)
         payload["stats"] = {
-            "enquiries_total": enquiries.count(),
+            "enquiries_total": enquiry_total,
             "enquiries_new": enquiries.filter(status="NEW").count(),
+            "enquiries_contacted": enquiries.filter(status="CONTACTED").count(),
             "enquiries_this_month": enquiries.filter(created_at__gte=_month_start()).count(),
             "enquiries_converted": enquiries.filter(status="CONVERTED").count(),
+            "contacts_locked": locked_contacts,
             "reviews_published": reviews.filter(status=Review.STATUS_PUBLISHED).count(),
             "reviews_pending": reviews.filter(status=Review.STATUS_PENDING).count(),
             "average_rating": reviews.filter(status=Review.STATUS_PUBLISHED).aggregate(
@@ -248,7 +272,16 @@ class SchoolDashboardView(APIView):
             months=activity_months,
         )
         payload["subscription"] = subscription_summary(school)
-        return Response(payload)
+        from apps.admissions.audit import record_enquiry_access
+        from apps.admissions.models import EnquiryAccessEvent
+
+        record_enquiry_access(
+            actor=request.user,
+            action=EnquiryAccessEvent.ACTION_LIST,
+            school=school,
+            details="school dashboard enquiries",
+        )
+        return no_store(Response(payload))
 
 
 class SchoolEnquiryStatusView(APIView):
@@ -284,9 +317,24 @@ class SchoolEnquiryStatusView(APIView):
         enquiry.save()
         from apps.subscriptions.access import viewer_can_see_contacts
 
-        return Response(
-            _enquiry_row(enquiry, include_contacts=viewer_can_see_contacts(request.user, enquiry))
+        from apps.admissions.audit import record_enquiry_access
+        from apps.admissions.models import EnquiryAccessEvent
+
+        include_contacts = viewer_can_see_contacts(request.user, enquiry)
+        record_enquiry_access(
+            actor=request.user,
+            action=EnquiryAccessEvent.ACTION_STATUS,
+            enquiry=enquiry,
         )
+        if include_contacts:
+            record_enquiry_access(
+                actor=request.user,
+                action=EnquiryAccessEvent.ACTION_CONTACT,
+                enquiry=enquiry,
+            )
+        return no_store(Response(
+            _enquiry_row(enquiry, include_contacts=include_contacts)
+        ))
 
 
 class ParentSavedSearchView(APIView):
@@ -674,7 +722,7 @@ class AdminDashboardView(APIView):
 
         cities = set(public_schools.values_list("city_id", flat=True).distinct())
 
-        return Response(
+        return no_store(Response(
             {
                 "schools": {
                     "total": schools.count(),
@@ -764,7 +812,7 @@ class AdminDashboardView(APIView):
                     ).order_by("-created_at")[:10]
                 ],
             }
-        )
+        ))
 
 
 class StaffAdminDashboardView(APIView):
@@ -777,7 +825,7 @@ class StaffAdminDashboardView(APIView):
         enquiries = AdmissionEnquiry.objects.all()
         counselling = CounsellingRequest.objects.all()
 
-        return Response(
+        return no_store(Response(
             {
                 "queues": {
                     "reviews_pending": reviews.filter(
@@ -839,4 +887,4 @@ class StaffAdminDashboardView(APIView):
                     .order_by("created_at")[:10]
                 ],
             }
-        )
+        ))

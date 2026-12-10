@@ -20,6 +20,7 @@ import {
   StatCard,
   useDashboardData,
 } from "@/components/dashboard/DashboardShell";
+import EnquiryManagement from "@/components/dashboard/EnquiryManagement";
 
 export default function AdminDashboardPage() {
   const { data, loading, error, reload } = useDashboardData(dashboards.admin);
@@ -111,6 +112,7 @@ export default function AdminDashboardPage() {
       subtitle="Schools, users, enquiries and reviews across BoardingEdu."
     >
       <DashboardState loading={loading} error={error} onRetry={reload} />
+      {(user?.role === "SUPER_ADMIN" || user?.role === "STAFF_ADMIN") && <EnquiryManagement />}
 
       {user?.role === "SUPER_ADMIN" && (
         <DashboardPanel

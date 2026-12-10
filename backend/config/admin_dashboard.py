@@ -1632,9 +1632,9 @@ def school_workspace(request, school_slug=None, section_slug=None, subsection_sl
         recent.append({
             "url": reverse("admin:admissions_admissionenquiry_change", args=[lead.pk]),
             "code": lead.enquiry_code,
-            "parent": _lead_parent_name(lead) if open_contacts else "Subscription required",
-            "phone": _lead_phone(lead) if open_contacts else "Subscription required",
-            "email": _lead_email(lead) if open_contacts else "Subscription required",
+            "parent": _lead_parent_name(lead),
+            "phone": _lead_phone(lead) if open_contacts else "Available with an eligible subscription",
+            "email": _lead_email(lead) if open_contacts else "Available with an eligible subscription",
             "contacts_locked": not open_contacts,
             "grade": lead.applying_for_grade.grade_name if lead.applying_for_grade_id else "—",
             "status": lead.get_status_display(),

@@ -39,6 +39,7 @@ def _plan_row(plan):
         "currency": plan.currency,
         "duration_days": plan.duration_days,
         "lead_access": plan.lead_access,
+        "view_parent_contact_details": plan.lead_access,
         "lead_quota": plan.lead_quota,
     }
 

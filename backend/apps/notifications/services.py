@@ -1,13 +1,14 @@
 import logging
 
 from django.conf import settings
+from django.db import IntegrityError, transaction
 from django.db.models import Q
 from django.template.loader import render_to_string
 from django.urls import reverse
 from kombu.exceptions import OperationalError
 from redis.exceptions import RedisError
 
-from .email_provider import EmailDeliveryError, get_email_provider
+from .email_provider import TEMPORARY_EMAIL_ERRORS, EmailDeliveryError, get_email_provider
 from .models import AdminPanelNotification, EmailDelivery
 
 logger = logging.getLogger(__name__)
@@ -163,6 +164,20 @@ def send_email_now(
     )
 
 
+def _existing_delivery(enquiry, recipient, notification_type):
+    if enquiry is None:
+        return None
+    return (
+        EmailDelivery.objects.filter(
+            enquiry=enquiry,
+            recipient=recipient,
+            notification_type=notification_type,
+        )
+        .order_by("-created_at")
+        .first()
+    )
+
+
 def queue_email(
     *,
     recipient,
@@ -173,12 +188,36 @@ def queue_email(
     action_label="",
     action_url="",
     unsubscribe_url="",
+    enquiry=None,
+    audience="",
 ):
-    delivery = EmailDelivery.objects.create(
-        recipient=recipient,
-        subject=subject,
-        notification_type=notification_type,
-    )
+    recipient = (recipient or "").strip()
+    existing = _existing_delivery(enquiry, recipient, notification_type)
+    if existing is not None and existing.status in (
+        EmailDelivery.Status.PENDING,
+        EmailDelivery.Status.ACCEPTED,
+        EmailDelivery.Status.DELIVERED,
+    ):
+        return existing
+    if existing is not None and existing.status == EmailDelivery.Status.FAILED:
+        if existing.error_code not in TEMPORARY_EMAIL_ERRORS:
+            return existing
+        existing.status = EmailDelivery.Status.PENDING
+        existing.error_code = ""
+        existing.save(update_fields=["status", "error_code", "updated_at"])
+        delivery = existing
+    else:
+        try:
+            with transaction.atomic():
+                delivery = EmailDelivery.objects.create(
+                    recipient=recipient,
+                    subject=subject[:200],
+                    notification_type=notification_type,
+                    enquiry=enquiry,
+                    audience=audience,
+                )
+        except IntegrityError:
+            return _existing_delivery(enquiry, recipient, notification_type)
     from .tasks import deliver_email
 
     if settings.REDIS_IS_AVAILABLE:
@@ -233,43 +272,134 @@ def send_password_reset_notification(recipient):
     )
 
 
-def send_admission_enquiry_confirmation(recipient, school_name, enquiry_code):
-    return queue_email(
-        recipient=recipient,
-        subject=f"Your admission enquiry for {school_name}",
-        notification_type="admission_enquiry_confirmation",
-        heading="Your enquiry has been received",
-        body=f"Your enquiry for {school_name} has been received. Reference: {enquiry_code}.",
-        action_label="Explore BoardingEdu",
-        action_url=settings.FRONTEND_URL,
+def _linked_enquiry(enquiry_code):
+    from apps.admissions.models import AdmissionEnquiry
+
+    return (
+        AdmissionEnquiry.objects.select_related("school", "parent_profile__user")
+        .filter(enquiry_code=enquiry_code)
+        .first()
     )
+
+
+def send_admission_enquiry_confirmation(recipient, school_name, enquiry_code):
+    from .enquiry_mail import format_submitted, parent_acknowledgement
+
+    enquiry = _linked_enquiry(enquiry_code)
+    parent_name = "Parent"
+    submitted = ""
+    if enquiry is not None:
+        from apps.admissions.contacts import parent_contact_details
+
+        parent_name = parent_contact_details(enquiry)["name"] or "Parent"
+        school_name = enquiry.school.school_name or school_name
+        submitted = format_submitted(enquiry.created_at)
+    subject, heading, body = parent_acknowledgement(
+        parent_name=parent_name,
+        school_name=school_name,
+        enquiry_code=enquiry_code,
+        submitted_at=submitted,
+    )
+    try:
+        return queue_email(
+            recipient=recipient,
+            subject=subject,
+            notification_type="admission_enquiry_confirmation",
+            heading=heading,
+            body=body,
+            action_label="Open your parent dashboard",
+            action_url=f"{settings.FRONTEND_URL}/dashboard/parent/",
+            enquiry=enquiry,
+            audience="PARENT",
+        )
+    except Exception:
+        logger.exception("Parent enquiry acknowledgement could not be queued")
+        return None
 
 
 def send_school_enquiry_notification(recipient, school_name, enquiry_code):
-    return queue_email(
-        recipient=recipient,
-        subject=f"New admission enquiry for {school_name}",
-        notification_type="school_admission_enquiry",
-        heading="A new admission enquiry was received",
-        body=f"A family has submitted an admission enquiry for {school_name}. Reference: {enquiry_code}.",
-        action_label="Open BoardingEdu",
-        action_url=settings.FRONTEND_URL,
+    from .enquiry_mail import format_submitted, school_notification
+
+    enquiry = _linked_enquiry(enquiry_code)
+    parent_name = "Parent"
+    message = ""
+    submitted = ""
+    if enquiry is not None:
+        from apps.admissions.contacts import parent_contact_details
+
+        parent_name = parent_contact_details(enquiry)["name"] or "Parent"
+        school_name = enquiry.school.school_name or school_name
+        message = enquiry.message or ""
+        submitted = format_submitted(enquiry.created_at)
+    dashboard_url = f"{settings.FRONTEND_URL}/dashboard/school/"
+    subject, heading, body = school_notification(
+        enquiry_code=enquiry_code,
+        parent_name=parent_name,
+        school_name=school_name,
+        submitted_at=submitted,
+        message=message,
+        dashboard_url=dashboard_url,
     )
+    try:
+        return queue_email(
+            recipient=recipient,
+            subject=subject,
+            notification_type="school_admission_enquiry",
+            heading=heading,
+            body=body,
+            action_label="View Enquiry",
+            action_url=dashboard_url,
+            enquiry=enquiry,
+            audience="SCHOOL",
+        )
+    except Exception:
+        logger.exception("School enquiry notification could not be queued")
+        return None
 
 
 def send_platform_enquiry_notification(recipient, school_name, enquiry_code):
-    return queue_email(
-        recipient=recipient,
-        subject=f"New school enquiry requires review: {school_name}",
-        notification_type="platform_admission_enquiry",
-        heading="A new admission enquiry was received",
-        body=(
-            f"A family has submitted an enquiry for {school_name}. "
-            f"Reference: {enquiry_code}. Review the lead and coordinate follow-up."
-        ),
-        action_label="Review enquiries",
-        action_url=f"{settings.FRONTEND_URL}/dashboard/staff-admin/",
+    from .enquiry_mail import format_submitted, platform_notification
+
+    enquiry = _linked_enquiry(enquiry_code)
+    parent_name = ""
+    parent_email = ""
+    parent_phone = ""
+    message = ""
+    submitted = ""
+    if enquiry is not None:
+        from apps.admissions.contacts import parent_contact_details
+
+        contact = parent_contact_details(enquiry)
+        parent_name = contact["name"]
+        parent_email = contact["email"]
+        parent_phone = contact["phone"]
+        school_name = enquiry.school.school_name or school_name
+        message = enquiry.message or ""
+        submitted = format_submitted(enquiry.created_at)
+    subject, heading, body = platform_notification(
+        enquiry_code=enquiry_code,
+        parent_name=parent_name,
+        parent_email=parent_email,
+        parent_phone=parent_phone,
+        school_name=school_name,
+        message=message,
+        submitted_at=submitted,
     )
+    try:
+        return queue_email(
+            recipient=recipient,
+            subject=subject,
+            notification_type="platform_admission_enquiry",
+            heading=heading,
+            body=body,
+            action_label="Review enquiries",
+            action_url=f"{settings.FRONTEND_URL}/dashboard/admin/",
+            enquiry=enquiry,
+            audience="PLATFORM",
+        )
+    except Exception:
+        logger.exception("Platform enquiry notification could not be queued")
+        return None
 
 
 def send_school_admin_notification(recipient, subject, body):

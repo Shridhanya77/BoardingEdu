@@ -24,11 +24,27 @@ class EmailDelivery(models.Model):
     )
     provider_message_id = models.CharField(max_length=200, blank=True)
     error_code = models.CharField(max_length=50, blank=True)
+    enquiry = models.ForeignKey(
+        "admissions.AdmissionEnquiry",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="email_deliveries",
+    )
+    audience = models.CharField(max_length=20, blank=True, db_index=True)
+    attempt_count = models.PositiveSmallIntegerField(default=0)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
         ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["enquiry", "recipient", "notification_type"],
+                condition=models.Q(enquiry__isnull=False),
+                name="uniq_enquiry_notification_recipient",
+            ),
+        ]
 
     def __str__(self):
         return f"{self.notification_type}: {self.status}"

@@ -170,7 +170,14 @@ class AdmissionEnquiryViewSet(viewsets.ModelViewSet):
         if getattr(request.user, "role", None) == User.ROLE_SCHOOL_ADMIN:
             school = getattr(getattr(request.user, "school_admin_profile", None), "school", None)
             if current_subscription(school) is None:
-                return ["enquiry_code", "source", "status", "applying_for_grade__grade_name"]
+                return [
+                    "enquiry_code",
+                    "source",
+                    "status",
+                    "message",
+                    "guest_full_name",
+                    "applying_for_grade__grade_name",
+                ]
         return self.search_fields
 
     filterset_fields = [
@@ -252,6 +259,50 @@ class AdmissionEnquiryViewSet(viewsets.ModelViewSet):
             return [IsAuthenticated(), IsStaffAdmin()]
 
         return [IsAuthenticated(), IsOwnEnquiryOrHigher()]
+
+    def finalize_response(self, request, response, *args, **kwargs):
+        response = super().finalize_response(request, response, *args, **kwargs)
+        if getattr(response, "status_code", 500) < 500:
+            response["Cache-Control"] = "private, no-store, max-age=0"
+            response["Pragma"] = "no-cache"
+            response["Vary"] = "Authorization"
+        return response
+
+    def list(self, request, *args, **kwargs):
+        response = super().list(request, *args, **kwargs)
+        if getattr(request.user, "is_authenticated", False):
+            from .audit import record_enquiry_access
+            from .models import EnquiryAccessEvent
+
+            record_enquiry_access(
+                actor=request.user,
+                action=EnquiryAccessEvent.ACTION_LIST,
+                details="admission enquiry list",
+            )
+        return response
+
+    def retrieve(self, request, *args, **kwargs):
+        response = super().retrieve(request, *args, **kwargs)
+        if getattr(request.user, "is_authenticated", False):
+            from .audit import record_enquiry_access
+            from .models import EnquiryAccessEvent
+
+            enquiry = self.get_object()
+            record_enquiry_access(
+                actor=request.user,
+                action=EnquiryAccessEvent.ACTION_VIEW,
+                enquiry=enquiry,
+            )
+            revealed = response.data.get("contacts_locked") is False and getattr(
+                request.user, "role", None
+            ) in (User.ROLE_SCHOOL_ADMIN, User.ROLE_SUPER_ADMIN, User.ROLE_STAFF_ADMIN)
+            if revealed and getattr(request.user, "role", None) != User.ROLE_PARENT:
+                record_enquiry_access(
+                    actor=request.user,
+                    action=EnquiryAccessEvent.ACTION_CONTACT,
+                    enquiry=enquiry,
+                )
+        return response
 
     def perform_create(self, serializer):
         user = self.request.user

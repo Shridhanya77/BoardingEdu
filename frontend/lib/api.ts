@@ -841,10 +841,12 @@ export const searchApi = {
 export type EnquirySource = "WEBSITE" | "GOOGLE" | "REFERENCE" | "EXPO" | "OTHER";
 export type EnquiryStatus =
   | "NEW"
+  | "CONTACTED"
   | "ASSIGNED"
   | "IN_PROGRESS"
   | "CALL_BACK"
   | "CONVERTED"
+  | "CLOSED"
   | "CLOSED_LOST"
   | "SPAM";
 export type ApplicationStatus =
@@ -1594,6 +1596,7 @@ export type DashboardEnquiry = {
   created_at: string;
   school_name: string;
   source: string;
+  school_location?: string;
   grade_name: string;
   academic_year: string;
   contacts_locked: boolean;
@@ -1614,18 +1617,43 @@ export type SubscriptionPlanOffer = {
   currency: string;
   duration_days: number;
   lead_access: boolean;
+  view_parent_contact_details?: boolean;
   lead_quota: number | null;
 };
 
 export type SubscriptionSummary = {
   active: boolean;
+  subscription_active?: boolean;
   status: string;
   plan_name: string;
   plan_id: string | null;
   starts_at: string | null;
   expires_at: string | null;
   lead_access: boolean;
+  view_parent_contact_details?: boolean;
+  entitlements?: string[];
   lead_quota: number | null;
+};
+
+export type EnquiryNotificationSummary = {
+  parent: string;
+  school: string;
+  platform: string;
+};
+
+export type ManagedEnquiry = DashboardEnquiry & {
+  subscription_status?: string;
+  subscription_plan?: string;
+  subscription_active?: boolean;
+  view_parent_contact_details?: boolean;
+  email_notifications?: EnquiryNotificationSummary;
+};
+
+export type EnquiryNote = {
+  note_id: string;
+  body: string;
+  created_at: string;
+  author_name: string;
 };
 
 export type SubscriptionPaymentRow = {
@@ -1821,8 +1849,10 @@ export type SchoolDashboardData = {
   stats: {
     enquiries_total: number;
     enquiries_new: number;
+    enquiries_contacted?: number;
     enquiries_this_month: number;
     enquiries_converted: number;
+    contacts_locked?: number;
     reviews_published: number;
     reviews_pending: number;
     average_rating: number | null;
@@ -2023,6 +2053,50 @@ export const dashboards = {
     }>(
       "/public/statistics/",
     ),
+  schoolEnquiries: (query = "") =>
+    authRequest<{ count: number; results: ManagedEnquiry[] }>(
+      `/dashboards/school/enquiries/${query}`,
+    ),
+  enquiryNotes: (enquiryId: string) =>
+    authRequest<{ notes: EnquiryNote[] }>(`/dashboards/school/enquiries/${enquiryId}/notes/`),
+  addEnquiryNote: (enquiryId: string, body: string) =>
+    authRequest<{ notes: EnquiryNote[] }>(`/dashboards/school/enquiries/${enquiryId}/notes/`, {
+      method: "POST",
+      body: JSON.stringify({ body }),
+    }),
+  exportSchoolEnquiries: () =>
+    authRequest<{ filename: string; csv: string }>("/dashboards/school/enquiries/export/"),
+  adminEnquiries: (query = "") =>
+    authRequest<{ count: number; results: ManagedEnquiry[] }>(
+      `/dashboards/admin/enquiries/${query}`,
+    ),
+  updateAdminEnquiryStatus: (enquiryId: string, status: EnquiryStatus) =>
+    authRequest<ManagedEnquiry>(`/dashboards/admin/enquiries/${enquiryId}/status/`, {
+      method: "POST",
+      body: JSON.stringify({ status }),
+    }),
+  adminEnquiryNotes: (enquiryId: string) =>
+    authRequest<{ notes: EnquiryNote[] }>(`/dashboards/admin/enquiries/${enquiryId}/notes/`),
+  addAdminEnquiryNote: (enquiryId: string, body: string) =>
+    authRequest<{ notes: EnquiryNote[] }>(`/dashboards/admin/enquiries/${enquiryId}/notes/`, {
+      method: "POST",
+      body: JSON.stringify({ body }),
+    }),
+  adminEnquiryNotifications: (enquiryId: string) =>
+    authRequest<{
+      notifications: {
+        delivery_id: string;
+        audience: string;
+        recipient: string;
+        subject: string;
+        status: string;
+        error_code: string;
+        attempt_count: number;
+        created_at: string;
+      }[];
+    }>(`/dashboards/admin/enquiries/${enquiryId}/notifications/`),
+  exportAdminEnquiries: (query = "") =>
+    authRequest<{ filename: string; csv: string }>(`/dashboards/admin/enquiries/export/${query}`),
   updateEnquiryStatus: (enquiryId: string, status: EnquiryStatus) =>
     authRequest<DashboardEnquiry>(`/dashboards/school/enquiries/${enquiryId}/status/`, {
       method: "POST",

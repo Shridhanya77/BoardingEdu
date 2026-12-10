@@ -392,11 +392,15 @@ class InstitutionSEOOverrideAdmin(SuperAdminOnlyMixin, admin.ModelAdmin):
         from .services import url_placeholder_help_html
 
         return format_html(
-            "{}{}",
+            "{}<p style=\"margin:0.75rem 0 0;\"><strong>Related listing tokens:</strong> "
+            "<code>{}</code>, <code>{}</code>, <code>{}</code>, "
+            "<code>{}</code>, <code>{}</code> — configured per category and geography.</p>",
             url_placeholder_help_html("school_detail"),
-            "<p style=\"margin:0.75rem 0 0;\"><strong>Related listing tokens:</strong> "
-            "<code>{listing_slug}</code>, <code>{country}</code>, <code>{state}</code>, "
-            "<code>{city}</code>, <code>{locality}</code> — configured per category and geography.</p>",
+            "{listing_slug}",
+            "{country}",
+            "{state}",
+            "{city}",
+            "{locality}",
         )
 
     @admin.display(description="Resolved profile URL")
@@ -483,7 +487,7 @@ class InstitutionCategoryConfigAdmin(SuperAdminOnlyMixin, admin.ModelAdmin):
         from django.utils.html import format_html
         from .services import url_placeholder_help_html
 
-        return format_html(url_placeholder_help_html("place_listing"))
+        return url_placeholder_help_html("place_listing")
 
     @admin.display(description="Deployed preview (contact strip)")
     def contact_strip_preview_link(self, obj):
@@ -549,7 +553,7 @@ class UrlTemplateAdmin(SuperAdminOnlyMixin, admin.ModelAdmin):
 
         if not obj or not obj.key:
             return ""
-        return format_html(url_placeholder_help_html(obj.key))
+        return url_placeholder_help_html(obj.key)
 
 
 class EmailTemplateVersionInline(admin.TabularInline):
