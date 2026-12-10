@@ -4,6 +4,8 @@ import { guideList } from "@/lib/guides";
 import { boardListingPath, placeListingPath, schoolDirectoryPath, schoolListPath } from "@/lib/school-urls";
 import { toSeoSlug, withTrailingSlash } from "@/lib/seo-slugs";
 import { SITE_URL } from "@/lib/site";
+import { loadPublicWebsiteConfig } from "@/lib/cms-metadata";
+import { schoolDetailUrlPattern } from "@/lib/cms-helpers";
 
 export const MAX_URLS_PER_SITEMAP = 50_000;
 
@@ -18,6 +20,8 @@ function lastModified(value?: string | null): Date | undefined {
 }
 
 export async function getSitemapEntries(): Promise<MetadataRoute.Sitemap> {
+  const config = await loadPublicWebsiteConfig();
+  const profileUrlPattern = schoolDetailUrlPattern(config);
   const entries: MetadataRoute.Sitemap = [
     { url: loc("/"), changeFrequency: "daily", priority: 1 },
     { url: loc("/schools"), changeFrequency: "daily", priority: 0.9 },
@@ -134,7 +138,7 @@ export async function getSitemapEntries(): Promise<MetadataRoute.Sitemap> {
 
     for (const school of schoolRows.filter((item) => item.status && item.slug)) {
       entries.push({
-        url: loc(schoolListPath(school)),
+        url: loc(schoolListPath(school, profileUrlPattern)),
         lastModified: lastModified(school.updated_at),
         changeFrequency: "weekly",
         priority: school.is_featured ? 0.8 : 0.55,

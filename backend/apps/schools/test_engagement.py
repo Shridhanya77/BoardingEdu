@@ -26,6 +26,7 @@ from .models import (
     SchoolEngagement,
     SchoolPopularity,
     SchoolPopularityConfig,
+    SchoolViewCountBaseline,
     SchoolViewCountAudit,
 )
 from .admin import FeaturedPromotionAdmin
@@ -153,6 +154,61 @@ class SchoolEngagementTests(TestCase):
         self.assertEqual(audit.corrected_total, 76)
         self.assertEqual(audit.administrator, admin_user)
         self.assertEqual(SchoolViewCountAudit.objects.count(), 1)
+
+    def test_baseline_admin_bulk_updates_multiple_schools_with_audit(self):
+        admin_user = User.objects.create_user(
+            username="bulk-view-count-admin",
+            password="secret",
+            role=User.ROLE_SUPER_ADMIN,
+            is_staff=True,
+        )
+        self.client.force_login(admin_user)
+
+        response = self.client.post(
+            reverse("admin:schools_schoolviewcountbaseline_bulk_update"),
+            {
+                "source_rows": "school_code,baseline_count\nENGAGEMENT-A,75\nENGAGEMENT-B,120",
+                "correction_reason": "Importing verified opening counts",
+                "documentation": "Reviewed legacy analytics export.",
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(
+            SchoolViewCountBaseline.objects.get(school=self.school_a).baseline_count,
+            75,
+        )
+        self.assertEqual(
+            SchoolViewCountBaseline.objects.get(school=self.school_b).baseline_count,
+            120,
+        )
+        self.assertEqual(
+            SchoolViewCountAudit.objects.filter(administrator=admin_user).count(),
+            2,
+        )
+
+    def test_baseline_admin_bulk_rejects_unknown_schools_without_partial_updates(self):
+        admin_user = User.objects.create_user(
+            username="bulk-view-count-invalid-admin",
+            password="secret",
+            role=User.ROLE_SUPER_ADMIN,
+            is_staff=True,
+        )
+        self.client.force_login(admin_user)
+
+        response = self.client.post(
+            reverse("admin:schools_schoolviewcountbaseline_bulk_update"),
+            {
+                "source_rows": "ENGAGEMENT-A,75\nUNKNOWN-SCHOOL,120",
+                "correction_reason": "Importing verified opening counts",
+                "documentation": "Reviewed legacy analytics export.",
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Unknown school code")
+        self.assertFalse(SchoolViewCountBaseline.objects.filter(school=self.school_a).exists())
+        self.assertEqual(SchoolViewCountAudit.objects.count(), 0)
 
     def test_management_api_is_super_admin_only_and_exposes_real_counts(self):
         admin_user = User.objects.create_user(

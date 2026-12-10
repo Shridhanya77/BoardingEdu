@@ -1,4 +1,16 @@
 /** Normalize labels consistently for canonical discovery and school URLs. */
+export const DEFAULT_SCHOOL_DETAIL_URL_PATTERN = "/{slug}/{city}/{state}/{country}/";
+
+let configuredSchoolDetailUrlPattern = DEFAULT_SCHOOL_DETAIL_URL_PATTERN;
+
+export function configureSchoolDetailUrlPattern(pattern?: string | null) {
+  configuredSchoolDetailUrlPattern = pattern?.trim() || DEFAULT_SCHOOL_DETAIL_URL_PATTERN;
+}
+
+export function activeSchoolDetailUrlPattern() {
+  return configuredSchoolDetailUrlPattern;
+}
+
 export function toSeoSlug(value: string): string {
   return value
     .normalize("NFKD")
@@ -53,29 +65,21 @@ export function schoolProfilePathFromSlugs({
   schoolTypes?: { type_code?: string; slug?: string; type_name?: string }[];
   schoolTypeName?: string | null;
   schoolTypeNames?: string[];
-  /** When set (e.g. from CMS `school_detail` URL template), builds paths from admin pattern. */
+  /** Override the active CMS `school_detail` pattern for this path. */
   urlPattern?: string;
 }) {
-  if (urlPattern?.trim()) {
-    let path = urlPattern.trim();
-    const replacements: Record<string, string> = {
-      country: countrySlug,
-      state: stateSlug,
-      city: citySlug,
-      slug: canonicalSchoolSlug(schoolSlug, schoolName),
-    };
-    for (const [token, raw] of Object.entries(replacements)) {
-      path = path.split(`{${token}}`).join(toSeoSlug(raw));
-    }
-    if (!path.startsWith("/")) path = `/${path}`;
-    return withTrailingSlash(path);
+  let path = urlPattern?.trim() || configuredSchoolDetailUrlPattern;
+  const replacements: Record<string, string> = {
+    country: countrySlug,
+    state: stateSlug,
+    city: citySlug,
+    slug: canonicalSchoolSlug(schoolSlug, schoolName),
+  };
+  for (const [token, raw] of Object.entries(replacements)) {
+    path = path.split(`{${token}}`).join(toSeoSlug(raw));
   }
-  const canonicalSlug = canonicalSchoolSlug(schoolSlug, schoolName);
-  const slugs = [countrySlug, stateSlug, citySlug, canonicalSlug];
-  return withTrailingSlash(`/${slugs
-    .filter((slug): slug is string => Boolean(slug))
-    .map((slug) => toSeoSlug(slug))
-    .join("/")}`);
+  if (!path.startsWith("/")) path = `/${path}`;
+  return withTrailingSlash(path);
 }
 
 export type SchoolTypeCategory = "day-school" | "day-boarding-school" | "boarding-school";

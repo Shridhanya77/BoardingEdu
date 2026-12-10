@@ -143,15 +143,28 @@ class WebsiteControlCenterTests(TestCase):
         )
         self.assertEqual(response.status_code, 400)
 
-    def test_public_config_hides_homepage_from_contact_categories_when_inactive(self):
+    def test_public_config_exposes_categories_and_active_school_url_template(self):
         response = self.client.get("/api/website/public/config/")
         keys = {item["category_key"] for item in response.json()["categories"]}
         self.assertIn("BOARDING_SCHOOLS", keys)
         self.assertIn("DAY_SCHOOLS", keys)
         self.assertIn("ENGINEERING_COLLEGES", keys)
+        school_template = next(
+            item for item in response.json()["url_templates"] if item["key"] == "school_detail"
+        )
+        self.assertEqual(school_template["pattern"], "/{slug}/{city}/{state}/{country}/")
 
-    def test_url_dry_run_does_not_rewrite_school_slugs(self):
+    def test_url_dry_run_supports_school_first_pattern_without_rewriting_slugs(self):
         self.client.force_authenticate(self.super_admin)
+        new_pattern = self.client.post(
+            "/api/website/url-templates/school_detail/dry-run/",
+            {"pattern": "/{slug}/{city}/{state}/{country}/"},
+            format="json",
+        )
+        self.assertEqual(new_pattern.status_code, 200)
+        self.assertEqual(new_pattern.json()["slugs_that_would_change"], 0)
+        self.assertEqual(new_pattern.json()["redirects_that_would_be_created"], 0)
+        self.assertIn("without redirects", new_pattern.json()["detail"])
         response = self.client.post(
             "/api/website/url-templates/school_detail/dry-run/",
             {"pattern": "/{country}/{state}/{city}/{slug}/"},

@@ -1,0 +1,13 @@
+{% extends "admin/base_site.html" %}
+
+{% block content %}
+  <p>Enter one exact school code and its baseline count per line. All valid entries are audited and applied together.</p>
+  <form method="post" novalidate>
+    {% csrf_token %}
+    {{ form.as_p }}
+    <div class="submit-row">
+      <input type="submit" value="Apply baselines" class="default">
+      <a href="{% url 'admin:schools_schoolviewcountbaseline_changelist' %}">Cancel</a>
+    </div>
+  </form>
+{% endblock %}

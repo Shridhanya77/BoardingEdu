@@ -21,7 +21,10 @@ export type SchoolPathFields = {
   school_types_detail: { type_code: string; slug: string; type_name: string }[];
 };
 
-export function schoolListPath(school: SchoolPathFields & { school_name?: string }): string {
+export function schoolListPath(
+  school: SchoolPathFields & { school_name?: string },
+  urlPattern?: string,
+): string {
   return schoolProfilePathFromSlugs({
     countrySlug: school.country_slug,
     stateSlug: school.state_slug,
@@ -30,11 +33,12 @@ export function schoolListPath(school: SchoolPathFields & { school_name?: string
     schoolSlug: school.slug,
     schoolName: school.school_name,
     schoolTypes: school.school_types_detail,
+    urlPattern,
   });
 }
 
-export function schoolEnquiryPath(school: SchoolPathFields): string {
-  return `${schoolListPath(school)}enquiry/`;
+export function schoolEnquiryPath(school: SchoolPathFields, urlPattern?: string): string {
+  return `${schoolListPath(school, urlPattern)}enquiry/`;
 }
 
 /**
@@ -79,6 +83,12 @@ export function boardListingPath(
   slugs: ListingSlugConfig = DEFAULT_LISTING_SLUG_CONFIG,
 ): string {
   return withCategorySegment(`/board/${toSeoSlug(slug)}`, category, slugs);
+}
+
+export function boardFilteredListingPath(path: string, board: string): string {
+  const url = new URL(path, "https://boardingeu.invalid");
+  url.searchParams.set("board", toSeoSlug(board));
+  return `${url.pathname}${url.search}`;
 }
 
 /** Directory URL. Day/boarding selection is the trailing path segment. */

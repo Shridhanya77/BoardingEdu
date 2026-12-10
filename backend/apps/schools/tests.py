@@ -69,13 +69,23 @@ from .utils import unique_school_slug
 from .views import SchoolFilter, SchoolViewSet
 
 
-class PublicSchoolUrlTests(SimpleTestCase):
+class PublicSchoolUrlTests(TestCase):
     @override_settings(
         FRONTEND_URL="https://boardingedu-bay.vercel.app",
         PUBLIC_SITE_URL="https://www.boardingedu.com",
         PUBLIC_FRONTEND_URL="https://boardingedu-bay.vercel.app",
     )
     def test_public_school_url_uses_deployed_vercel_domain_and_canonical_profile_path(self):
+        from apps.website.models import UrlTemplate
+
+        UrlTemplate.objects.update_or_create(
+            key="school_detail",
+            defaults={
+                "name": "School detail pages",
+                "pattern": "/{slug}/{city}/{state}/{country}/",
+                "applicable": True,
+            },
+        )
         school = SimpleNamespace(
             country=SimpleNamespace(slug="india", country_name="India"),
             state=SimpleNamespace(slug="karnataka", state_name="Karnataka"),
@@ -85,13 +95,23 @@ class PublicSchoolUrlTests(SimpleTestCase):
 
         self.assertEqual(
             public_school_url(school),
-            "https://boardingedu-bay.vercel.app/india/karnataka/bengaluru/sample-public-school/",
+            "https://boardingedu-bay.vercel.app/sample-public-school/bengaluru/karnataka/india/",
         )
 
 
-class SchoolCardPublicUrlTests(SimpleTestCase):
+class SchoolCardPublicUrlTests(TestCase):
     @override_settings(PUBLIC_FRONTEND_URL="https://boardingedu.test")
     def test_school_card_uses_canonical_deployed_profile_url_and_sanitizes_slug(self):
+        from apps.website.models import UrlTemplate
+
+        UrlTemplate.objects.update_or_create(
+            key="school_detail",
+            defaults={
+                "name": "School detail pages",
+                "pattern": "/{slug}/{city}/{state}/{country}/",
+                "applicable": True,
+            },
+        )
         school = SimpleNamespace(
             pk="school-id",
             verification_status="VERIFIED",
@@ -109,7 +129,7 @@ class SchoolCardPublicUrlTests(SimpleTestCase):
 
         self.assertEqual(
             profile_url,
-            "https://boardingedu.test/india/karna-taka/bengaluru/sample-academy/",
+            "https://boardingedu.test/sample-academy/bengaluru/karna-taka/india/",
         )
         self.assertNotIn("?", profile_url)
 
@@ -2301,3 +2321,57 @@ class SchoolFAQApiTests(TestCase):
         )
         self.assertEqual(response.status_code, 200)
         self.assertEqual(len(response.data), 3)
+
+    def test_faq_list_matches_multiple_boards_and_school_types(self):
+        second_board = Board.objects.create(
+            board_code="FAQ-ICSE",
+            board_name="ICSE",
+            slug="faq-icse",
+        )
+        excluded_board = Board.objects.create(
+            board_code="FAQ-IB",
+            board_name="International Baccalaureate",
+            slug="faq-ib",
+        )
+        boarding_type = SchoolType.objects.create(
+            type_code="FAQ-BOARDING",
+            type_name="FAQ Boarding",
+            slug="faq-boarding",
+        )
+        board_faq = SchoolFAQ.objects.create(
+            question="What is special about CBSE and ICSE schools?",
+            answer="Compare their programmes.",
+            board=second_board,
+            status=True,
+        )
+        type_faq = SchoolFAQ.objects.create(
+            question="What should I check in boarding schools?",
+            answer="Review residential facilities.",
+            school_type=boarding_type,
+            status=True,
+        )
+        SchoolFAQ.objects.create(
+            question="Excluded board question",
+            answer="This should not match.",
+            board=excluded_board,
+            status=True,
+        )
+
+        response = self.client.get(
+            "/api/schools/faqs/",
+            {
+                "country": str(self.country.pk),
+                "state": str(self.state.pk),
+                "board": f"{self.board.pk},{second_board.pk}",
+                "school_type": f"{self.school_type.pk},{boarding_type.pk}",
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        returned_ids = {item["faq_id"] for item in response.data}
+        self.assertIn(str(board_faq.pk), returned_ids)
+        self.assertIn(str(type_faq.pk), returned_ids)
+        self.assertNotIn(
+            str(SchoolFAQ.objects.get(question="Excluded board question").pk),
+            returned_ids,
+        )

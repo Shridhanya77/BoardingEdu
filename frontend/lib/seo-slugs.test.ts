@@ -1,7 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
 import {
   canonicalSchoolSlug,
+  configureSchoolDetailUrlPattern,
+  DEFAULT_SCHOOL_DETAIL_URL_PATTERN,
   homeSchoolCategories,
   homeSchoolCategoryFromValue,
   schoolProfilePathFromSlugs,
@@ -76,7 +78,21 @@ describe("canonicalSchoolSlug", () => {
 });
 
 describe("schoolProfilePathFromSlugs", () => {
-  it("builds a hierarchical country/state/city/school path with a trailing slash", () => {
+  afterEach(() => configureSchoolDetailUrlPattern(DEFAULT_SCHOOL_DETAIL_URL_PATTERN));
+
+  it("builds a school-first profile path with a trailing slash", () => {
+    expect(
+      schoolProfilePathFromSlugs({
+        countrySlug: "India",
+        stateSlug: "Maharashtra",
+        citySlug: "Pune",
+        schoolSlug: "Green Valley School",
+      }),
+    ).toBe("/green-valley-school/pune/maharashtra/india/");
+  });
+
+  it("uses the active URL template for generated profile links", () => {
+    configureSchoolDetailUrlPattern("/{country}/{state}/{city}/{slug}/");
     expect(
       schoolProfilePathFromSlugs({
         countrySlug: "India",

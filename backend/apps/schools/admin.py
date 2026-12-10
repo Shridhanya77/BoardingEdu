@@ -1,4 +1,6 @@
+import csv
 import logging
+from io import StringIO
 
 from botocore.exceptions import BotoCoreError, ClientError
 from rest_framework.exceptions import ValidationError as RestValidationError
@@ -1217,9 +1219,100 @@ class SchoolViewCountBaselineForm(forms.ModelForm):
         return documentation
 
 
+class BulkSchoolViewCountBaselineForm(forms.Form):
+    source_rows = forms.CharField(
+        label="School codes and baseline counts",
+        widget=forms.Textarea(attrs={"rows": 12, "spellcheck": "false"}),
+        help_text="Enter one school per line as SCHOOL_CODE,BASELINE_COUNT. A header row is optional.",
+    )
+    correction_reason = forms.CharField(
+        required=True,
+        widget=forms.Textarea(attrs={"rows": 3}),
+    )
+    documentation = forms.CharField(
+        required=True,
+        widget=forms.Textarea(attrs={"rows": 3}),
+    )
+
+    def clean_source_rows(self):
+        source_rows = self.cleaned_data["source_rows"]
+        rows = []
+        seen_codes = set()
+        errors = []
+        for line_number, columns in enumerate(csv.reader(StringIO(source_rows)), start=1):
+            if not columns or all(not column.strip() for column in columns):
+                continue
+            if not rows and [column.strip().lower() for column in columns] == [
+                "school_code",
+                "baseline_count",
+            ]:
+                continue
+            if len(columns) != 2:
+                errors.append(f"Line {line_number}: expected SCHOOL_CODE,BASELINE_COUNT.")
+                continue
+
+            school_code = columns[0].strip()
+            if not school_code:
+                errors.append(f"Line {line_number}: school code is required.")
+                continue
+            code_key = school_code.casefold()
+            if code_key in seen_codes:
+                errors.append(f"Line {line_number}: duplicate school code {school_code}.")
+                continue
+            seen_codes.add(code_key)
+
+            try:
+                baseline_count = int(columns[1].strip())
+            except ValueError:
+                errors.append(f"Line {line_number}: baseline count must be a whole number.")
+                continue
+            if baseline_count < 0 or baseline_count > 9_223_372_036_854_775_807:
+                errors.append(f"Line {line_number}: baseline count is outside the supported range.")
+                continue
+            rows.append((school_code, baseline_count))
+
+        if not rows and not errors:
+            errors.append("Enter at least one school and baseline count.")
+        if errors:
+            raise forms.ValidationError(errors)
+
+        schools_by_code = {
+            school.school_code.casefold(): school
+            for school in School.objects.filter(
+                school_code__in=[school_code for school_code, _ in rows],
+            )
+        }
+        missing_codes = [
+            school_code
+            for school_code, _ in rows
+            if school_code.casefold() not in schools_by_code
+        ]
+        if missing_codes:
+            raise forms.ValidationError(
+                "Unknown school code(s): " + ", ".join(missing_codes),
+            )
+        return [
+            (schools_by_code[school_code.casefold()], baseline_count)
+            for school_code, baseline_count in rows
+        ]
+
+    def clean_correction_reason(self):
+        reason = self.cleaned_data["correction_reason"].strip()
+        if not reason:
+            raise forms.ValidationError("A correction reason is required.")
+        return reason
+
+    def clean_documentation(self):
+        documentation = self.cleaned_data["documentation"].strip()
+        if not documentation:
+            raise forms.ValidationError("Supporting documentation is required.")
+        return documentation
+
+
 @admin.register(SchoolViewCountBaseline)
 class SchoolViewCountBaselineAdmin(admin.ModelAdmin):
     form = SchoolViewCountBaselineForm
+    change_list_template = "admin/schools/schoolviewcountbaseline/change_list.html"
     list_display = ("school", "baseline_count", "updated_at")
     search_fields = ("school__school_name", "school__school_code")
     autocomplete_fields = ("school",)
@@ -1245,6 +1338,56 @@ class SchoolViewCountBaselineAdmin(admin.ModelAdmin):
 
     def has_delete_permission(self, request, obj=None):
         return False
+
+    def get_urls(self):
+        opts = self.model._meta
+        custom_urls = [
+            path(
+                "bulk-update/",
+                self.admin_site.admin_view(self.bulk_update_view),
+                name=f"{opts.app_label}_{opts.model_name}_bulk_update",
+            ),
+        ]
+        return custom_urls + super().get_urls()
+
+    def bulk_update_view(self, request):
+        if not self._allowed(request):
+            return HttpResponseForbidden()
+
+        form = BulkSchoolViewCountBaselineForm(request.POST or None)
+        if request.method == "POST" and form.is_valid():
+            from .engagement import correct_historical_view_baseline
+
+            rows = form.cleaned_data["source_rows"]
+            with transaction.atomic():
+                for school, baseline_count in rows:
+                    correct_historical_view_baseline(
+                        school,
+                        baseline_count,
+                        form.cleaned_data["correction_reason"],
+                        form.cleaned_data["documentation"],
+                        request.user,
+                    )
+            self.message_user(
+                request,
+                f"Updated verified view baselines for {len(rows)} schools.",
+                messages.SUCCESS,
+            )
+            return redirect(
+                reverse(f"admin:{self.model._meta.app_label}_{self.model._meta.model_name}_changelist"),
+            )
+
+        context = {
+            **self.admin_site.each_context(request),
+            "opts": self.model._meta,
+            "form": form,
+            "title": "Bulk set verified historical view baselines",
+        }
+        return render(
+            request,
+            "admin/schools/schoolviewcountbaseline/bulk_update.html",
+            context,
+        )
 
     def save_model(self, request, obj, form, change):
         from .engagement import correct_historical_view_baseline

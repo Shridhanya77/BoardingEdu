@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { website, type WebsiteConfiguration } from "@/lib/api";
 import { SITE_NAME, SITE_URL } from "@/lib/site";
+import { configureSchoolDetailUrlPattern } from "@/lib/seo-slugs";
 
 const DEFAULT_TITLE = "Find the Right School for Your Child | BoardingEdu";
 const DEFAULT_DESCRIPTION =
@@ -8,7 +9,11 @@ const DEFAULT_DESCRIPTION =
 
 export async function loadPublicWebsiteConfig(): Promise<WebsiteConfiguration | null> {
   try {
-    return await website.publicConfig();
+    const config = await website.publicConfig();
+    configureSchoolDetailUrlPattern(
+      config.url_templates.find((item) => item.key === "school_detail")?.pattern,
+    );
+    return config;
   } catch (reason) {
     console.error("Could not load public website configuration.", reason);
     return null;

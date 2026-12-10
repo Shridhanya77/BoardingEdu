@@ -320,7 +320,6 @@ function isLegacySchoolPathWithTypeSuffix(segments: string[]): boolean {
 }
 
 async function loadSchoolProfileForRequest(
-  rawSegments: string[],
   schoolSegments: string[],
   schoolSection: SchoolSectionId | undefined,
   enquiryRoute: boolean,
@@ -336,27 +335,14 @@ async function loadSchoolProfileForRequest(
     if (!schoolGeographyMatchesProfilePath(school, schoolSegments)) {
       redirect(schoolProfilePath(school));
     }
-    const expectedPath = schoolRoutePath(school, schoolSection, enquiryRoute);
     if (selectedBoardId) {
-      redirect(expectedPath);
-    }
-    if (requestedSchoolPath(rawSegments) !== expectedPath) {
-      redirect(expectedPath);
+      redirect(schoolRoutePath(school, schoolSection, enquiryRoute));
     }
     return school;
   } catch (error) {
     if (error instanceof ApiError && error.status === 404) return null;
     throw error;
   }
-}
-
-/**
- * Request path normalised with a trailing slash. `params.segments` never carries a
- * trailing empty segment, so it must be slashed before comparing against a canonical
- * path — otherwise every school request would redirect onto itself.
- */
-function requestedSchoolPath(segments: string[]): string {
-  return withTrailingSlash(`/${segments.join("/")}`);
 }
 
 function schoolPageMetadata(
@@ -411,6 +397,10 @@ function schoolPageMetadata(
       ...types.map((type) => `${type} in ${city}`),
     ],
   });
+}
+
+function requestedSchoolPath(segments: string[]): string {
+  return withTrailingSlash(`/${segments.join("/")}`);
 }
 
 function unavailableMetadata(title: string): Metadata {
@@ -525,6 +515,21 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
         path: schoolDirectoryPath(directoryCategory, listingSlugs),
         keywords: [copy.heading, label, "schools in India"],
       });
+    }
+    if (!directoryCategory) {
+      try {
+        const [school, siteConfig] = await Promise.all([
+          schools.bySlug(segments[1]!),
+          loadPublicWebsiteConfig(),
+        ]);
+        return schoolPageMetadata(
+          school,
+          undefined,
+          schoolDetailUrlPattern(siteConfig),
+        );
+      } catch {
+        return unavailableMetadata("School profile | BoardingEdu");
+      }
     }
   }
   const metadataRegion =
@@ -763,7 +768,6 @@ export default async function LocationRoute({ params, searchParams }: Props) {
   if (isSchoolProfileSegmentPath(schoolSegments) || isLegacySchoolPathWithTypeSuffix(schoolSegments)) {
     const profileSegments = profileSegmentsWithoutTypeSuffix(schoolSegments);
     const school = await loadSchoolProfileForRequest(
-      segments,
       profileSegments,
       schoolSection,
       enquiryRoute,
@@ -923,11 +927,19 @@ export default async function LocationRoute({ params, searchParams }: Props) {
     return <SchoolDiscovery initialFilter={{ schoolTypes: types.map((type) => type.school_type_id) }} />;
   }
 
-  // /schools/{school-slug}/ redirects to the canonical school profile.
+  // Keep the legacy /schools/{school-slug}/ route usable without redirecting.
   if (segments[0] === "schools" && segments.length === 2) {
     try {
       const school = await schools.bySlug(segments[1]!);
-      redirect(schoolProfilePath(school));
+      return (
+        <SchoolProfile
+          key={school.school_id}
+          school={school}
+          initialSection={schoolSection ?? "overview"}
+          initialEnquiryOpen={enquiryRoute}
+          selectedBoardId={singleSearchParam(searchParams?.board)}
+        />
+      );
     } catch (error) {
       if (error instanceof ApiError && error.status === 404) notFound();
       throw error;

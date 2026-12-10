@@ -175,7 +175,7 @@ import {
   toSeoSlug,
   type HomeSchoolCategory,
 } from "@/lib/seo-slugs";
-import { boardListingPath, indiaRegionBoardListingPath, indiaRegionListingPath, placeListingPath, schoolDirectoryPath, schoolEnquiryPath, schoolSearchPath } from "@/lib/school-urls";
+import { boardFilteredListingPath, boardListingPath, indiaRegionBoardListingPath, indiaRegionListingPath, placeListingPath, schoolDirectoryPath, schoolEnquiryPath, schoolSearchPath } from "@/lib/school-urls";
 
 function schoolHref(school: SchoolListItem, urlPattern?: string) {
   return schoolProfilePathFromSlugs({
@@ -1217,6 +1217,7 @@ export default function SchoolDiscovery({ initialFilter, relatedSearches, breadc
   const activeCountryId = geoCountry || initialFilter?.country || "";
   const activeStateId = geoState || initialFilter?.state || "";
   const activeCityId = geoCity || initialFilter?.city || "";
+  const hasPlaceContext = Boolean(activeCountryId || activeStateId || activeCityId);
   const initialLocation = initialFilter?.location;
   const indiaCountryCity = cities.find((city) =>
     toSeoSlug(city.country_slug ?? city.country_name) === "india",
@@ -1768,7 +1769,76 @@ export default function SchoolDiscovery({ initialFilter, relatedSearches, breadc
   const lastResultIndex = displayResults.length;
   const relatedSearchItems = useMemo(() => {
     const category = homeCategory ?? homeSchoolCategoryForIds(schoolType, schoolTypes);
-    const categoryLabel = category === "day-school" ? "Day Schools" : "Boarding Schools";
+    const categoryPath = (itemCategory: HomeSchoolCategory) => {
+      const selectedRegion = indiaRegionById(geoRegion || initialFilter?.region);
+      if (selectedRegion) {
+        return indiaRegionListingPath(selectedRegion.id, itemCategory, listingSlugs);
+      }
+
+      if (stillOnInitialPlace && initialFilter?.place) {
+        return placeListingPath({ ...initialFilter.place, category: itemCategory }, listingSlugs);
+      }
+
+      const selectedCity = cities.find((item) => item.city_id === activeCityId);
+      if (selectedCity) {
+        const locationId = geoLocation || initialLocation;
+        const selectedLocation = locations.find((item) => item.location_id === locationId);
+        return placeListingPath(
+          {
+            countrySlug: selectedCity.country_slug ?? selectedCity.country_name,
+            stateSlug: selectedCity.state_slug ?? selectedCity.state_name,
+            citySlug: selectedCity.slug,
+            locationSlug: selectedLocation?.slug,
+            category: itemCategory,
+          },
+          listingSlugs,
+        );
+      }
+
+      const stateCity = cities.find((item) => item.state_id === activeStateId);
+      if (stateCity) {
+        return placeListingPath(
+          {
+            countrySlug: stateCity.country_slug ?? stateCity.country_name,
+            stateSlug: stateCity.state_slug ?? stateCity.state_name,
+            category: itemCategory,
+          },
+          listingSlugs,
+        );
+      }
+
+      const countryCity = cities.find((item) => item.country_id === activeCountryId);
+      if (countryCity) {
+        return placeListingPath(
+          {
+            countrySlug: countryCity.country_slug ?? countryCity.country_name,
+            category: itemCategory,
+          },
+          listingSlugs,
+        );
+      }
+
+      return schoolDirectoryPath(itemCategory, listingSlugs);
+    };
+    const boardCategoryPath = (
+      selectedBoard: BoardListItem,
+      itemCategory: HomeSchoolCategory,
+    ) => {
+      const region = indiaRegionById(geoRegion || initialFilter?.region);
+      if (region) {
+        return indiaRegionBoardListingPath(
+          region.id,
+          [selectedBoard.slug],
+          itemCategory,
+          listingSlugs,
+        );
+      }
+
+      const base = categoryPath(itemCategory);
+      return hasPlaceContext || initialFilter?.place
+        ? boardFilteredListingPath(base, selectedBoard.board_code || selectedBoard.slug)
+        : boardListingPath(selectedBoard.slug, itemCategory, listingSlugs);
+    };
     const currentBoard = boards.find(
       (item) =>
         initialFilter?.boardIds?.includes(item.board_id) ||
@@ -1780,32 +1850,58 @@ export default function SchoolDiscovery({ initialFilter, relatedSearches, breadc
             toSeoSlug(item.board_code) === toSeoSlug(value),
         ),
     );
+    const placeSuffix = hasPlaceContext || initialFilter?.place || initialFilter?.region
+      ? ` in ${listingPlaceLabel}`
+      : "";
     const categorySearches: RelatedSearch[] = category
       ? []
       : (["day-school", "residential-school"] as const).map((itemCategory) => ({
           label: currentBoard
-            ? `${itemCategory === "day-school" ? "Day" : "Boarding"} ${currentBoard.board_name} schools`
-            : itemCategory === "day-school" ? "Day schools" : "Boarding schools",
+            ? `${currentBoard.board_name} ${itemCategory === "day-school" ? "Day" : "Boarding"} schools${placeSuffix}`
+            : `${itemCategory === "day-school" ? "Day schools" : "Boarding schools"}${placeSuffix}`,
           href: currentBoard
-            ? boardListingPath(currentBoard.slug, itemCategory, listingSlugs)
-            : withListingFilters(schoolDirectoryPath(itemCategory, listingSlugs), board),
+            ? boardCategoryPath(currentBoard, itemCategory)
+            : categoryPath(itemCategory),
         }));
-    const boardSearches = category
-      ? boards.slice(0, 8).map((item) => ({
-            label: `${item.board_name} ${categoryLabel}`,
-            href: boardListingPath(item.slug, category, listingSlugs),
-          }))
-      : currentBoard
-        ? []
-        : boards.slice(0, 6).map((item) => ({
-            label: `${item.board_name} schools`,
-            href: boardListingPath(item.slug, undefined, listingSlugs),
-          }));
+    const searchCategories = category
+      ? [category]
+      : ["day-school", "residential-school"] as const;
+    const boardSearches = searchCategories.flatMap((itemCategory) =>
+      boards
+        .filter((item) => item.board_id !== currentBoard?.board_id)
+        .map((item) => ({
+          label: `${item.board_name} ${itemCategory === "day-school" ? "Day Schools" : "Boarding Schools"}${placeSuffix}`,
+          href: boardCategoryPath(item, itemCategory),
+        })),
+    );
     const seen = new Set<string>();
     return [...(relatedSearches ?? []), ...categorySearches, ...boardSearches].filter((item) =>
       seen.has(item.href) ? false : (seen.add(item.href), true),
     );
-  }, [board, boards, homeCategory, initialFilter?.boardIds, initialFilter?.boardSlug, listingSlugs, relatedSearches, schoolType, schoolTypes]);
+  }, [
+    activeCityId,
+    activeCountryId,
+    activeStateId,
+    board,
+    boards,
+    cities,
+    geoLocation,
+    geoRegion,
+    hasPlaceContext,
+    homeCategory,
+    initialFilter?.boardIds,
+    initialFilter?.boardSlug,
+    initialFilter?.place,
+    initialFilter?.region,
+    initialLocation,
+    listingPlaceLabel,
+    listingSlugs,
+    locations,
+    relatedSearches,
+    schoolType,
+    schoolTypes,
+    stillOnInitialPlace,
+  ]);
   /**
    * Family implied by the school-type checkboxes. Only the opposite extreme is
    * hidden in the filter panel, because Day Boarding belongs to both families.
@@ -2111,7 +2207,6 @@ export default function SchoolDiscovery({ initialFilter, relatedSearches, breadc
       });
   }
   const hasBoardContext = Boolean(initialFilter?.boardIds?.length);
-  const hasPlaceContext = Boolean(activeCountryId || activeStateId || activeCityId);
   /** Chooser target for a type card — keeps the board scope when there is one. */
   function typeChooserPath(category: HomeSchoolCategory) {
     if (initialFilter?.boardSlug) return boardListingPath(initialFilter.boardSlug, category);
@@ -2250,8 +2345,34 @@ export default function SchoolDiscovery({ initialFilter, relatedSearches, breadc
   }, [activeCityId]);
 
   useEffect(() => {
-    if (isHomePage || !queryRestored) return;
+    if (isHomePage || !queryRestored || !schoolTypesLoaded || boardsLoading) return;
     let cancelled = false;
+    const selectedBoardIds = Array.from(new Set([
+      ...(initialFilter?.boardIds ?? []),
+      ...board.flatMap((value) => {
+        const selected = boards.find(
+          (item) =>
+            item.board_id === value ||
+            toSeoSlug(item.slug) === toSeoSlug(value) ||
+            toSeoSlug(item.board_code) === toSeoSlug(value),
+        );
+        return selected ? [selected.board_id] : [];
+      }),
+    ]));
+    const selectedSchoolTypeIds = homeCategory
+      ? homeSchoolTypeIds(schoolTypes, homeCategory)
+      : Array.from(new Set([
+          ...(initialFilter?.schoolTypes ?? []),
+          ...schoolType.flatMap((value) => {
+            const selected = schoolTypes.find(
+              (item) =>
+                item.school_type_id === value ||
+                toSeoSlug(item.slug) === toSeoSlug(value) ||
+                toSeoSlug(item.type_code) === toSeoSlug(value),
+            );
+            return selected ? [selected.school_type_id] : [];
+          }),
+        ]));
     const filters = {
       ...(activeCountryId ? { country: activeCountryId } : {}),
       ...(activeStateId ? { state: activeStateId } : {}),
@@ -2259,8 +2380,10 @@ export default function SchoolDiscovery({ initialFilter, relatedSearches, breadc
       ...(geoLocation || initialLocation
         ? { location: geoLocation || initialLocation || undefined }
         : {}),
-      ...(board[0] ? { board: board[0] } : {}),
-      ...(schoolType[0] ? { school_type: schoolType[0] } : {}),
+      ...(selectedBoardIds.length ? { board: selectedBoardIds.join(",") } : {}),
+      ...(selectedSchoolTypeIds.length
+        ? { school_type: selectedSchoolTypeIds.join(",") }
+        : {}),
     };
     setSchoolFaqs([]);
     setSchoolFaqsError(null);
@@ -2279,18 +2402,57 @@ export default function SchoolDiscovery({ initialFilter, relatedSearches, breadc
     return () => {
       cancelled = true;
     };
-  }, [activeCityId, activeCountryId, activeStateId, board, geoLocation, initialLocation, isHomePage, queryRestored, schoolType]);
+  }, [
+    activeCityId,
+    activeCountryId,
+    activeStateId,
+    board,
+    boards,
+    boardsLoading,
+    geoLocation,
+    homeCategory,
+    initialFilter?.boardIds,
+    initialFilter?.schoolTypes,
+    initialLocation,
+    isHomePage,
+    queryRestored,
+    schoolType,
+    schoolTypes,
+    schoolTypesLoaded,
+  ]);
 
   const listingFaqEntries = useMemo(() => {
-    const entries = [...schoolFaqs, ...faqItems.slice(0, 4)];
+    const subject = listingSubject.toLowerCase();
+    const place = listingPlaceLabel;
+    const contextualFaqs: SchoolFAQListItem[] = [
+      {
+        faq_id: `listing-compare-${toSeoSlug(subject)}-${toSeoSlug(place)}`,
+        question: `How can I compare ${subject} in ${place}?`,
+        answer: `Use the filters on this page to compare available schools. Open each school's profile for published fees, facilities, grade ranges, and admissions information, then confirm current details with the school.`,
+        category: "FINDING",
+      },
+      {
+        faq_id: `listing-fees-${toSeoSlug(subject)}-${toSeoSlug(place)}`,
+        question: `How do I check fees for ${subject} in ${place}?`,
+        answer: `Fees vary by school. Review the fee information on each school profile and contact the school directly to confirm current amounts and payment details.`,
+        category: "FEES",
+      },
+      {
+        faq_id: `listing-admissions-${toSeoSlug(subject)}-${toSeoSlug(place)}`,
+        question: `How can I check admissions for ${subject} in ${place}?`,
+        answer: `Open a school's profile to review the available admission information, then contact the school for current dates, requirements, and seat availability.`,
+        category: "ADMISSIONS",
+      },
+    ];
+    const entries = [...contextualFaqs, ...schoolFaqs.slice(0, 5)];
     const seen = new Set<string>();
     return entries.filter((item) => {
       const key = item.question.trim().toLowerCase();
       if (seen.has(key)) return false;
       seen.add(key);
       return true;
-    });
-  }, [schoolFaqs]);
+    }).slice(0, 8);
+  }, [listingPlaceLabel, listingSubject, schoolFaqs]);
   const visibleHomeFaqs = useMemo(() => {
     return homeFaqs.slice(0, homeFaqVisibleCount);
   }, [homeFaqs, homeFaqVisibleCount]);

@@ -69,9 +69,17 @@ class SchoolFAQViewSet(viewsets.ReadOnlyModelViewSet):
         if category:
             queryset = queryset.filter(category=category.upper())
         for field in ("country", "state", "city", "location", "board", "school_type"):
-            value = self.request.query_params.get(field)
-            if value:
-                queryset = queryset.filter(Q(**{f"{field}__isnull": True}) | Q(**{field: value}))
+            values = [
+                value.strip()
+                for raw_value in self.request.query_params.getlist(field)
+                for value in raw_value.split(",")
+                if value.strip()
+            ]
+            if values:
+                queryset = queryset.filter(
+                    Q(**{f"{field}__isnull": True})
+                    | Q(**{f"{field}__in": values})
+                )
             else:
                 queryset = queryset.filter(**{f"{field}__isnull": True})
         return queryset

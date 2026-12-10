@@ -23,7 +23,10 @@ SUPPORTED_URL_PATTERNS = {
     "day_listing": {"/schools/day-schools/"},
     "state_page": {"/{country}/{state}/"},
     "city_page": {"/{country}/{state}/{city}/"},
-    "school_detail": {"/{country}/{state}/{city}/{slug}/"},
+    "school_detail": {
+        "/{country}/{state}/{city}/{slug}/",
+        "/{slug}/{city}/{state}/{country}/",
+    },
     "blog_listing": {"/blogs/"},
     "blog_detail": {"/blogs/{slug}/"},
     "about": {"/about/"},
@@ -331,7 +334,7 @@ def active_school_detail_pattern() -> str:
     row = UrlTemplate.objects.filter(key="school_detail", applicable=True).first()
     if row and row.pattern:
         return row.pattern
-    return "/{country}/{state}/{city}/{slug}/"
+    return "/{slug}/{city}/{state}/{country}/"
 
 
 def school_profile_path_for_school(school, *, slug: str | None = None, pattern: str | None = None) -> str:
@@ -410,8 +413,8 @@ def url_dry_run(template, proposed_pattern):
         "existing_slugs_unchanged": True,
         "confirmation_required": changed,
         "detail": (
-            "Existing school and college slugs are not rewritten when a template changes. "
-            "This application only accepts the URL pattern it already serves, so no pages move."
+            "Changing this template updates generated profile URLs without rewriting school slugs. "
+            "Previously supported profile paths continue to work without redirects."
         ),
     }
 

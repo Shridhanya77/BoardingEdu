@@ -1,5 +1,9 @@
 import type { SchoolDetail } from "@/lib/api";
-import { schoolSlugFromName, toSeoSlug } from "@/lib/seo-slugs";
+import {
+  activeSchoolDetailUrlPattern,
+  schoolSlugFromName,
+  toSeoSlug,
+} from "@/lib/seo-slugs";
 
 /** Root country segment used by legacy school-first profile URLs. */
 const ROOT_COUNTRY_SLUGS = new Set(["india"]);
@@ -13,7 +17,7 @@ function profileCategory(segments: string[]): ProfileCategory | null {
 }
 
 /**
- * Canonical school profile path: /{country}/{state}/{city}/{school}/ — the
+ * Canonical school profile path follows the active URL template — the
  * school type is never a path segment, so day and boarding schools share one
  * shape. Legacy typed forms are still parsed so they can redirect:
  * - /boarding-schools/{country}/{state}/{school}/
@@ -51,6 +55,13 @@ export function schoolSlugFromProfileSegments(segments: string[]): string | null
   if (ROOT_COUNTRY_SLUGS.has(first) && !ROOT_COUNTRY_SLUGS.has(last)) {
     return last || null;
   }
+  const tokens = activeSchoolDetailUrlPattern()
+    .split("/")
+    .filter(Boolean);
+  const slugIndex = tokens.indexOf("{slug}");
+  if (tokens.length === normalized.length && slugIndex !== -1) {
+    return toSeoSlug(normalized[slugIndex] ?? "") || null;
+  }
   return null;
 }
 
@@ -79,23 +90,40 @@ export function schoolFirstProfileGeo(segments: string[]) {
     };
   }
   if (normalized.length !== 4 && normalized.length !== 5) return null;
+
   const first = toSeoSlug(normalized[0] ?? "");
   const last = toSeoSlug(normalized[normalized.length - 1] ?? "");
-  if (!ROOT_COUNTRY_SLUGS.has(last) || ROOT_COUNTRY_SLUGS.has(first)) return null;
-
-  if (normalized.length === 5) {
+  if (ROOT_COUNTRY_SLUGS.has(last) && !ROOT_COUNTRY_SLUGS.has(first)) {
+    if (normalized.length === 5) {
+      return {
+        localitySlug: toSeoSlug(normalized[1] ?? ""),
+        citySlug: toSeoSlug(normalized[2] ?? ""),
+        stateSlug: toSeoSlug(normalized[3] ?? ""),
+        countrySlug: toSeoSlug(normalized[4] ?? ""),
+      };
+    }
     return {
-      localitySlug: toSeoSlug(normalized[1] ?? ""),
-      citySlug: toSeoSlug(normalized[2] ?? ""),
-      stateSlug: toSeoSlug(normalized[3] ?? ""),
-      countrySlug: toSeoSlug(normalized[4] ?? ""),
+      localitySlug: null as string | null,
+      citySlug: toSeoSlug(normalized[1] ?? ""),
+      stateSlug: toSeoSlug(normalized[2] ?? ""),
+      countrySlug: toSeoSlug(normalized[3] ?? ""),
     };
   }
+  if (ROOT_COUNTRY_SLUGS.has(first)) return null;
+
+  const tokens = activeSchoolDetailUrlPattern().split("/").filter(Boolean);
+  if (tokens.length !== normalized.length) return null;
+  const indexOf = (token: string) => tokens.indexOf(`{${token}}`);
+  const countryIndex = indexOf("country");
+  const stateIndex = indexOf("state");
+  const cityIndex = indexOf("city");
+  if (countryIndex === -1 || stateIndex === -1 || cityIndex === -1) return null;
+  const localityIndex = indexOf("locality");
   return {
-    localitySlug: null as string | null,
-    citySlug: toSeoSlug(normalized[1] ?? ""),
-    stateSlug: toSeoSlug(normalized[2] ?? ""),
-    countrySlug: toSeoSlug(normalized[3] ?? ""),
+    localitySlug: localityIndex === -1 ? null : toSeoSlug(normalized[localityIndex] ?? ""),
+    citySlug: toSeoSlug(normalized[cityIndex] ?? ""),
+    stateSlug: toSeoSlug(normalized[stateIndex] ?? ""),
+    countrySlug: toSeoSlug(normalized[countryIndex] ?? ""),
   };
 }
 

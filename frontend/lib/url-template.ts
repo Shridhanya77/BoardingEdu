@@ -1,14 +1,17 @@
 import { loadPublicWebsiteConfig } from "@/lib/cms-metadata";
-import { canonicalSchoolSlug, toSeoSlug, withTrailingSlash } from "@/lib/seo-slugs";
+import {
+  canonicalSchoolSlug,
+  DEFAULT_SCHOOL_DETAIL_URL_PATTERN,
+  toSeoSlug,
+  withTrailingSlash,
+} from "@/lib/seo-slugs";
 import type { WebsiteConfiguration } from "@/lib/api";
-
-const DEFAULT_SCHOOL_DETAIL = "/{country}/{state}/{city}/{slug}/";
 
 export function schoolDetailPatternFromConfig(config: WebsiteConfiguration | null): string {
   const rows = config?.url_templates as Array<{ key?: string; pattern?: string }> | undefined;
   const match = rows?.find((row) => row.key === "school_detail");
   const pattern = match?.pattern?.trim();
-  return pattern || DEFAULT_SCHOOL_DETAIL;
+  return pattern || DEFAULT_SCHOOL_DETAIL_URL_PATTERN;
 }
 
 export function pathFromUrlTemplate(
