@@ -14,7 +14,7 @@ from django.db.models import (
 from django.db.models.functions import Coalesce
 from django.utils import timezone
 
-from .models import School
+from .models import FeaturedPromotion, School
 
 
 def public_school_queryset(queryset=None):
@@ -26,8 +26,8 @@ def featured_visibility_q(relation=""):
     """Schools that should appear in the public featured placement.
 
     A school with no promotion record stays featured when ``is_featured`` is
-    set. A promotion record is shown only while it is active and inside its
-    optional start and end dates, even if the boolean flag is stale.
+    set. A promotion must have its independent featured placement enabled and
+    be inside its optional date window.
     """
 
     def field(name):
@@ -37,6 +37,8 @@ def featured_visibility_q(relation=""):
     promotion = field("featured_promotion")
     window = (
         Q(**{f"{promotion}__is_active": True})
+        & Q(**{f"{promotion}__featured_placement_enabled": True})
+        & Q(**{f"{promotion}__homepage_featured_enabled": True})
         & (
             Q(**{f"{promotion}__starts_on__isnull": True})
             | Q(**{f"{promotion}__starts_on__lte": today})
@@ -48,6 +50,79 @@ def featured_visibility_q(relation=""):
     )
     legacy = Q(**{field("is_featured"): True}) & Q(**{f"{promotion}__isnull": True})
     return legacy | window
+
+
+def promotion_placement_q(placement, relation=""):
+    def field(name):
+        return f"{relation}__{name}" if relation else name
+
+    promotion = field("featured_promotion")
+    active_window = (
+        Q(**{f"{promotion}__is_active": True})
+        & (
+            Q(**{f"{promotion}__starts_on__isnull": True})
+            | Q(**{f"{promotion}__starts_on__lte": timezone.localdate()})
+        )
+        & (
+            Q(**{f"{promotion}__ends_on__isnull": True})
+            | Q(**{f"{promotion}__ends_on__gte": timezone.localdate()})
+        )
+    )
+    placements = {
+        FeaturedPromotion.PLACEMENT_HOMEPAGE_FEATURED: Q(
+            **{
+                f"{promotion}__featured_placement_enabled": True,
+                f"{promotion}__homepage_featured_enabled": True,
+            }
+        ),
+        FeaturedPromotion.PLACEMENT_SCHOOL_LISTING: (
+            Q(
+                **{
+                    f"{promotion}__featured_placement_enabled": True,
+                    f"{promotion}__listing_pages_enabled": True,
+                }
+            )
+            | Q(
+                **{
+                    f"{promotion}__sponsored_placement_enabled": True,
+                    f"{promotion}__listing_pages_enabled": True,
+                }
+            )
+        ),
+        FeaturedPromotion.PLACEMENT_PROMOTIONAL_BANNER: Q(
+            **{f"{promotion}__promotional_banner_enabled": True}
+        )
+        & (
+            Q(**{f"{promotion}__featured_placement_enabled": True})
+            | Q(**{f"{promotion}__sponsored_placement_enabled": True})
+        ),
+        FeaturedPromotion.PLACEMENT_SPONSORED_SECTION: Q(
+            **{
+                f"{promotion}__sponsored_placement_enabled": True,
+                f"{promotion}__sponsored_section_enabled": True,
+            }
+        ),
+        FeaturedPromotion.PLACEMENT_SEARCH_RESULTS: Q(
+            **{
+                f"{promotion}__sponsored_placement_enabled": True,
+                f"{promotion}__search_results_enabled": True,
+            }
+        ),
+    }
+    return active_window & placements.get(placement, Q(pk__in=[]))
+
+
+def sponsored_visibility_q(relation=""):
+    return (
+        promotion_placement_q(
+            FeaturedPromotion.PLACEMENT_SPONSORED_SECTION,
+            relation,
+        )
+        | promotion_placement_q(
+            FeaturedPromotion.PLACEMENT_SEARCH_RESULTS,
+            relation,
+        )
+    )
 
 
 def home_school_categories(school_type):

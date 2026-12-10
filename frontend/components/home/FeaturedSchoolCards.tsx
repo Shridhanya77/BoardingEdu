@@ -4,7 +4,7 @@ import { ArrowRight, CheckCircle2, MapPin } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { createPortal } from "react-dom";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { schools as schoolApi, type SchoolListItem } from "@/lib/api";
 import { schoolProfilePathFromSlugs, schoolTypeLabel } from "@/lib/seo-slugs";
 import { schoolEnquiryPath } from "@/lib/school-urls";
@@ -45,7 +45,11 @@ function FeaturedSchoolCover({ school }: { school: SchoolListItem }) {
 
   return (
     <div className="featured-card__cover">
-      {school.is_featured && <span className="featured-card__tag">Featured</span>}
+      {school.promotion?.show_sponsored_badge ? (
+        <span className="featured-card__tag">{school.promotion.label_display}</span>
+      ) : school.is_featured ? (
+        <span className="featured-card__tag">Featured</span>
+      ) : null}
       {photo && !photoFailed ? (
         <span className="featured-card__photo-frame">
           <Image
@@ -122,12 +126,119 @@ function FeaturedSchoolPreview({ school }: { school: SchoolListItem }) {
   );
 }
 
+function FeaturedSchoolCard({
+  school,
+  keyPrefix,
+  promotionPlacement,
+  setPreviewSchool,
+}: {
+  school: SchoolListItem;
+  keyPrefix: string;
+  promotionPlacement?: "HOMEPAGE_FEATURED" | "SCHOOL_LISTING" | "SPONSORED_SECTION";
+  setPreviewSchool: (school: SchoolListItem | null) => void;
+}) {
+  const cardRef = useRef<HTMLElement | null>(null);
+  const promotion = school.promotion;
+  const boards = boardsAffiliatedLabel(school.boards_detail) || "Board on request";
+  const fee = formatFee(school.annual_fee);
+  const location = [school.city_name, school.state_name].filter(Boolean).join(", ");
+  const types = Array.from(new Set(
+    school.school_types_detail
+      .map((type) => schoolTypeLabel(type.type_code, type.slug, type.type_name))
+      .filter(Boolean),
+  ));
+
+  useEffect(() => {
+    const card = cardRef.current;
+    if (
+      keyPrefix === "b-"
+      || !promotionPlacement
+      || !card
+      || !promotion
+      || typeof IntersectionObserver === "undefined"
+    ) {
+      return;
+    }
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) {
+        observer.disconnect();
+        schoolApi.trackPromotionReach(school.school_id, promotionPlacement).catch((reason: unknown) => {
+          console.error("Could not record this featured promotional reach.", reason);
+        });
+      }
+    }, { threshold: 0.25 });
+    observer.observe(card);
+    return () => observer.disconnect();
+  }, [keyPrefix, promotion, promotionPlacement, school.school_id]);
+
+  return (
+    <article
+      ref={cardRef}
+      className="featured-card featured-card--compact"
+      key={`${keyPrefix}${school.school_id}`}
+      onMouseEnter={() => setPreviewSchool(school)}
+      onMouseLeave={() => setPreviewSchool(null)}
+      onFocus={() => setPreviewSchool(school)}
+      onBlur={(event) => {
+        const nextTarget = event.relatedTarget;
+        if (!(nextTarget instanceof Node) || !event.currentTarget.contains(nextTarget)) {
+          setPreviewSchool(null);
+        }
+      }}
+    >
+      <Link
+        className="featured-card__details"
+        href={schoolHref(school)}
+        onClick={() => {
+          schoolApi.trackEngagement(school.school_id, "LISTING_CLICK").catch((reason: unknown) => {
+            console.error("Could not record this school listing click.", reason);
+          });
+        }}
+      >
+        <FeaturedSchoolCover school={school} />
+        <h3>{school.school_name}</h3>
+        <p className="featured-card__types" aria-label={`School type: ${types.join(", ")}`}>
+          {types.map((type) => <span key={type}>{type}</span>)}
+        </p>
+        <p className="featured-card__place">
+          <MapPin size={13} />
+          {location || "Location not listed"}
+        </p>
+        <p className="featured-card__meta">{[boards, fee].filter(Boolean).join(" · ")}</p>
+        <span className="featured-card__rating">
+          {school.verification_status?.toLowerCase() === "verified" && (
+            <><CheckCircle2 size={12} /> Verified</>
+          )}
+        </span>
+      </Link>
+      <div className="featured-card__actions">
+        <Link
+          className="featured-card__cta"
+          href={schoolHref(school)}
+          onClick={() => {
+            schoolApi.trackEngagement(school.school_id, "LISTING_CLICK").catch((reason: unknown) => {
+              console.error("Could not record this school listing click.", reason);
+            });
+          }}
+        >
+          View school <ArrowRight size={14} aria-hidden />
+        </Link>
+        <Link className="featured-card__enquiry" href={schoolEnquiryHref(school)}>
+          Enquire
+        </Link>
+      </div>
+    </article>
+  );
+}
+
 export default function FeaturedSchoolCards({
   schools,
   keyPrefix = "",
+  promotionPlacement,
 }: {
   schools: SchoolListItem[];
   keyPrefix?: string;
+  promotionPlacement?: "HOMEPAGE_FEATURED" | "SCHOOL_LISTING" | "SPONSORED_SECTION";
 }) {
   const [previewSchool, setPreviewSchool] = useState<SchoolListItem | null>(null);
   const [portalReady, setPortalReady] = useState(false);
@@ -137,74 +248,15 @@ export default function FeaturedSchoolCards({
   return (
     <>
       <div className="featured-cards">
-        {schools.map((school) => {
-          const boards = boardsAffiliatedLabel(school.boards_detail) || "Board on request";
-          const fee = formatFee(school.annual_fee);
-          const location = [school.city_name, school.state_name].filter(Boolean).join(", ");
-          const types = Array.from(new Set(
-            school.school_types_detail
-              .map((type) => schoolTypeLabel(type.type_code, type.slug, type.type_name))
-              .filter(Boolean),
-          ));
-
-          return (
-            <article
-              className="featured-card featured-card--compact"
-              key={`${keyPrefix}${school.school_id}`}
-              onMouseEnter={() => setPreviewSchool(school)}
-              onMouseLeave={() => setPreviewSchool(null)}
-              onFocus={() => setPreviewSchool(school)}
-              onBlur={(event) => {
-                const nextTarget = event.relatedTarget;
-                if (!(nextTarget instanceof Node) || !event.currentTarget.contains(nextTarget)) {
-                  setPreviewSchool(null);
-                }
-              }}
-            >
-              <Link
-                className="featured-card__details"
-                href={schoolHref(school)}
-                onClick={() => {
-                  schoolApi.trackEngagement(school.school_id, "LISTING_CLICK").catch((reason: unknown) => {
-                    console.error("Could not record this school listing click.", reason);
-                  });
-                }}
-              >
-                <FeaturedSchoolCover school={school} />
-                <h3>{school.school_name}</h3>
-                <p className="featured-card__types" aria-label={`School type: ${types.join(", ")}`}>
-                  {types.map((type) => <span key={type}>{type}</span>)}
-                </p>
-                <p className="featured-card__place">
-                  <MapPin size={13} />
-                  {location || "Location not listed"}
-                </p>
-                <p className="featured-card__meta">{[boards, fee].filter(Boolean).join(" · ")}</p>
-                <span className="featured-card__rating">
-                  {school.verification_status?.toLowerCase() === "verified" && (
-                    <><CheckCircle2 size={12} /> Verified</>
-                  )}
-                </span>
-              </Link>
-              <div className="featured-card__actions">
-                <Link
-                  className="featured-card__cta"
-                  href={schoolHref(school)}
-                  onClick={() => {
-                    schoolApi.trackEngagement(school.school_id, "LISTING_CLICK").catch((reason: unknown) => {
-                      console.error("Could not record this school listing click.", reason);
-                    });
-                  }}
-                >
-                  View school <ArrowRight size={14} aria-hidden />
-                </Link>
-                <Link className="featured-card__enquiry" href={schoolEnquiryHref(school)}>
-                  Enquire
-                </Link>
-              </div>
-            </article>
-          );
-        })}
+        {schools.map((school) => (
+          <FeaturedSchoolCard
+            key={`${keyPrefix}${school.school_id}`}
+            school={school}
+            keyPrefix={keyPrefix}
+            promotionPlacement={promotionPlacement}
+            setPreviewSchool={setPreviewSchool}
+          />
+        ))}
       </div>
       {portalReady && previewSchool && createPortal(
         <FeaturedSchoolPreview school={previewSchool} />,

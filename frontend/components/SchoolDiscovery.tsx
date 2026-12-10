@@ -29,7 +29,7 @@ import {
 import Image from "next/image";
 import Link from "next/link";
 import dynamic from "next/dynamic";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import type { CSSProperties, FormEvent, ReactNode } from "react";
 import {
@@ -434,6 +434,7 @@ function SchoolCard({
   className?: string;
   style?: CSSProperties;
 }) {
+  const promotionReachRef = useRef<HTMLElement | null>(null);
   const {
     comparedSchools,
     limitReached,
@@ -455,8 +456,33 @@ function SchoolCard({
   const logoImage = publicSchoolImageUrl(school.school_logo_url || "");
   const initials = (school.short_name || school.school_name).slice(0, 2).toUpperCase();
 
+  useEffect(() => {
+    const promotion = school.promotion;
+    const card = promotionReachRef.current;
+    if (
+      !card
+      || !promotion
+      || !promotion.listing_pages_enabled
+      || (!promotion.featured_placement_enabled && !promotion.sponsored_placement_enabled)
+      || typeof IntersectionObserver === "undefined"
+    ) {
+      return;
+    }
+
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) {
+        observer.disconnect();
+        schools.trackPromotionReach(school.school_id, "SCHOOL_LISTING").catch((reason: unknown) => {
+          console.error("Could not record this promotional listing reach.", reason);
+        });
+      }
+    }, { threshold: 0.25 });
+    observer.observe(card);
+    return () => observer.disconnect();
+  }, [school.school_id, school.promotion]);
+
   return (
-    <article className={`school-card${className ? ` ${className}` : ""}`} style={style}>
+    <article ref={promotionReachRef} className={`school-card${className ? ` ${className}` : ""}`} style={style}>
       <Link
         className="school-card__cover-link"
         href={href}
@@ -529,8 +555,8 @@ function SchoolCard({
                   Verified
                 </span>
               )}
-              {school.promotion?.label === "SPONSORED" && (
-                <span className="school-sponsored-badge">Sponsored</span>
+              {school.promotion?.show_sponsored_badge && (
+                <span className="school-sponsored-badge">{school.promotion.label_display}</span>
               )}
 
               {school.established_year && (
@@ -628,33 +654,33 @@ type Breadcrumb = { name: string; url: string };
 type PlaceHighlight = { label: string; href: string; kind: "state" | "city" | "locality" };
 const finderScrollStorageKey = "boardingeu:finder-scroll-path";
 
-function TopBoardingSchools({
-  category,
-  boardName,
-  boardingSchools,
-  daySchools,
+function RankedSchoolsTable({
+  heading,
+  eyebrow,
+  description,
+  schools,
   loading,
   error,
+  showAnnualFee = false,
 }: {
-  category: HomeSchoolCategory;
-  boardName: string | null;
-  boardingSchools: SchoolListItem[];
-  daySchools: SchoolListItem[];
+  heading: string;
+  eyebrow: string;
+  description: string;
+  schools: SchoolListItem[];
   loading: boolean;
   error: string | null;
+  showAnnualFee?: boolean;
 }) {
-  const schools = category === "residential-school" ? boardingSchools : daySchools;
+  const headingId = useId();
   const websiteConfig = useWebsiteConfig();
   const profileUrlPattern = schoolDetailUrlPattern(websiteConfig);
 
   return (
-    <aside className="top-boarding-schools" aria-labelledby="top-boarding-schools-heading" tabIndex={0}>
+    <aside className="top-boarding-schools" aria-labelledby={headingId} tabIndex={0}>
       <div className="top-boarding-schools__heading">
-        <span className="section-eyebrow">POPULAR SCHOOLS</span>
-        <h2 id="top-boarding-schools-heading">
-          Top 10{boardName ? ` ${boardName}` : ""}{" "}
-          {category === "residential-school" ? "boarding" : "day"} schools
-        </h2>
+        <span className="section-eyebrow">{eyebrow}</span>
+        <h2 id={headingId}>{heading}</h2>
+        <p>{description}</p>
       </div>
       {loading ? (
         <PanelRowsSkeleton rows={4} label="Loading schools" />
@@ -663,19 +689,115 @@ function TopBoardingSchools({
           {error}
         </p>
       ) : schools.length ? (
-        <ul>
-          {schools.map((school) => (
-            <li key={school.school_id}>
-              <Link href={schoolHref(school, profileUrlPattern)}>{school.school_name}</Link>
-            </li>
-          ))}
-        </ul>
+        <div
+          className="top-boarding-schools__table-wrap"
+          role="region"
+          aria-label={heading}
+          tabIndex={0}
+        >
+          <table>
+            <caption className="sr-only">{heading}</caption>
+            <thead>
+              <tr>
+                <th scope="col">Rank</th>
+                <th scope="col">School</th>
+                <th scope="col">Location</th>
+                <th scope="col">Rating</th>
+                {showAnnualFee && <th scope="col">Annual fee</th>}
+              </tr>
+            </thead>
+            <tbody>
+              {schools.map((school, index) => (
+                <tr key={school.school_id}>
+                  <td className="top-boarding-schools__rank">{index + 1}</td>
+                  <th scope="row" className="top-boarding-schools__school">
+                    <Link href={schoolHref(school, profileUrlPattern)}>
+                      <span className="top-boarding-schools__logo" aria-hidden="true">
+                        {school.school_logo_url ? (
+                          <Image
+                            src={publicSchoolImageUrl(school.school_logo_url)}
+                            alt=""
+                            width={30}
+                            height={30}
+                            unoptimized
+                            onError={(event) => {
+                              event.currentTarget.style.visibility = "hidden";
+                            }}
+                          />
+                        ) : (
+                          <span>{(school.short_name || school.school_name).slice(0, 2).toUpperCase()}</span>
+                        )}
+                      </span>
+                      <span>{school.school_name}</span>
+                    </Link>
+                  </th>
+                  <td>{[school.city_name, school.state_name].filter(Boolean).join(", ") || "Location not listed"}</td>
+                  <td className="top-boarding-schools__rating">
+                    {school.average_rating == null ? (
+                      <span>Not rated</span>
+                    ) : (
+                      <span aria-label={`${school.average_rating.toFixed(1)} out of 5 from ${school.review_count} published reviews`}>
+                        <Star size={12} fill="currentColor" aria-hidden="true" />
+                        {school.average_rating.toFixed(1)}
+                        <small>({school.review_count})</small>
+                      </span>
+                    )}
+                  </td>
+                  {showAnnualFee && <td>{listingFeeLabel(school.annual_fee) || "Not listed"}</td>}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       ) : (
         <p className="top-boarding-schools__status" role="status">
-          Top {category === "residential-school" ? "boarding" : "day"} schools will appear as listings are available.
+          Schools will appear as listings are available.
         </p>
       )}
     </aside>
+  );
+}
+
+function ListingCityTable({
+  cities,
+}: {
+  cities: Array<{ city: CityListItem; href: string }>;
+}) {
+  if (!cities.length) return null;
+
+  return (
+    <section className="top-boarding-schools listing-city-table" aria-labelledby="listing-city-table-heading">
+      <div className="top-boarding-schools__heading">
+        <span className="section-eyebrow">EXPLORE BY CITY</span>
+        <h2 id="listing-city-table-heading">Schools in popular cities</h2>
+        <p>Browse school listings in nearby cities, ordered by the number of active schools.</p>
+      </div>
+      <div className="top-boarding-schools__table-wrap" role="region" aria-label="Popular school cities" tabIndex={0}>
+        <table>
+          <caption className="sr-only">Cities ranked by active school listings</caption>
+          <thead>
+            <tr>
+              <th scope="col">Rank</th>
+              <th scope="col">City</th>
+              <th scope="col">State</th>
+              <th scope="col">Schools</th>
+            </tr>
+          </thead>
+          <tbody>
+            {cities.map(({ city, href }, index) => (
+              <tr key={city.city_id}>
+                <td className="top-boarding-schools__rank">{index + 1}</td>
+                <th scope="row" className="top-boarding-schools__school">
+                  <Link href={href}>{city.city_name}</Link>
+                </th>
+                <td>{city.state_name}</td>
+                <td>{city.schools_count ?? 0}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
   );
 }
 
@@ -1053,7 +1175,10 @@ export default function SchoolDiscovery({ initialFilter, relatedSearches, breadc
   const [retryCount, setRetryCount] = useState(0);
   const [featuredSchools, setFeaturedSchools] = useState<SchoolListItem[]>([]);
   const [featuredDisplaySchools, setFeaturedDisplaySchools] = useState<SchoolListItem[]>([]);
-  const featuredBannerSchools = featuredDisplaySchools;
+  const [sponsoredSchools, setSponsoredSchools] = useState<SchoolListItem[]>([]);
+  const featuredBannerSchools = featuredDisplaySchools.filter(
+    (school) => !school.promotion || school.promotion.promotional_banner_enabled,
+  );
   const featuredCardSchools = featuredDisplaySchools;
   const displayTopBoardingSchools = useMemo(
     () => uniqueSchoolsById(topBoardingSchools).slice(0, 10),
@@ -1067,6 +1192,10 @@ export default function SchoolDiscovery({ initialFilter, relatedSearches, breadc
     ? displayTopBoardingSchools
     : displayTopDaySchools;
   const listingPopularSchools = topPickSchools.slice(0, 3);
+  const [reviewedSchools, setReviewedSchools] = useState<SchoolListItem[]>([]);
+  const [affordableSchools, setAffordableSchools] = useState<SchoolListItem[]>([]);
+  const [listingRankingsLoading, setListingRankingsLoading] = useState(false);
+  const [listingRankingsError, setListingRankingsError] = useState<string | null>(null);
   const comparisonSchools = useMemo(() => {
     const seen = new Set<string>();
     const schools: SchoolListItem[] = [];
@@ -1088,6 +1217,7 @@ export default function SchoolDiscovery({ initialFilter, relatedSearches, breadc
   const activeCountryId = geoCountry || initialFilter?.country || "";
   const activeStateId = geoState || initialFilter?.state || "";
   const activeCityId = geoCity || initialFilter?.city || "";
+  const initialLocation = initialFilter?.location;
   const indiaCountryCity = cities.find((city) =>
     toSeoSlug(city.country_slug ?? city.country_name) === "india",
   );
@@ -1358,6 +1488,108 @@ export default function SchoolDiscovery({ initialFilter, relatedSearches, breadc
     schoolTypesLoaded,
   ]);
   useEffect(() => {
+    if (isHomePage || !schoolTypesLoaded) {
+      setReviewedSchools([]);
+      setAffordableSchools([]);
+      setListingRankingsError(null);
+      setListingRankingsLoading(false);
+      return;
+    }
+
+    const schoolTypeIds = topSchoolsCategory === "residential-school"
+      ? boardingSchoolTypeIds
+      : daySchoolTypeIds;
+    if (!schoolTypeIds.length || requiresIndiaRegion) {
+      setReviewedSchools([]);
+      setAffordableSchools([]);
+      setListingRankingsError(null);
+      setListingRankingsLoading(false);
+      return;
+    }
+
+    const regionalStateIds = geoRegion
+      ? [...new Set(cities
+          .filter((city) =>
+            city.country_id === regionCountryId &&
+            indiaRegionForState(city.state_name, city.state_slug)?.id === geoRegion,
+          )
+          .map((city) => city.state_id))]
+      : [];
+    if (geoRegion && citiesLoading) return;
+    if (geoRegion && !regionalStateIds.length) {
+      setReviewedSchools([]);
+      setAffordableSchools([]);
+      setListingRankingsLoading(false);
+      return;
+    }
+
+    let cancelled = false;
+    setListingRankingsLoading(true);
+    setListingRankingsError(null);
+    const sharedFilters: SchoolFilters = {
+      status: true,
+      page_size: 10,
+      country: geoRegion ? undefined : activeCountryId || undefined,
+      state: activeStateId || undefined,
+      city: activeCityId || undefined,
+      location: geoLocation || initialLocation || undefined,
+      location_group: geoRegion
+        ? [`${regionCountryId}|${regionalStateIds.join(",")}`]
+        : undefined,
+      board: topSchoolsBoardId ? [topSchoolsBoardId] : undefined,
+      search: search || undefined,
+      min_fee: feeMin,
+      max_fee: feeMax,
+      gender,
+      school_type: schoolTypeIds,
+    };
+
+    Promise.all([
+      schools.list({ ...sharedFilters, ordering: "-review_count" }),
+      schools.list({ ...sharedFilters, ordering: "annual_fee" }),
+    ]).then(([reviewResponse, feeResponse]) => {
+      if (!cancelled) {
+        setReviewedSchools(uniqueSchoolsById(reviewResponse.results).slice(0, 10));
+        setAffordableSchools(uniqueSchoolsById(feeResponse.results).slice(0, 10));
+      }
+    }).catch((reason: unknown) => {
+      if (!cancelled) {
+        setReviewedSchools([]);
+        setAffordableSchools([]);
+        setListingRankingsError(
+          reason instanceof Error ? reason.message : "Additional school rankings are temporarily unavailable.",
+        );
+      }
+    }).finally(() => {
+      if (!cancelled) setListingRankingsLoading(false);
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    activeCountryId,
+    activeStateId,
+    activeCityId,
+    boardingSchoolTypeIds,
+    cities,
+    citiesLoading,
+    daySchoolTypeIds,
+    feeMax,
+    feeMin,
+    gender,
+    geoLocation,
+    geoRegion,
+    initialLocation,
+    isHomePage,
+    regionCountryId,
+    requiresIndiaRegion,
+    search,
+    schoolTypesLoaded,
+    topSchoolsBoardId,
+    topSchoolsCategory,
+  ]);
+  useEffect(() => {
     if (!selectedState) return;
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
@@ -1420,7 +1652,6 @@ export default function SchoolDiscovery({ initialFilter, relatedSearches, breadc
   const initialCountry = initialFilter?.country;
   const initialState = initialFilter?.state;
   const initialCity = initialFilter?.city;
-  const initialLocation = initialFilter?.location;
   const initialSchoolTypeKey = initialFilter?.schoolTypes?.join(",") ?? "";
   const initialBoardKey = initialFilter?.boardIds?.join(",") ?? "";
   const initialHomeCategory = initialFilter?.homeCategory;
@@ -1524,6 +1755,7 @@ export default function SchoolDiscovery({ initialFilter, relatedSearches, breadc
     : homeCategory === "residential-school"
       ? "boarding schools and day boarding schools"
       : null;
+  const isStateLanding = Boolean(activeStateId && !activeCityId && !geoLocation);
   const listingDescription = listingFamilyTypes
     ? `Browse ${listingFamilyTypes} in ${listingPlaceLabel}. Compare fees, boards, and facilities.`
     : `Browse ${listingSubject} in ${listingPlaceLabel}. Compare fees, boards, and facilities.`;
@@ -1605,6 +1837,47 @@ export default function SchoolDiscovery({ initialFilter, relatedSearches, breadc
           left.city_name.localeCompare(right.city_name),
       );
   }, [cities]);
+  const listingCityHighlights = useMemo(() => {
+    const selectedCity = cities.find((city) => city.city_id === activeCityId);
+    return rankedCities
+      .filter((city) => {
+        if (!city.status) return false;
+        if (activeCityId) {
+          return city.city_id !== activeCityId && city.state_id === selectedCity?.state_id;
+        }
+        if (activeStateId) return city.state_id === activeStateId;
+        if (geoRegion) {
+          return city.country_id === regionCountryId &&
+            indiaRegionForState(city.state_name, city.state_slug)?.id === geoRegion;
+        }
+        if (activeCountryId) return city.country_id === activeCountryId;
+        return true;
+      })
+      .sort((left, right) =>
+        (right.schools_count ?? 0) - (left.schools_count ?? 0) ||
+        left.city_name.localeCompare(right.city_name),
+      )
+      .slice(0, 10)
+      .map((city) => ({
+        city,
+        href: placeListing({
+          countrySlug: city.country_slug ?? city.country_name,
+          stateSlug: city.state_slug ?? city.state_name,
+          citySlug: city.slug,
+          category: topSchoolsCategory,
+        }),
+      }));
+  }, [
+    activeCityId,
+    activeCountryId,
+    activeStateId,
+    cities,
+    geoRegion,
+    placeListing,
+    rankedCities,
+    regionCountryId,
+    topSchoolsCategory,
+  ]);
   const cityCards = useMemo(() => rankedCities.slice(0, 8), [rankedCities]);
   /**
    * Concrete ways to widen a search that returned nothing, derived from the filters
@@ -2309,6 +2582,35 @@ export default function SchoolDiscovery({ initialFilter, relatedSearches, breadc
       cancelled = true;
     };
   }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!isHomePage) {
+      setSponsoredSchools([]);
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    schools.list({
+      promotion_placement: "SPONSORED_SECTION",
+      ordering: "-average_rating",
+      page_size: 8,
+      status: true,
+    })
+      .then((response) => {
+        if (!cancelled) setSponsoredSchools(response.results);
+      })
+      .catch((reason: unknown) => {
+        if (!cancelled) {
+          console.error("Could not load sponsored school placements.", reason);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isHomePage]);
 
 
   useEffect(() => {
@@ -3237,6 +3539,24 @@ export default function SchoolDiscovery({ initialFilter, relatedSearches, breadc
       {isHomePage && !featuredLoading && featuredBannerSchools.length > 0 && (
         <FeaturedPromoBanner schools={featuredBannerSchools} />
       )}
+      {isHomePage && sponsoredSchools.length > 0 && (
+        <section
+          className="home-section home-section--featured"
+          aria-labelledby="sponsored-schools-heading"
+        >
+          <div className="home-section__heading">
+            <div>
+              <div className="section-eyebrow">SPONSORED</div>
+              <h2 id="sponsored-schools-heading">Sponsored schools</h2>
+            </div>
+          </div>
+          <FeaturedSchoolMarquee
+            schools={sponsoredSchools}
+            label="Sponsored schools"
+            promotionPlacement="SPONSORED_SECTION"
+          />
+        </section>
+      )}
       {!isHomePage && !featuredLoading && featuredBannerSchools.length > 0 && (
         <>
           <FeaturedPromoBanner schools={featuredBannerSchools} />
@@ -3256,6 +3576,7 @@ export default function SchoolDiscovery({ initialFilter, relatedSearches, breadc
             <FeaturedSchoolMarquee
               schools={featuredCardSchools}
               label={`Featured schools${listingPlaceLabel ? ` in ${listingPlaceLabel}` : ""}`}
+              promotionPlacement="SCHOOL_LISTING"
             />
           </section>
         </>
@@ -3859,7 +4180,11 @@ export default function SchoolDiscovery({ initialFilter, relatedSearches, breadc
               {featuredError}
             </div>
           ) : featuredCardSchools.length > 0 ? (
-            <FeaturedSchoolMarquee schools={featuredCardSchools} label="Featured schools" />
+            <FeaturedSchoolMarquee
+              schools={featuredCardSchools}
+              label="Featured schools"
+              promotionPlacement="HOMEPAGE_FEATURED"
+            />
           ) : (
             <EmptyState
               className="be-empty--compact"
@@ -4105,7 +4430,11 @@ export default function SchoolDiscovery({ initialFilter, relatedSearches, breadc
               <p>
                 {listingPopularSchools.length ? (
                   <>
-                    {listingDescription} Popular schools matching these filters include{" "}
+                    {listingDescription}{" "}
+                    {isStateLanding && totalCount > 0 && (
+                      <>The current filters match {totalCount} listings in this state. </>
+                    )}
+                    Popular schools matching these filters include{" "}
                     {listingPopularSchools.map((school, index) => (
                       <span key={school.school_id}>
                         {index > 0 && (index === listingPopularSchools.length - 1 ? " and " : ", ")}
@@ -4516,11 +4845,7 @@ export default function SchoolDiscovery({ initialFilter, relatedSearches, breadc
 
             {!error && displayResults.length > 0 && schoolView !== "map" && (
               <div
-                className={`school-list school-list--${schoolView} school-list--listing${
-                  schoolView === "grid" && !isHomePage
-                    ? " school-list--listing-with-top-picks"
-                    : ""
-                }`}
+                className={`school-list school-list--${schoolView} school-list--listing`}
               >
                 {(schoolView === "grid" && isHomePage ? displayResults.slice(0, 7) : displayResults).map((school) => (
                   <SchoolCard
@@ -4530,12 +4855,12 @@ export default function SchoolDiscovery({ initialFilter, relatedSearches, breadc
                     selectedSchoolTypes={schoolType}
                   />
                 ))}
-                {schoolView === "grid" && (
-                  <TopBoardingSchools
-                    category={topSchoolsCategory}
-                    boardName={selectedTopBoardName ?? null}
-                    boardingSchools={displayTopBoardingSchools}
-                    daySchools={displayTopDaySchools}
+                {schoolView === "grid" && isHomePage && (
+                  <RankedSchoolsTable
+                    heading={`Top 10${selectedTopBoardName ? ` ${selectedTopBoardName}` : ""} ${topSchoolsCategory === "residential-school" ? "boarding" : "day"} schools in ${listingPlaceLabel}`}
+                    eyebrow="POPULAR SCHOOLS"
+                    description="Ranked by recent engagement, with verified published reviews included as a quality signal."
+                    schools={topPickSchools}
                     loading={topBoardingSchoolsLoading}
                     error={topBoardingSchoolsError}
                   />
@@ -4552,12 +4877,12 @@ export default function SchoolDiscovery({ initialFilter, relatedSearches, breadc
                   ))}
               </div>
             )}
-            {(schoolView === "list" || error || displayResults.length === 0) && (
-              <TopBoardingSchools
-                category={topSchoolsCategory}
-                boardName={selectedTopBoardName ?? null}
-                boardingSchools={displayTopBoardingSchools}
-                daySchools={displayTopDaySchools}
+            {isHomePage && (schoolView === "list" || error || displayResults.length === 0) && (
+              <RankedSchoolsTable
+                heading={`Top 10${selectedTopBoardName ? ` ${selectedTopBoardName}` : ""} ${topSchoolsCategory === "residential-school" ? "boarding" : "day"} schools in ${listingPlaceLabel}`}
+                eyebrow="POPULAR SCHOOLS"
+                description="Ranked by recent engagement, with verified published reviews included as a quality signal."
+                schools={topPickSchools}
                 loading={topBoardingSchoolsLoading}
                 error={topBoardingSchoolsError}
               />
@@ -4587,6 +4912,41 @@ export default function SchoolDiscovery({ initialFilter, relatedSearches, breadc
               />
             )}
           </section>
+        )}
+
+        {!isHomePage && schoolView !== "map" && (
+          <div className="listing-discovery-tables">
+            {(topBoardingSchoolsLoading || topPickSchools.length > 0 || topBoardingSchoolsError) && (
+              <RankedSchoolsTable
+                heading={`Top 10${selectedTopBoardName ? ` ${selectedTopBoardName}` : ""} ${topSchoolsCategory === "residential-school" ? "boarding" : "day"} schools in ${listingPlaceLabel}`}
+                eyebrow="POPULAR SCHOOLS"
+                description="Ranked by recent engagement, with verified published reviews included as a quality signal."
+                schools={topPickSchools}
+                loading={topBoardingSchoolsLoading}
+                error={topBoardingSchoolsError}
+              />
+            )}
+            <div className="listing-discovery-tables__rankings">
+              <RankedSchoolsTable
+                heading="Most reviewed schools"
+                eyebrow="PARENT REVIEWS"
+                description="Schools are ranked by their actual published review counts."
+                schools={reviewedSchools}
+                loading={listingRankingsLoading}
+                error={listingRankingsError}
+              />
+              <RankedSchoolsTable
+                heading="Most affordable schools"
+                eyebrow="SCHOOL FEES"
+                description="Schools with the lowest listed annual fees appear first."
+                schools={affordableSchools}
+                loading={listingRankingsLoading}
+                error={listingRankingsError}
+                showAnnualFee
+              />
+            </div>
+            <ListingCityTable cities={listingCityHighlights} />
+          </div>
         )}
 
         {guidesError && isHomePage && (

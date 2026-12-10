@@ -195,15 +195,28 @@ export default function SiteFooterSeo({
           const stateOpen = openStates[stateKey];
           return (
             <div key={stateKey} className="footer-state-item">
-              <button
-                type="button"
-                className="footer-state-toggle"
-                onClick={() => toggleState(stateKey)}
-                aria-expanded={stateOpen}
-              >
-                <span>{state.name}</span>
-                <ChevronDown size={14} className={`footer-chevron ${stateOpen ? "is-open" : ""}`} />
-              </button>
+              <div className="footer-state-heading">
+                <Link
+                  className="footer-state-link"
+                  aria-label={`Schools in ${state.name}: ${cat.label}`}
+                  href={categoryHref(
+                    cat,
+                    { countrySlug: state.countrySlug, stateSlug: state.stateSlug },
+                    listingSlugs,
+                  )}
+                >
+                  {state.name}
+                </Link>
+                <button
+                  type="button"
+                  className="footer-state-toggle"
+                  onClick={() => toggleState(stateKey)}
+                  aria-label={`${stateOpen ? "Hide" : "Show"} cities in ${state.name}`}
+                  aria-expanded={stateOpen}
+                >
+                  <ChevronDown size={14} className={`footer-chevron ${stateOpen ? "is-open" : ""}`} />
+                </button>
+              </div>
               {stateOpen && (
                 <ul className="footer-city-list">
                   {state.cities.slice(0, TOP_CITY_LIMIT).map((city) => (

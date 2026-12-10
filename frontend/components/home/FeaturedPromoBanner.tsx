@@ -34,7 +34,9 @@ export default function FeaturedPromoBanner({
 }) {
   const [index, setIndex] = useState(0);
   const [imageFailed, setImageFailed] = useState(false);
-  const [paused, setPaused] = useState(false);
+  const [isHovered, setIsHovered] = useState(false);
+  const [isFocusWithin, setIsFocusWithin] = useState(false);
+  const paused = isHovered || isFocusWithin;
   const count = schools.length;
   const school = schools[Math.min(index, Math.max(count - 1, 0))];
 
@@ -55,6 +57,13 @@ export default function FeaturedPromoBanner({
     }, 5000);
     return () => window.clearInterval(timer);
   }, [count, paused]);
+
+  useEffect(() => {
+    if (!school?.promotion?.promotional_banner_enabled) return;
+    schoolApi.trackPromotionReach(school.school_id, "PROMOTIONAL_BANNER").catch((reason: unknown) => {
+      console.error("Could not record this promotional banner reach.", reason);
+    });
+  }, [school?.school_id, school?.promotion?.promotional_banner_enabled]);
 
   if (!school) return null;
 
@@ -80,10 +89,15 @@ export default function FeaturedPromoBanner({
     <section
       className="promo-banner"
       aria-label="Featured schools"
-      onMouseEnter={() => setPaused(true)}
-      onMouseLeave={() => setPaused(false)}
-      onFocus={() => setPaused(true)}
-      onBlur={() => setPaused(false)}
+      onMouseEnter={() => setIsHovered(true)}
+      onMouseLeave={() => setIsHovered(false)}
+      onFocus={() => setIsFocusWithin(true)}
+      onBlur={(event) => {
+        const nextTarget = event.relatedTarget;
+        if (!(nextTarget instanceof Node) || !event.currentTarget.contains(nextTarget)) {
+          setIsFocusWithin(false);
+        }
+      }}
     >
       <div className="promo-banner__frame">
         <div className="promo-banner__visual">

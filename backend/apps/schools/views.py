@@ -32,12 +32,14 @@ from .models import (
     SchoolPopularity,
     SchoolEngagement,
     SchoolViewCountBaseline,
+    FeaturedPromotion,
 )
 from .slug_utils import seo_slug
 from .services import SchoolVerificationError, set_school_verification_status
 from .profile_changes import submit_school_profile_changes
 from .querysets import (
     annual_fee_subquery as _shared_annual_fee_subquery,
+    promotion_placement_q,
     public_school_queryset,
     school_type_ids_for_home_category,
 )
@@ -144,6 +146,11 @@ class SchoolFilter(django_filters.FilterSet):
         queryset=SchoolType.objects.all(),
     )
     is_featured = django_filters.BooleanFilter(method='filter_is_featured')
+    is_sponsored = django_filters.BooleanFilter(method='filter_is_sponsored')
+    promotion_placement = django_filters.ChoiceFilter(
+        choices=FeaturedPromotion.PLACEMENT_CHOICES,
+        method='filter_promotion_placement',
+    )
     min_fee = django_filters.NumberFilter(method='filter_min_fee')
     max_fee = django_filters.NumberFilter(method='filter_max_fee')
 
@@ -151,7 +158,8 @@ class SchoolFilter(django_filters.FilterSet):
         model = School
         fields = [
             'country', 'state', 'city', 'location',
-            'gender', 'status', 'verification_status', 'boarding_required', 'is_featured',
+            'gender', 'status', 'verification_status', 'boarding_required',
+            'is_featured', 'is_sponsored', 'promotion_placement',
         ]
 
     def filter_home_category(self, queryset, name, value):
@@ -164,16 +172,16 @@ class SchoolFilter(django_filters.FilterSet):
         from .querysets import featured_visibility_q
 
         featured = featured_visibility_q()
-        queryset = queryset.filter(featured) if value else queryset.exclude(featured)
-        if value:
-            queryset = queryset.annotate(
-                featured_priority=Coalesce(
-                    "featured_promotion__priority",
-                    Value(0),
-                    output_field=BigIntegerField(),
-                )
-            ).order_by("-featured_priority", "school_name", "school_id")
-        return queryset
+        return queryset.filter(featured) if value else queryset.exclude(featured)
+
+    def filter_is_sponsored(self, queryset, name, value):
+        from .querysets import sponsored_visibility_q
+
+        sponsored = sponsored_visibility_q()
+        return queryset.filter(sponsored) if value else queryset.exclude(sponsored)
+
+    def filter_promotion_placement(self, queryset, name, value):
+        return queryset.filter(promotion_placement_q(value))
 
     def filter_country(self, queryset, name, country):
         # Keep the denormalized school geography FKs consistent with the hierarchy.
@@ -462,6 +470,7 @@ class SchoolViewSet(ReadWriteModelViewSet):
     filterset_fields = [
         'country', 'state', 'city', 'location',
         'gender', 'status', 'verification_status', 'boarding_required', 'is_featured',
+        'is_sponsored', 'promotion_placement',
     ]
     search_fields = [
         'school_code', 'school_name', 'short_name', 'slug',
@@ -536,9 +545,41 @@ class SchoolViewSet(ReadWriteModelViewSet):
 
     def filter_queryset(self, queryset):
         queryset = super().filter_queryset(queryset)
-        if self.request.query_params.get('is_featured', '').lower() == 'true':
-            ordering = queryset.query.order_by or ('school_name', 'school_id')
-            queryset = queryset.order_by('-featured_priority', *ordering)
+        is_featured = self.request.query_params.get('is_featured', '').lower() == 'true'
+        is_sponsored = self.request.query_params.get('is_sponsored', '').lower() == 'true'
+        promotion_placement = self.request.query_params.get('promotion_placement')
+        if self.action == "list":
+            placement = promotion_placement or (
+                FeaturedPromotion.PLACEMENT_SEARCH_RESULTS
+                if self.request.query_params.get("search", "").strip()
+                else FeaturedPromotion.PLACEMENT_SCHOOL_LISTING
+            )
+            ordering = queryset.query.order_by or ("school_name", "school_id")
+            queryset = queryset.annotate(
+                promotion_placement_priority=Case(
+                    When(promotion_placement_q(placement), then=Value(1)),
+                    default=Value(0),
+                    output_field=IntegerField(),
+                ),
+                featured_priority=Coalesce(
+                    "featured_promotion__priority",
+                    Value(0),
+                    output_field=BigIntegerField(),
+                )
+            ).order_by(
+                "-promotion_placement_priority",
+                "-featured_priority",
+                *ordering,
+            )
+        elif is_featured or is_sponsored or promotion_placement:
+            ordering = queryset.query.order_by or ("school_name", "school_id")
+            queryset = queryset.annotate(
+                featured_priority=Coalesce(
+                    "featured_promotion__priority",
+                    Value(0),
+                    output_field=BigIntegerField(),
+                )
+            ).order_by("-featured_priority", *ordering)
         return queryset
 
     def get_permissions(self):

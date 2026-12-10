@@ -2,7 +2,15 @@
 
 import { useEffect, useState } from "react";
 import { BadgeCheck, Loader2, ShieldX } from "lucide-react";
-import { API_BASE, dashboards, reviews as reviewApi, setSchoolVerification, type ReviewListItem } from "@/lib/api";
+import Image from "next/image";
+import {
+  API_BASE,
+  dashboards,
+  reviews as reviewApi,
+  setSchoolVerification,
+  type ReviewListItem,
+  type SchoolEngagementManagementRecord,
+} from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import {
   DashboardPanel,
@@ -21,6 +29,12 @@ export default function AdminDashboardPage() {
   const [pendingReviews, setPendingReviews] = useState<ReviewListItem[]>([]);
   const [reviewError, setReviewError] = useState<string | null>(null);
   const [busyReview, setBusyReview] = useState<string | null>(null);
+  const [engagementRows, setEngagementRows] = useState<SchoolEngagementManagementRecord[]>([]);
+  const [engagementError, setEngagementError] = useState<string | null>(null);
+  const [engagementLoaded, setEngagementLoaded] = useState(false);
+  const [engagementPage, setEngagementPage] = useState(1);
+  const [engagementHasNext, setEngagementHasNext] = useState(false);
+  const [engagementCount, setEngagementCount] = useState(0);
 
   async function loadPendingReviews() {
     setReviewError(null);
@@ -35,6 +49,25 @@ export default function AdminDashboardPage() {
   useEffect(() => {
     if (user?.role === "SUPER_ADMIN") void loadPendingReviews();
   }, [user?.role]);
+
+  useEffect(() => {
+    if (user?.role !== "SUPER_ADMIN") return;
+    setEngagementLoaded(false);
+    dashboards.engagementManagement(engagementPage)
+      .then((page) => {
+        setEngagementRows(page.results);
+        setEngagementHasNext(Boolean(page.next));
+        setEngagementCount(page.count ?? 0);
+      })
+      .catch((reason: unknown) => {
+        setEngagementError(
+          reason instanceof Error ? reason.message : "Engagement statistics could not be loaded.",
+        );
+      })
+      .finally(() => {
+        setEngagementLoaded(true);
+      });
+  }, [engagementPage, user?.role]);
 
   async function decideReview(reviewId: string, decision: "approve" | "reject") {
     setBusyReview(reviewId);
@@ -125,6 +158,123 @@ export default function AdminDashboardPage() {
               Open Django Website Control Center
             </a>
           </p>
+        </DashboardPanel>
+      )}
+
+      {user?.role === "SUPER_ADMIN" && (
+        <DashboardPanel
+          title="Engagement & Reputation Management"
+          subtitle="Actual reviews and views stay separate from sponsored campaign reach and targets."
+        >
+          <div className="dash-pills">
+            {[
+              ["Review moderation", "reviews/review"],
+              ["Review reports", "reviews/reviewreport"],
+              ["Review history", "reviews/reviewmoderationevent"],
+              ["Review-count audit", "reviews/reviewcountaudit"],
+              ["Promotion campaigns", "schools/featuredpromotion"],
+              ["Promotion packages", "schools/promotionpackage"],
+              ["Promotion history", "schools/featuredpromotionhistory"],
+              ["Tracked engagement", "schools/schoolengagement"],
+              ["View-count audit", "schools/schoolviewcountaudit"],
+            ].map(([label, model]) => (
+              <a
+                className="dash-pill"
+                href={`${new URL(API_BASE).origin}/admin/${model}/`}
+                key={label}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                {label}
+              </a>
+            ))}
+          </div>
+          {engagementError && <p className="dash-state dash-state--error" role="alert">{engagementError}</p>}
+          {!engagementError && !engagementLoaded && (
+            <p className="dash-state">Loading school engagement statistics…</p>
+          )}
+          {engagementLoaded && engagementRows.length === 0 && (
+            <p className="dash-state">No school engagement statistics are available.</p>
+          )}
+          {engagementRows.length > 0 && (
+            <>
+              <div className="dash-table-wrap">
+                <table className="dash-table">
+                  <thead>
+                    <tr>
+                      <th>School</th>
+                      <th>Tracked / imported / total verified views</th>
+                      <th>Approved / verified reviews</th>
+                      <th>Rating</th>
+                      <th>Pending / rejected / reported</th>
+                      <th>Daily / weekly / monthly views</th>
+                      <th>Last viewed</th>
+                      <th>Campaign reach / target</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {engagementRows.map((school) => (
+                      <tr key={school.school_id}>
+                        <td>
+                          <span style={{ alignItems: "center", display: "inline-flex", gap: "8px" }}>
+                            {school.school_logo_url ? (
+                              <Image
+                                src={school.school_logo_url}
+                                alt=""
+                                width={32}
+                                height={32}
+                                unoptimized
+                                style={{ borderRadius: "50%", objectFit: "cover" }}
+                              />
+                            ) : null}
+                            {school.school_name}
+                          </span>
+                        </td>
+                        <td>
+                          {school.actual_tracked_views.toLocaleString()} /{" "}
+                          {school.historical_imported_views.toLocaleString()} /{" "}
+                          {school.total_verified_views.toLocaleString()}
+                        </td>
+                        <td>{school.published_reviews} / {school.verified_reviews}</td>
+                        <td>{school.average_rating?.toFixed(2) ?? "—"}</td>
+                        <td>{school.pending_reviews} / {school.rejected_reviews} / {school.reported_reviews}</td>
+                        <td>{school.daily_views} / {school.weekly_views} / {school.monthly_views}</td>
+                        <td>
+                          {school.last_viewed
+                            ? new Date(school.last_viewed).toLocaleDateString()
+                            : "—"}
+                        </td>
+                        <td>
+                          {school.promotion
+                            ? `${school.promotion.reach_count.toLocaleString()} / ${school.promotion.reach_target.toLocaleString()}`
+                            : "—"}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <div className="dash-table__actions" aria-label="Engagement results pagination">
+                <span>Page {engagementPage} · {engagementCount.toLocaleString()} schools</span>
+                <button
+                  className="dash-action"
+                  type="button"
+                  disabled={engagementPage === 1}
+                  onClick={() => setEngagementPage((page) => Math.max(1, page - 1))}
+                >
+                  Previous
+                </button>
+                <button
+                  className="dash-action"
+                  type="button"
+                  disabled={!engagementHasNext}
+                  onClick={() => setEngagementPage((page) => page + 1)}
+                >
+                  Next
+                </button>
+              </div>
+            </>
+          )}
         </DashboardPanel>
       )}
 

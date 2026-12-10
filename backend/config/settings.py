@@ -584,6 +584,10 @@ CELERY_BEAT_SCHEDULE = {
         "task": "apps.schools.tasks.refresh_school_popularity",
         "schedule": crontab(minute=0),
     },
+    "deactivate-expired-school-promotions": {
+        "task": "apps.schools.tasks.deactivate_expired_promotions",
+        "schedule": crontab(minute=15),
+    },
     "saved-search-alerts": {
         "task": "apps.notifications.tasks.deliver_saved_search_alerts",
         "schedule": crontab(hour="*/6"),

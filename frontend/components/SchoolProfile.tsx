@@ -418,8 +418,8 @@ export default async function SchoolProfile({
             <div>
               <div className="school-detail__eyebrow">
                 {school.is_featured && <span className="featured-badge">FEATURED</span>}
-                {school.promotion?.label === "SPONSORED" && (
-                  <span className="school-sponsored-badge">Sponsored</span>
+                {school.promotion?.show_sponsored_badge && (
+                  <span className="school-sponsored-badge">{school.promotion.label_display}</span>
                 )}
                 {school.verification_status.toLowerCase() === "verified" && (
                   <span className="verified-tag"><CheckCircle2 size={14} /> Verified</span>
@@ -762,8 +762,8 @@ export default async function SchoolProfile({
                         </span>
                         <span className="school-detail-recommendation__body">
                           <strong>{item.school_name}</strong>
-                          {item.promotion?.label === "SPONSORED" && (
-                            <span className="school-sponsored-badge">Sponsored</span>
+                          {item.promotion?.show_sponsored_badge && (
+                            <span className="school-sponsored-badge">{item.promotion.label_display}</span>
                           )}
                           <span>{[item.city_name, item.state_name].filter(Boolean).join(", ")}</span>
                           <span className="school-detail-recommendation__views">

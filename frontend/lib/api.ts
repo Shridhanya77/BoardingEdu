@@ -344,13 +344,21 @@ export const users = {
 
 // ---------- Schools ----------
 export type SchoolPromotion = {
-  label: "FEATURED" | "SPONSORED";
+  label: "FEATURED" | "SPONSORED" | "FEATURED_PARTNER" | "PROMOTED_SCHOOL";
   label_display: string;
   heading: string;
   description: string;
   highlights: string[];
   banner_url: string;
   priority: number;
+  show_sponsored_badge: boolean;
+  featured_placement_enabled: boolean;
+  sponsored_placement_enabled: boolean;
+  homepage_featured_enabled: boolean;
+  listing_pages_enabled: boolean;
+  promotional_banner_enabled: boolean;
+  sponsored_section_enabled: boolean;
+  search_results_enabled: boolean;
 };
 
 export type SchoolListItem = {
@@ -411,6 +419,36 @@ export type PaginatedResponse<T> = {
   next: string | null;
   previous: string | null;
   results: T[];
+};
+export type SchoolEngagementManagementRecord = {
+  school_id: string;
+  school_name: string;
+  school_logo_url: string | null;
+  actual_tracked_views: number;
+  historical_imported_views: number;
+  total_verified_views: number;
+  daily_views: number;
+  weekly_views: number;
+  monthly_views: number;
+  last_viewed: string | null;
+  average_rating: number | null;
+  published_reviews: number;
+  verified_reviews: number;
+  pending_reviews: number;
+  rejected_reviews: number;
+  reported_reviews: number;
+  promotion: {
+    campaign_id: string;
+    campaign_name: string;
+    package_name: string;
+    reach_target: number;
+    reach_count: number;
+    payment_status: string;
+    label: string;
+    is_active: boolean;
+    starts_on: string | null;
+    ends_on: string | null;
+  } | null;
 };
 export type CountryListItem = {
   country_id: string;
@@ -486,6 +524,13 @@ export type SchoolFilters = {
   gender?: "COED" | "BOYS" | "GIRLS";
   status?: boolean;
   is_featured?: boolean;
+  is_sponsored?: boolean;
+  promotion_placement?:
+    | "HOMEPAGE_FEATURED"
+    | "SCHOOL_LISTING"
+    | "PROMOTIONAL_BANNER"
+    | "SPONSORED_SECTION"
+    | "SEARCH_RESULTS";
   page?: number;
   page_size?: number;
   ordering?:
@@ -672,6 +717,16 @@ export const schools = {
     request<{ recorded: boolean }>("/schools/engagement/", {
       method: "POST",
       body: JSON.stringify({ school_id: schoolId, event_type: eventType }),
+      headers: engagementSessionHeaders(),
+      keepalive: true,
+    }),
+  trackPromotionReach: (
+    schoolId: string,
+    placement: NonNullable<SchoolFilters["promotion_placement"]>,
+  ) =>
+    request<{ recorded: boolean }>("/schools/engagement/promotion-reach/", {
+      method: "POST",
+      body: JSON.stringify({ school_id: schoolId, placement }),
       headers: engagementSessionHeaders(),
       keepalive: true,
     }),
@@ -1951,6 +2006,10 @@ export type StaffAdminDashboardData = {
 };
 
 export const dashboards = {
+  engagementManagement: (page = 1) =>
+    authRequest<PaginatedResponse<SchoolEngagementManagementRecord>>(
+      `/schools/engagement/management/?page=${page}`,
+    ),
   school: (months?: 3 | 6 | 12) =>
     authRequest<SchoolDashboardData>(
       `/dashboards/school/${months ? `?months=${months}` : ""}`,

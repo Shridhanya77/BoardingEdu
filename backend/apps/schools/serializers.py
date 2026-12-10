@@ -63,6 +63,14 @@ def featured_promotion_payload(school, request):
         "highlights": highlights,
         "banner_url": rewrite_school_media_url(promotion.banner_url, request) if promotion.banner_url else "",
         "priority": promotion.priority,
+        "show_sponsored_badge": promotion.sponsored_badge_enabled,
+        "featured_placement_enabled": promotion.featured_placement_enabled,
+        "sponsored_placement_enabled": promotion.sponsored_placement_enabled,
+        "homepage_featured_enabled": promotion.homepage_featured_enabled,
+        "listing_pages_enabled": promotion.listing_pages_enabled,
+        "promotional_banner_enabled": promotion.promotional_banner_enabled,
+        "sponsored_section_enabled": promotion.sponsored_section_enabled,
+        "search_results_enabled": promotion.search_results_enabled,
     }
 from .seo import school_seo_keywords
 

@@ -14,6 +14,7 @@ from .engagement_views import (
     SchoolEngagementView,
     SchoolEngagementManagementView,
     SchoolViewCountBaselineCorrectionView,
+    PromotionReachView,
 )
 
 app_name = 'schools'
@@ -40,5 +41,10 @@ urlpatterns = [
         name='engagement-baseline-correction',
     ),
     path('engagement/', SchoolEngagementView.as_view(), name='school-engagement'),
+    path(
+        'engagement/promotion-reach/',
+        PromotionReachView.as_view(),
+        name='school-promotion-reach',
+    ),
     path('', include(router.urls)),
 ]

@@ -8,17 +8,27 @@ import FeaturedSchoolCards from "./FeaturedSchoolCards";
 export function FeaturedSchoolMarquee({
   schools,
   label = "Featured schools",
+  promotionPlacement,
 }: {
   schools: SchoolListItem[];
   label?: string;
+  promotionPlacement?: "HOMEPAGE_FEATURED" | "SCHOOL_LISTING" | "SPONSORED_SECTION";
 }) {
   if (!schools.length) return null;
   return (
     <div className="featured-marquee" role="region" aria-label={label} tabIndex={0}>
       <div className="featured-marquee__track">
-        <FeaturedSchoolCards schools={schools} keyPrefix="a-" />
+        <FeaturedSchoolCards
+          schools={schools}
+          keyPrefix="a-"
+          promotionPlacement={promotionPlacement}
+        />
         <div className="featured-marquee__copy" aria-hidden="true" inert>
-          <FeaturedSchoolCards schools={schools} keyPrefix="b-" />
+          <FeaturedSchoolCards
+            schools={schools}
+            keyPrefix="b-"
+            promotionPlacement={promotionPlacement}
+          />
         </div>
       </div>
     </div>
@@ -28,9 +38,11 @@ export function FeaturedSchoolMarquee({
 export default function FeaturedSchoolCarousel({
   schools,
   label = "Featured schools",
+  promotionPlacement,
 }: {
   schools: SchoolListItem[];
   label?: string;
+  promotionPlacement?: "HOMEPAGE_FEATURED" | "SCHOOL_LISTING" | "SPONSORED_SECTION";
 }) {
   const viewportRef = useRef<HTMLDivElement>(null);
 
@@ -68,7 +80,7 @@ export default function FeaturedSchoolCarousel({
         </button>
       </div>
       <div className="featured-school-carousel__viewport" ref={viewportRef} tabIndex={0} role="region" aria-label={label}>
-        <FeaturedSchoolCards schools={schools} />
+        <FeaturedSchoolCards schools={schools} promotionPlacement={promotionPlacement} />
       </div>
     </div>
   );

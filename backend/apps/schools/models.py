@@ -261,6 +261,26 @@ class School(models.Model):
         return f"{self.school_code} - {self.school_name}"
 
 
+class PromotionPackage(models.Model):
+    package_id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    package_code = models.SlugField(max_length=60, unique=True)
+    package_name = models.CharField(max_length=120, unique=True)
+    description = models.TextField(blank=True)
+    default_reach_target = models.PositiveBigIntegerField(default=0)
+    is_active = models.BooleanField(default=True, db_index=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "school_promotion_packages"
+        ordering = ["package_name"]
+        verbose_name = "School promotion package"
+        verbose_name_plural = "School promotion packages"
+
+    def __str__(self):
+        return self.package_name
+
+
 class FeaturedPromotion(models.Model):
     """Platform-wide promotional placement for one published school.
 
@@ -270,9 +290,25 @@ class FeaturedPromotion(models.Model):
 
     LABEL_FEATURED = "FEATURED"
     LABEL_SPONSORED = "SPONSORED"
+    LABEL_FEATURED_PARTNER = "FEATURED_PARTNER"
+    LABEL_PROMOTED_SCHOOL = "PROMOTED_SCHOOL"
     LABEL_CHOICES = [
         (LABEL_FEATURED, "Featured"),
         (LABEL_SPONSORED, "Sponsored"),
+        (LABEL_FEATURED_PARTNER, "Featured Partner"),
+        (LABEL_PROMOTED_SCHOOL, "Promoted School"),
+    ]
+    PLACEMENT_HOMEPAGE_FEATURED = "HOMEPAGE_FEATURED"
+    PLACEMENT_SCHOOL_LISTING = "SCHOOL_LISTING"
+    PLACEMENT_PROMOTIONAL_BANNER = "PROMOTIONAL_BANNER"
+    PLACEMENT_SPONSORED_SECTION = "SPONSORED_SECTION"
+    PLACEMENT_SEARCH_RESULTS = "SEARCH_RESULTS"
+    PLACEMENT_CHOICES = [
+        (PLACEMENT_HOMEPAGE_FEATURED, "Homepage featured schools"),
+        (PLACEMENT_SCHOOL_LISTING, "School listing pages"),
+        (PLACEMENT_PROMOTIONAL_BANNER, "Promotional banners"),
+        (PLACEMENT_SPONSORED_SECTION, "Sponsored school sections"),
+        (PLACEMENT_SEARCH_RESULTS, "Search results"),
     ]
     PAYMENT_UNRECORDED = "UNRECORDED"
     PAYMENT_PENDING = "PENDING"
@@ -294,7 +330,20 @@ class FeaturedPromotion(models.Model):
         related_name="featured_promotion",
         db_column="school_id",
     )
+    package = models.ForeignKey(
+        PromotionPackage,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="promotions",
+    )
     campaign_name = models.CharField(max_length=120, blank=True)
+    reach_target = models.PositiveBigIntegerField(default=0)
+    reach_count = models.PositiveBigIntegerField(default=0, editable=False)
+    campaign_notes = models.TextField(
+        blank=True,
+        help_text="Internal campaign notes; never shown on public school pages.",
+    )
     payment_status = models.CharField(
         max_length=20,
         choices=PAYMENT_STATUS_CHOICES,
@@ -320,8 +369,16 @@ class FeaturedPromotion(models.Model):
     priority = models.PositiveIntegerField(
         default=0,
         db_index=True,
-        help_text="Higher numbers are shown first.",
+        help_text="Priority within a configured promotional placement; does not affect organic popularity.",
     )
+    featured_placement_enabled = models.BooleanField(default=True)
+    sponsored_placement_enabled = models.BooleanField(default=False)
+    homepage_featured_enabled = models.BooleanField(default=True)
+    listing_pages_enabled = models.BooleanField(default=True)
+    promotional_banner_enabled = models.BooleanField(default=True)
+    sponsored_section_enabled = models.BooleanField(default=True)
+    search_results_enabled = models.BooleanField(default=True)
+    sponsored_badge_enabled = models.BooleanField(default=True)
     is_active = models.BooleanField(default=True, db_index=True)
     starts_on = models.DateField(null=True, blank=True)
     ends_on = models.DateField(null=True, blank=True)
@@ -352,8 +409,60 @@ class FeaturedPromotion(models.Model):
             return False
         return True
 
+    def supports_placement(self, placement):
+        if not self.is_publicly_active():
+            return False
+        if placement == self.PLACEMENT_HOMEPAGE_FEATURED:
+            return self.featured_placement_enabled and self.homepage_featured_enabled
+        if placement == self.PLACEMENT_SCHOOL_LISTING:
+            return self.listing_pages_enabled and (
+                self.featured_placement_enabled or self.sponsored_placement_enabled
+            )
+        if placement == self.PLACEMENT_PROMOTIONAL_BANNER:
+            return self.promotional_banner_enabled and (
+                self.featured_placement_enabled or self.sponsored_placement_enabled
+            )
+        if placement == self.PLACEMENT_SPONSORED_SECTION:
+            return self.sponsored_placement_enabled and self.sponsored_section_enabled
+        if placement == self.PLACEMENT_SEARCH_RESULTS:
+            return self.sponsored_placement_enabled and self.search_results_enabled
+        return False
+
     def sync_school_featured_flag(self):
-        School.objects.filter(pk=self.school_id).update(is_featured=self.is_publicly_active())
+        School.objects.filter(pk=self.school_id).update(
+            is_featured=(
+                self.featured_placement_enabled
+                and self.homepage_featured_enabled
+                and self.is_publicly_active()
+            )
+        )
+
+    def configuration_snapshot(self):
+        return {
+            "campaign_name": self.campaign_name,
+            "package_id": str(self.package_id) if self.package_id else None,
+            "package_name": self.package.package_name if self.package_id else "",
+            "reach_target": self.reach_target,
+            "campaign_notes": self.campaign_notes,
+            "payment_status": self.payment_status,
+            "heading": self.heading,
+            "banner_url": self.banner_url,
+            "description": self.description,
+            "highlights": self.highlights,
+            "label": self.label,
+            "priority": self.priority,
+            "featured_placement_enabled": self.featured_placement_enabled,
+            "sponsored_placement_enabled": self.sponsored_placement_enabled,
+            "homepage_featured_enabled": self.homepage_featured_enabled,
+            "listing_pages_enabled": self.listing_pages_enabled,
+            "promotional_banner_enabled": self.promotional_banner_enabled,
+            "sponsored_section_enabled": self.sponsored_section_enabled,
+            "search_results_enabled": self.search_results_enabled,
+            "sponsored_badge_enabled": self.sponsored_badge_enabled,
+            "is_active": self.is_active,
+            "starts_on": self.starts_on.isoformat() if self.starts_on else None,
+            "ends_on": self.ends_on.isoformat() if self.ends_on else None,
+        }
 
     def save(self, *args, **kwargs):
         self.clean()
@@ -381,7 +490,17 @@ class FeaturedPromotionHistory(models.Model):
         on_delete=models.PROTECT,
         related_name="promotion_history",
     )
+    package = models.ForeignKey(
+        PromotionPackage,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="promotion_history",
+    )
+    package_name = models.CharField(max_length=120, blank=True)
     campaign_name = models.CharField(max_length=120, blank=True)
+    reach_target = models.PositiveBigIntegerField(default=0)
+    campaign_notes = models.TextField(blank=True)
     heading = models.CharField(max_length=120, blank=True)
     description = models.CharField(max_length=280, blank=True)
     highlights = models.TextField(blank=True)
@@ -392,9 +511,19 @@ class FeaturedPromotionHistory(models.Model):
         choices=FeaturedPromotion.PAYMENT_STATUS_CHOICES,
     )
     priority = models.PositiveIntegerField(default=0)
+    featured_placement_enabled = models.BooleanField(default=True)
+    sponsored_placement_enabled = models.BooleanField(default=False)
+    homepage_featured_enabled = models.BooleanField(default=True)
+    listing_pages_enabled = models.BooleanField(default=True)
+    promotional_banner_enabled = models.BooleanField(default=True)
+    sponsored_section_enabled = models.BooleanField(default=True)
+    search_results_enabled = models.BooleanField(default=True)
+    sponsored_badge_enabled = models.BooleanField(default=True)
     is_active = models.BooleanField(default=True)
     starts_on = models.DateField(null=True, blank=True)
     ends_on = models.DateField(null=True, blank=True)
+    previous_configuration = models.JSONField(default=dict, blank=True)
+    new_configuration = models.JSONField(default=dict, blank=True)
     recorded_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.SET_NULL,
@@ -407,6 +536,35 @@ class FeaturedPromotionHistory(models.Model):
     class Meta:
         db_table = "featured_promotion_history"
         ordering = ["-recorded_at"]
+
+
+class FeaturedPromotionReachIdentity(models.Model):
+    promotion = models.ForeignKey(
+        FeaturedPromotion,
+        on_delete=models.CASCADE,
+        related_name="reach_identities",
+    )
+    placement = models.CharField(
+        max_length=32,
+        choices=FeaturedPromotion.PLACEMENT_CHOICES,
+    )
+    identity_hash = models.CharField(max_length=64)
+    last_counted_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "featured_promotion_reach_identities"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["promotion", "placement", "identity_hash"],
+                name="feat_promo_reach_identity_uniq",
+            )
+        ]
+        indexes = [
+            models.Index(
+                fields=["promotion", "placement"],
+                name="feat_promo_reach_placement_idx",
+            )
+        ]
 
 
 class SchoolViewCountBaseline(models.Model):

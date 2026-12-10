@@ -7,7 +7,7 @@ from decimal import Decimal
 from django.conf import settings
 from django.core import signing
 from django.db import transaction
-from django.db.models import Avg, Count, Max
+from django.db.models import Avg, Count, F, Max
 from django.utils import timezone
 from django.utils.crypto import salted_hmac
 
@@ -18,6 +18,8 @@ from .models import (
     SchoolEngagementWeight,
     SchoolPopularity,
     SchoolPopularityConfig,
+    FeaturedPromotion,
+    FeaturedPromotionReachIdentity,
     SchoolViewCountAudit,
     SchoolViewCountBaseline,
 )
@@ -36,6 +38,12 @@ PUBLIC_ENGAGEMENT_EVENTS = (
 
 @dataclass(frozen=True)
 class EngagementResult:
+    created: bool
+    visitor_cookie: str | None = None
+
+
+@dataclass(frozen=True)
+class PromotionReachResult:
     created: bool
     visitor_cookie: str | None = None
 
@@ -128,6 +136,42 @@ def record_school_engagement(
         },
     )
     return EngagementResult(created=created, visitor_cookie=visitor_cookie)
+
+
+@transaction.atomic
+def record_promotional_reach(promotion, placement, request, *, occurred_at=None):
+    occurred_at = occurred_at or timezone.now()
+    if not promotion.supports_placement(placement):
+        raise ValueError("This promotion is not active in the requested placement.")
+
+    identity_hash, _, visitor_cookie = _identity_hash(request)
+    identity, created = FeaturedPromotionReachIdentity.objects.get_or_create(
+        promotion=promotion,
+        placement=placement,
+        identity_hash=identity_hash,
+        defaults={"last_counted_at": occurred_at},
+    )
+    if created:
+        FeaturedPromotion.objects.filter(pk=promotion.pk).update(
+            reach_count=F("reach_count") + 1,
+        )
+        return PromotionReachResult(created=True, visitor_cookie=visitor_cookie)
+
+    identity = FeaturedPromotionReachIdentity.objects.select_for_update().get(
+        pk=identity.pk,
+    )
+    if (
+        identity.last_counted_at is not None
+        and identity.last_counted_at > occurred_at - timedelta(hours=24)
+    ):
+        return PromotionReachResult(created=False, visitor_cookie=visitor_cookie)
+
+    identity.last_counted_at = occurred_at
+    identity.save(update_fields=["last_counted_at"])
+    FeaturedPromotion.objects.filter(pk=promotion.pk).update(
+        reach_count=F("reach_count") + 1,
+    )
+    return PromotionReachResult(created=True, visitor_cookie=visitor_cookie)
 
 
 @transaction.atomic

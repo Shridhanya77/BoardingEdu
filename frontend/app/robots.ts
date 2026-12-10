@@ -1,11 +1,9 @@
 import type { MetadataRoute } from "next";
-import { getSitemapPageCount } from "@/lib/sitemap-data";
 import { SITE_URL } from "@/lib/site";
 
 export const dynamic = "force-dynamic";
 
-export default async function robots(): Promise<MetadataRoute.Robots> {
-  const sitemapCount = await getSitemapPageCount();
+export default function robots(): MetadataRoute.Robots {
   return {
     rules: [
       {
@@ -18,12 +16,7 @@ export default async function robots(): Promise<MetadataRoute.Robots> {
         allow: "/",
       },
     ],
-    sitemap: [
-      `${SITE_URL}/sitemap.xml`,
-      ...Array.from({ length: sitemapCount - 1 }, (_, index) =>
-        `${SITE_URL}/sitemaps/${index + 1}.xml`,
-      ),
-    ],
+    sitemap: `${SITE_URL}/sitemap-index.xml`,
     host: SITE_URL,
   };
 }

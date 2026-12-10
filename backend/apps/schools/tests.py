@@ -610,7 +610,7 @@ class FeaturedPromotionAdminPermissionTests(SimpleTestCase):
     def request(user):
         return SimpleNamespace(user=user)
 
-    def test_staff_admin_requires_explicit_promotion_model_permissions(self):
+    def test_staff_admin_is_read_only_even_with_promotion_permissions(self):
         permissions = set()
         staff_user = SimpleNamespace(
             is_authenticated=True,
@@ -627,9 +627,12 @@ class FeaturedPromotionAdminPermissionTests(SimpleTestCase):
         self.assertTrue(self.model_admin.has_module_permission(request))
         self.assertTrue(self.model_admin.has_view_permission(request))
         self.assertFalse(self.model_admin.has_add_permission(request))
+        self.assertFalse(self.model_admin.has_change_permission(request))
 
         permissions.add("schools.add_featuredpromotion")
-        self.assertTrue(self.model_admin.has_add_permission(request))
+        permissions.add("schools.change_featuredpromotion")
+        self.assertFalse(self.model_admin.has_add_permission(request))
+        self.assertFalse(self.model_admin.has_change_permission(request))
 
     def test_school_admin_cannot_manage_platform_promotions(self):
         school_user = SimpleNamespace(
@@ -1014,6 +1017,48 @@ class SchoolClassificationTests(TestCase):
         self.assertEqual(
             [school["school_code"] for school in response.data["results"]],
             ["PROMO-HIGH", "PROMO-LOW"],
+        )
+
+    def test_sponsored_search_placement_is_separate_and_metrics_stay_private(self):
+        ordinary = self.create_school("A-ORDINARY")
+        sponsored = self.create_school("Z-SPONSORED")
+        FeaturedPromotion.objects.create(
+            school=sponsored,
+            label=FeaturedPromotion.LABEL_SPONSORED,
+            sponsored_placement_enabled=True,
+            featured_placement_enabled=False,
+            homepage_featured_enabled=False,
+            search_results_enabled=True,
+            listing_pages_enabled=True,
+            reach_target=500,
+            campaign_notes="Internal-only campaign note",
+            priority=30,
+        )
+
+        response = self.client.get(
+            "/api/schools/schools/",
+            {"search": "School", "status": "true"},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            [school["school_code"] for school in response.data["results"]],
+            ["Z-SPONSORED", "A-ORDINARY"],
+        )
+        public_promotion = response.data["results"][0]["promotion"]
+        self.assertNotIn("reach_target", public_promotion)
+        self.assertNotIn("reach_count", public_promotion)
+        self.assertNotIn("campaign_notes", public_promotion)
+
+        placement_response = self.client.get(
+            "/api/schools/schools/",
+            {
+                "promotion_placement": FeaturedPromotion.PLACEMENT_SEARCH_RESULTS,
+                "status": "true",
+            },
+        )
+        self.assertEqual(
+            [school["school_code"] for school in placement_response.data["results"]],
+            ["Z-SPONSORED"],
         )
 
     def test_type_migration_merges_legacy_full_boarding_school_assignments(self):

@@ -42,14 +42,16 @@ export async function getSitemapEntries(): Promise<MetadataRoute.Sitemap> {
   }
 
   try {
-    const [countryPage, cityPage, boardPage, schoolPage] = await Promise.all([
+    const [countryPage, statePage, cityPage, boardPage, schoolPage] = await Promise.all([
       geography.countries(),
+      geography.states(),
       geography.cities(),
       schools.boards(),
       schools.list({ status: true, ordering: "school_name", page_size: 100 }),
     ]);
-    const [countries, cities, boards, schoolRows] = await Promise.all([
+    const [countries, states, cities, boards, schoolRows] = await Promise.all([
       fetchAllPages(countryPage),
+      fetchAllPages(statePage),
       fetchAllPages(cityPage),
       fetchAllPages(boardPage),
       fetchAllPages(schoolPage, 10_000),
@@ -64,7 +66,21 @@ export async function getSitemapEntries(): Promise<MetadataRoute.Sitemap> {
       });
     }
 
-    const populatedCities = cities.filter((item) => item.status && (item.schools_count ?? 0) > 0);
+    const activeCountryById = new Map(
+      countries
+        .filter((country) => country.status)
+        .map((country) => [country.country_id, country]),
+    );
+    const activeStateIds = new Set(
+      states.filter((state) => state.status).map((state) => state.state_id),
+    );
+    const populatedCities = cities.filter(
+      (item) =>
+        item.status &&
+        (item.schools_count ?? 0) > 0 &&
+        activeStateIds.has(item.state_id) &&
+        activeCountryById.has(item.country_id),
+    );
     for (const city of populatedCities) {
       const country = toSeoSlug(city.country_slug ?? city.country_name);
       const state = toSeoSlug(city.state_slug ?? city.state_name);
@@ -84,15 +100,15 @@ export async function getSitemapEntries(): Promise<MetadataRoute.Sitemap> {
       }
     }
 
-    const states = new Map<string, { country: string; state: string }>();
-    for (const city of populatedCities) {
-      const country = toSeoSlug(city.country_slug ?? city.country_name);
-      const state = toSeoSlug(city.state_slug ?? city.state_name);
-      states.set(`${country}/${state}`, { country, state });
-    }
-    for (const { country, state } of states.values()) {
+    const populatedStateIds = new Set(populatedCities.map((city) => city.state_id));
+    for (const stateRow of states.filter((item) => item.status && populatedStateIds.has(item.state_id))) {
+      const countryRow = activeCountryById.get(stateRow.country_id);
+      if (!countryRow) continue;
+      const country = toSeoSlug(countryRow.slug);
+      const state = toSeoSlug(stateRow.slug);
       entries.push({
         url: loc(`/${country}/${state}`),
+        lastModified: lastModified(stateRow.updated_at),
         changeFrequency: "weekly",
         priority: 0.7,
       });

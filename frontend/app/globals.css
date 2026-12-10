@@ -19680,38 +19680,109 @@ select:focus-visible {
   line-height: 1.5;
 }
 
-.top-boarding-schools ul {
-  margin: 15px 0 0;
-  padding: 0;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 0;
-  list-style: none;
+.top-boarding-schools__table-wrap {
+  max-width: 100%;
+  margin-top: 15px;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
 }
 
-.top-boarding-schools li {
-  min-width: 0;
-  padding: 0;
-  border-top: 1px solid #e4edf2;
+.top-boarding-schools__table-wrap:focus-visible {
+  outline: 2px solid #0b5f8a;
+  outline-offset: 3px;
 }
 
-.top-boarding-schools li a {
-  min-width: 0;
-  padding: 9px 0;
-  display: block;
+.top-boarding-schools table {
+  width: 100%;
+  min-width: 520px;
+  border-collapse: collapse;
   color: #23405a;
   font-size: 12px;
+  text-align: left;
+}
+
+.top-boarding-schools thead th {
+  padding: 8px 7px;
+  border-bottom: 1px solid #d5e1e9;
+  color: #63768a;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.top-boarding-schools tbody td,
+.top-boarding-schools tbody th {
+  padding: 8px 7px;
+  border-bottom: 1px solid #e4edf2;
+  vertical-align: middle;
+}
+
+.top-boarding-schools__rank {
+  width: 36px;
+  color: #63768a;
+  font-weight: 700;
+}
+
+.top-boarding-schools__school {
+  min-width: 155px;
   font-weight: 650;
+}
+
+.top-boarding-schools__school a {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: inherit;
   line-height: 1.4;
-  overflow-wrap: anywhere;
   text-decoration: none;
 }
 
-.top-boarding-schools li a:hover,
-.top-boarding-schools li a:focus-visible {
+.top-boarding-schools__school a:hover,
+.top-boarding-schools__school a:focus-visible {
   color: #a24e11;
   text-decoration: underline;
   text-underline-offset: 3px;
+}
+
+.top-boarding-schools__logo {
+  display: grid;
+  width: 30px;
+  height: 30px;
+  flex: 0 0 30px;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 6px;
+  background: #e7eff5;
+  color: #23405a;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.top-boarding-schools__logo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.top-boarding-schools__rating,
+.top-boarding-schools__rating > span {
+  white-space: nowrap;
+}
+
+.top-boarding-schools__rating > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.top-boarding-schools__rating svg {
+  color: #d78a12;
+}
+
+.top-boarding-schools__rating small {
+  color: #63768a;
+  font-size: 10px;
 }
 
 .school-list--skeleton {
@@ -21908,12 +21979,37 @@ select:focus-visible {
   border-bottom: none;
 }
 
-.footer-state-toggle {
-  width: 100%;
+.footer-state-heading {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
+}
+
+.footer-state-link {
+  flex: 1;
+  min-width: 0;
   padding: 8px 4px;
+  color: #c9d2e3;
+  font-size: 13.5px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+  text-decoration: none;
+}
+
+.footer-state-link:hover,
+.footer-state-link:focus-visible {
+  color: #fff;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.footer-state-toggle {
+  width: auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px;
   background: transparent;
   border: none;
   color: #c9d2e3;
@@ -26859,34 +26955,11 @@ select:focus-visible {
   scrollbar-width: thin;
 }
 
-@media (min-width: 1201px) {
-  .discovery-page--listing .school-list--grid.school-list--listing.school-list--listing-with-top-picks {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-
-  .discovery-page--listing .school-list--listing-with-top-picks > .top-boarding-schools {
-    grid-column: 4;
-    grid-row: 1;
-    align-self: start;
-    max-height: none;
-    overflow: visible;
-    position: static;
-  }
-}
-
 @media (min-width: 768px) and (max-width: 1200px) {
   .discovery-page--listing .school-list--grid.school-list--listing {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
-  .discovery-page--listing .school-list--listing-with-top-picks > .top-boarding-schools {
-    grid-column: 3;
-    grid-row: 1;
-    align-self: start;
-    max-height: none;
-    overflow: visible;
-    position: static;
-  }
 }
 
 @media (max-width: 767px) {
@@ -26894,23 +26967,42 @@ select:focus-visible {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .discovery-page--listing .school-list--grid.school-list--listing > .top-boarding-schools {
-    grid-column: 1 / -1;
-    grid-row: auto;
-    position: static;
-  }
 }
 
-.discovery-page--listing .school-results__scroll > .top-boarding-schools,
-.discovery-page--listing .school-list--listing-with-top-picks > .top-boarding-schools {
+.discovery-page--listing .listing-discovery-tables .top-boarding-schools {
   width: 100%;
-  height: min(360px, calc(100vh - 180px));
-  min-height: 200px;
-  max-height: calc(100vh - 180px);
-  overflow-y: auto;
-  overscroll-behavior: contain;
   position: static;
-  scrollbar-width: thin;
+  height: auto;
+  min-height: 0;
+  max-height: none;
+  overflow: visible;
+}
+
+.listing-discovery-tables {
+  display: grid;
+  gap: 20px;
+  margin: 28px 0 34px;
+}
+
+.listing-discovery-tables__rankings {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 20px;
+}
+
+.listing-city-table {
+  min-width: 0;
+  padding: 18px 15px;
+  background: linear-gradient(160deg, #f1f7fb, #fff 60%);
+  border: 1px solid #dce8f0;
+  border-radius: 15px;
+}
+
+@media (max-width: 900px) {
+  .listing-discovery-tables__rankings {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .discovery-page--listing .school-results__toolbar {
@@ -28399,6 +28491,7 @@ select:focus-visible {
 
 .promo-banner__visual {
   position: relative;
+  min-width: 0;
   min-height: 240px;
   background:
     linear-gradient(160deg, #0b5f8a, #12324d 70%);
@@ -28440,6 +28533,7 @@ select:focus-visible {
 
 .promo-banner__copy {
   display: flex;
+  min-width: 0;
   flex-direction: column;
   justify-content: center;
   gap: 10px;
@@ -28460,6 +28554,7 @@ select:focus-visible {
   color: #12243a;
   font-size: clamp(26px, 3vw, 36px);
   line-height: 1.15;
+  overflow-wrap: anywhere;
 }
 
 .promo-banner__place,
@@ -28879,13 +28974,6 @@ select:focus-visible {
 .discovery-page--listing .school-list--grid.school-list--listing .school-card__actions > .school-card__view {
   grid-column: auto;
   grid-row: auto;
-}
-
-.discovery-page--listing .school-results__scroll > .top-boarding-schools,
-.discovery-page--listing .school-list--listing-with-top-picks > .top-boarding-schools {
-  height: min(220px, calc(100vh - 140px));
-  min-height: 180px;
-  max-height: calc(100vh - 140px);
 }
 
 @media (min-width: 901px) {

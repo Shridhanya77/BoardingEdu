@@ -36,6 +36,7 @@ from .models import (
     SchoolFacility,
     SchoolGrade,
     SchoolFAQ,
+    PromotionPackage,
     FeaturedPromotion,
     SchoolVerificationEvent,
     SchoolProfileChange,
@@ -1307,13 +1308,44 @@ def _is_platform_promotion_admin(user, permission=None):
         return True
     if getattr(user, "role", None) != User.ROLE_STAFF_ADMIN:
         return False
-
-    if permission:
-        return user.has_perm(f"schools.{permission}_featuredpromotion")
-    return any(
-        user.has_perm(f"schools.{action}_featuredpromotion")
-        for action in ("view", "add", "change", "delete")
+    return permission in (None, "view") and user.has_perm(
+        "schools.view_featuredpromotion"
     )
+
+
+@admin.register(PromotionPackage)
+class PromotionPackageAdmin(admin.ModelAdmin):
+    list_display = (
+        "package_name",
+        "package_code",
+        "default_reach_target",
+        "is_active",
+        "updated_at",
+    )
+    list_filter = ("is_active",)
+    search_fields = ("package_name", "package_code", "description")
+    readonly_fields = ("created_at", "updated_at")
+
+    def has_module_permission(self, request):
+        return _is_platform_promotion_admin(request.user)
+
+    def has_view_permission(self, request, obj=None):
+        return _is_platform_promotion_admin(request.user, "view")
+
+    def has_add_permission(self, request):
+        return (
+            request.user.is_superuser
+            or getattr(request.user, "role", None) == User.ROLE_SUPER_ADMIN
+        )
+
+    def has_change_permission(self, request, obj=None):
+        return (
+            request.user.is_superuser
+            or getattr(request.user, "role", None) == User.ROLE_SUPER_ADMIN
+        )
+
+    def has_delete_permission(self, request, obj=None):
+        return False
 
 
 class FeaturedPromotionAdminForm(forms.ModelForm):
@@ -1355,6 +1387,14 @@ class FeaturedPromotionAdminForm(forms.ModelForm):
 
     def clean(self):
         cleaned_data = super().clean()
+        package = cleaned_data.get("package")
+        reach_target = cleaned_data.get("reach_target")
+        if (
+            package
+            and package.pk != self.instance.package_id
+            and not reach_target
+        ):
+            cleaned_data["reach_target"] = package.default_reach_target
         upload = cleaned_data.get("banner_upload")
         starts_on = cleaned_data.get("starts_on")
         ends_on = cleaned_data.get("ends_on")
@@ -1394,20 +1434,30 @@ class FeaturedPromotionAdminForm(forms.ModelForm):
 @admin.register(FeaturedPromotion)
 class FeaturedPromotionAdmin(admin.ModelAdmin):
     form = FeaturedPromotionAdminForm
-    autocomplete_fields = ("school",)
-    list_select_related = ("school", "school__city")
+    autocomplete_fields = ("school", "package")
+    list_select_related = ("school", "school__city", "package")
     list_display = (
         "school",
         "campaign_name",
+        "package",
         "label",
         "payment_status",
         "priority",
+        "reach_target",
+        "reach_count",
         "is_active",
         "starts_on",
         "ends_on",
         "updated_at",
     )
-    list_filter = ("label", "payment_status", "is_active")
+    list_filter = (
+        "label",
+        "payment_status",
+        "is_active",
+        "featured_placement_enabled",
+        "sponsored_placement_enabled",
+        "package",
+    )
     search_fields = (
         "school__school_name",
         "school__school_code",
@@ -1415,7 +1465,12 @@ class FeaturedPromotionAdmin(admin.ModelAdmin):
         "description",
     )
     ordering = ("-priority", "school__school_name")
-    readonly_fields = ("created_at", "updated_at", "banner_preview")
+    readonly_fields = (
+        "created_at",
+        "updated_at",
+        "reach_count",
+        "banner_preview",
+    )
     fieldsets = (
         (
             None,
@@ -1423,6 +1478,9 @@ class FeaturedPromotionAdmin(admin.ModelAdmin):
                 "fields": (
                     "school",
                     "campaign_name",
+                    "package",
+                    "reach_target",
+                    "campaign_notes",
                     "label",
                     "payment_status",
                     "heading",
@@ -1440,6 +1498,14 @@ class FeaturedPromotionAdmin(admin.ModelAdmin):
                 "fields": (
                     "is_active",
                     "priority",
+                    "featured_placement_enabled",
+                    "sponsored_placement_enabled",
+                    "homepage_featured_enabled",
+                    "listing_pages_enabled",
+                    "promotional_banner_enabled",
+                    "sponsored_section_enabled",
+                    "search_results_enabled",
+                    "sponsored_badge_enabled",
                     "starts_on",
                     "ends_on",
                     "created_at",
@@ -1469,10 +1535,21 @@ class FeaturedPromotionAdmin(admin.ModelAdmin):
 
     def save_model(self, request, obj, form, change):
         with transaction.atomic():
+            previous_configuration = {}
+            if change:
+                previous = FeaturedPromotion.objects.select_for_update().get(
+                    pk=obj.pk
+                )
+                previous_configuration = previous.configuration_snapshot()
             super().save_model(request, obj, form, change)
+            new_configuration = obj.configuration_snapshot()
             FeaturedPromotionHistory.objects.create(
                 promotion=obj,
                 school=obj.school,
+                package=obj.package,
+                package_name=obj.package.package_name if obj.package_id else "",
+                reach_target=obj.reach_target,
+                campaign_notes=obj.campaign_notes,
                 campaign_name=obj.campaign_name,
                 heading=obj.heading,
                 description=obj.description,
@@ -1484,6 +1561,8 @@ class FeaturedPromotionAdmin(admin.ModelAdmin):
                 is_active=obj.is_active,
                 starts_on=obj.starts_on,
                 ends_on=obj.ends_on,
+                previous_configuration=previous_configuration,
+                new_configuration=new_configuration,
                 recorded_by=request.user,
             )
 
@@ -1523,9 +1602,12 @@ class FeaturedPromotionAdmin(admin.ModelAdmin):
 
 @admin.register(FeaturedPromotionHistory)
 class FeaturedPromotionHistoryAdmin(admin.ModelAdmin):
+    list_select_related = ("school", "package", "recorded_by")
     list_display = (
         "school",
         "campaign_name",
+        "package_name",
+        "reach_target",
         "label",
         "payment_status",
         "priority",

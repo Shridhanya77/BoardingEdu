@@ -11,8 +11,13 @@ from rest_framework.views import APIView
 
 from apps.reviews.models import Review, ReviewReport
 from apps.users.models import User
-from .engagement import correct_historical_view_baseline
-from .models import School, SchoolEngagement, SchoolViewCountBaseline
+from .engagement import correct_historical_view_baseline, record_promotional_reach
+from .models import (
+    FeaturedPromotion,
+    School,
+    SchoolEngagement,
+    SchoolViewCountBaseline,
+)
 from .engagement import (
     PUBLIC_ENGAGEMENT_EVENTS,
     attach_visitor_cookie,
@@ -62,6 +67,38 @@ class SchoolEngagementView(APIView):
         return attach_visitor_cookie(response, result.visitor_cookie)
 
 
+class PromotionReachInputSerializer(serializers.Serializer):
+    school_id = serializers.UUIDField()
+    placement = serializers.ChoiceField(choices=FeaturedPromotion.PLACEMENT_CHOICES)
+
+
+class PromotionReachView(APIView):
+    permission_classes = [AllowAny]
+    throttle_classes = [SchoolEngagementVisitorThrottle, SchoolEngagementIPThrottle]
+
+    def post(self, request):
+        serializer = PromotionReachInputSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        school = public_school_queryset().filter(
+            pk=serializer.validated_data["school_id"],
+        ).first()
+        if school is None:
+            return Response({"detail": "School not found."}, status=404)
+        promotion = FeaturedPromotion.objects.filter(school=school).first()
+        if promotion is None or not promotion.supports_placement(
+            serializer.validated_data["placement"]
+        ):
+            return Response({"recorded": False})
+
+        result = record_promotional_reach(
+            promotion,
+            serializer.validated_data["placement"],
+            request,
+        )
+        response = Response({"recorded": result.created})
+        return attach_visitor_cookie(response, result.visitor_cookie)
+
+
 class ViewCountCorrectionSerializer(serializers.Serializer):
     corrected_baseline = serializers.IntegerField(min_value=0)
     reason = serializers.CharField(allow_blank=False, trim_whitespace=True)
@@ -84,7 +121,8 @@ class SchoolEngagementManagementView(APIView):
         day_start = local_now.replace(hour=0, minute=0, second=0, microsecond=0)
         week_start = now - timedelta(days=7)
         month_start = now - timedelta(days=30)
-        schools_page = self.pagination_class().paginate_queryset(
+        paginator = self.pagination_class()
+        schools_page = paginator.paginate_queryset(
             School.objects.order_by("school_name"),
             request,
             view=self,
@@ -126,7 +164,17 @@ class SchoolEngagementManagementView(APIView):
                     "review_id",
                     filter=Q(status=Review.STATUS_PENDING),
                 ),
+                rejected_reviews=Count(
+                    "review_id",
+                    filter=Q(status=Review.STATUS_REJECTED),
+                ),
             )
+        }
+        promotions = {
+            promotion.school_id: promotion
+            for promotion in FeaturedPromotion.objects.filter(
+                school_id__in=school_ids,
+            ).select_related("package")
         }
         report_stats = dict(
             ReviewReport.objects.filter(
@@ -145,6 +193,7 @@ class SchoolEngagementManagementView(APIView):
         for school in schools_page:
             views = view_stats.get(school.pk, {})
             reviews = review_stats.get(school.pk, {})
+            promotion = promotions.get(school.pk)
             historical = baselines.get(school.pk, 0)
             tracked = views.get("actual_tracked_views", 0)
             results.append(
@@ -167,10 +216,55 @@ class SchoolEngagementManagementView(APIView):
                     "published_reviews": reviews.get("published_reviews", 0),
                     "verified_reviews": reviews.get("verified_reviews", 0),
                     "pending_reviews": reviews.get("pending_reviews", 0),
+                    "rejected_reviews": reviews.get("rejected_reviews", 0),
                     "reported_reviews": report_stats.get(school.pk, 0),
+                    "promotion": (
+                        {
+                            "campaign_id": promotion.promotion_id,
+                            "campaign_name": promotion.campaign_name,
+                            "package_id": promotion.package_id,
+                            "package_name": (
+                                promotion.package.package_name
+                                if promotion.package_id
+                                else ""
+                            ),
+                            "reach_target": promotion.reach_target,
+                            "reach_count": promotion.reach_count,
+                            "campaign_notes": promotion.campaign_notes,
+                            "label": promotion.label,
+                            "payment_status": promotion.payment_status,
+                            "priority": promotion.priority,
+                            "featured_placement_enabled": (
+                                promotion.featured_placement_enabled
+                            ),
+                            "sponsored_placement_enabled": (
+                                promotion.sponsored_placement_enabled
+                            ),
+                            "homepage_featured_enabled": (
+                                promotion.homepage_featured_enabled
+                            ),
+                            "listing_pages_enabled": promotion.listing_pages_enabled,
+                            "promotional_banner_enabled": (
+                                promotion.promotional_banner_enabled
+                            ),
+                            "sponsored_section_enabled": (
+                                promotion.sponsored_section_enabled
+                            ),
+                            "search_results_enabled": (
+                                promotion.search_results_enabled
+                            ),
+                            "sponsored_badge_enabled": (
+                                promotion.sponsored_badge_enabled
+                            ),
+                            "is_active": promotion.is_active,
+                            "starts_on": promotion.starts_on,
+                            "ends_on": promotion.ends_on,
+                        }
+                        if promotion
+                        else None
+                    ),
                 }
             )
-        paginator = self.pagination_class()
         return paginator.get_paginated_response(results)
 
 
