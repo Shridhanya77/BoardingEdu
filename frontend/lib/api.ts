@@ -392,6 +392,7 @@ export type SchoolListItem = {
   annual_fee: string | null;
   average_rating: number | null;
   review_count: number;
+  verified_view_count: number;
   academics_rating?: number | null;
   facilities_rating?: number | null;
   safety_rating?: number | null;
@@ -1312,6 +1313,7 @@ export function schoolDetailToListItem(school: SchoolDetail): SchoolListItem {
     annual_fee: null,
     average_rating: null,
     review_count: 0,
+    verified_view_count: school.verified_view_count,
     grades_range: null,
     boarding_required: school.boarding_required,
     is_featured: school.is_featured,

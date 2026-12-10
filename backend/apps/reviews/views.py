@@ -1,9 +1,7 @@
 from django.db.models import Avg, Count, Q
 from django.shortcuts import get_object_or_404
 
-from django.utils import timezone
-
-from rest_framework import filters, status, viewsets
+from rest_framework import filters, serializers, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.permissions import (
@@ -21,7 +19,7 @@ from apps.geography.models import City, Country, Location, State
 from apps.schools.models import Board, School, SchoolType
 from apps.users.models import User
 
-from .models import Review
+from .models import Review, ReviewModerationEvent, ReviewReport
 from .serializers import (
     ReviewCreateSerializer,
     ReviewDetailSerializer,
@@ -29,6 +27,7 @@ from .serializers import (
     PublicRatingSummarySerializer,
     SchoolRatingSummarySerializer,
 )
+from .services import moderate_review, record_review_count_reconciliation
 
 
 class ReviewFilter(django_filters.FilterSet):
@@ -91,6 +90,22 @@ class IsSuperAdminReviewer(BasePermission):
             and request.user.is_authenticated
             and request.user.role == User.ROLE_SUPER_ADMIN
         )
+
+
+class ReviewCountReconciliationSerializer(serializers.Serializer):
+    school_id = serializers.UUIDField()
+    previous_count = serializers.IntegerField(min_value=0)
+    corrected_count = serializers.IntegerField(min_value=0)
+    reason = serializers.CharField(allow_blank=False, trim_whitespace=True)
+    documentation = serializers.CharField(allow_blank=False, trim_whitespace=True)
+
+
+class ReviewModerationInputSerializer(serializers.Serializer):
+    reason = serializers.CharField(required=False, allow_blank=True, trim_whitespace=True)
+
+
+class ReviewReportInputSerializer(serializers.Serializer):
+    reason = serializers.CharField(allow_blank=False, trim_whitespace=True)
 
 
 class ReviewViewSet(viewsets.ModelViewSet):
@@ -158,7 +173,7 @@ class ReviewViewSet(viewsets.ModelViewSet):
             return [AllowAny()]
         if self.action == "create":
             return [IsAuthenticated(), IsParentReviewer()]
-        if self.action in ("approve", "reject"):
+        if self.action in ("approve", "reject", "remove", "count_reconciliation"):
             return [IsAuthenticated(), IsSuperAdminReviewer()]
         return [IsAuthenticated()]
 
@@ -195,26 +210,25 @@ class ReviewViewSet(viewsets.ModelViewSet):
         raise PermissionDenied("Submitted reviews cannot be deleted.")
 
     def _moderate(self, request, approved):
+        input_serializer = ReviewModerationInputSerializer(data=request.data)
+        input_serializer.is_valid(raise_exception=True)
         review = self.get_object()
-        decided_at = timezone.now()
-        updated = Review.objects.filter(
-            pk=review.pk,
-            status=Review.STATUS_PENDING,
-        ).update(
-            status=(
-                Review.STATUS_APPROVED if approved else Review.STATUS_REJECTED
+        moderated = moderate_review(
+            review.pk,
+            request.user,
+            (
+                ReviewModerationEvent.ACTION_APPROVED
+                if approved
+                else ReviewModerationEvent.ACTION_REJECTED
             ),
-            moderated_by=request.user,
-            moderated_at=decided_at,
-            updated_at=decided_at,
+            input_serializer.validated_data.get("reason", ""),
         )
-        if not updated:
+        if moderated is None:
             return Response(
                 {"detail": "Only pending reviews can be moderated."},
                 status=status.HTTP_409_CONFLICT,
             )
-        review.refresh_from_db()
-        return Response(self.get_serializer(review).data)
+        return Response(self.get_serializer(moderated).data)
 
     @action(detail=True, methods=["post"], url_path="approve")
     def approve(self, request, review_id=None):
@@ -223,6 +237,84 @@ class ReviewViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=["post"], url_path="reject")
     def reject(self, request, review_id=None):
         return self._moderate(request, approved=False)
+
+    @action(detail=True, methods=["post"], url_path="remove")
+    def remove(self, request, review_id=None):
+        input_serializer = ReviewModerationInputSerializer(data=request.data)
+        input_serializer.is_valid(raise_exception=True)
+        review = self.get_object()
+        try:
+            removed = moderate_review(
+                review.pk,
+                request.user,
+                ReviewModerationEvent.ACTION_REMOVED,
+                input_serializer.validated_data.get("reason", ""),
+            )
+        except ValueError as error:
+            return Response({"detail": str(error)}, status=status.HTTP_400_BAD_REQUEST)
+        if removed is None:
+            return Response(
+                {"detail": "This review has already been removed."},
+                status=status.HTTP_409_CONFLICT,
+            )
+        return Response(self.get_serializer(removed).data)
+
+    @action(detail=True, methods=["post"], url_path="report")
+    def report(self, request, review_id=None):
+        input_serializer = ReviewReportInputSerializer(data=request.data)
+        input_serializer.is_valid(raise_exception=True)
+        review = self.get_object()
+        reason = input_serializer.validated_data["reason"]
+        _, created = ReviewReport.objects.get_or_create(
+            review=review,
+            reporter=request.user,
+            defaults={"reason": reason},
+        )
+        if not created:
+            return Response(
+                {"detail": "You have already reported this review."},
+                status=status.HTTP_409_CONFLICT,
+            )
+        return Response({"reported": True}, status=status.HTTP_201_CREATED)
+
+    @action(
+        detail=False,
+        methods=["post"],
+        url_path="count-reconciliation",
+    )
+    def count_reconciliation(self, request):
+        serializer = ReviewCountReconciliationSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        school = get_object_or_404(
+            School,
+            pk=serializer.validated_data["school_id"],
+        )
+        try:
+            audit = record_review_count_reconciliation(
+                school,
+                serializer.validated_data["previous_count"],
+                serializer.validated_data["corrected_count"],
+                serializer.validated_data["reason"],
+                serializer.validated_data["documentation"],
+                request.user,
+            )
+        except ValueError as error:
+            return Response(
+                {"detail": str(error)},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        return Response(
+            {
+                "school_id": school.pk,
+                "previous_count": audit.previous_count,
+                "corrected_count": audit.corrected_count,
+                "reason": audit.reason,
+                "documentation": audit.documentation,
+                "administrator": request.user.get_username(),
+                "created_at": audit.created_at,
+            },
+            status=status.HTTP_201_CREATED,
+        )
 
     @action(
         detail=False,

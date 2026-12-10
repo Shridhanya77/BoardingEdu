@@ -1,0 +1,77 @@
+{% extends "admin/platform_base.html" %}
+
+{% block content %}
+<section class="be-directory be-home-section" aria-label="Engagement and reputation management">
+  <header>
+    <h2>Engagement &amp; Reputation Management</h2>
+    <span>Counts use approved review records and deduplicated organic school-view events.</span>
+  </header>
+
+  <div class="be-home-stats">
+    <a href="{{ review_admin_url }}"><span>Review Management</span><strong>Moderate</strong></a>
+    <a href="{{ review_audit_url }}"><span>Review history</span><strong>Audit log</strong></a>
+    <a href="{{ review_count_correction_url }}"><span>Review-count discrepancy</span><strong>Reconcile</strong></a>
+    <a href="{{ review_count_history_url }}"><span>Review-count audit history</span><strong>Audit log</strong></a>
+    <a href="{{ reported_review_url }}"><span>Reported reviews</span><strong>Review queue</strong></a>
+    <a href="{{ baseline_admin_url }}"><span>View Count Management</span><strong>Correct baseline</strong></a>
+    <a href="{{ view_audit_url }}"><span>View-count audit history</span><strong>{{ view_audit_count }}</strong></a>
+    <a href="{{ promotion_admin_url }}"><span>Sponsored promotions</span><strong>Manage campaigns</strong></a>
+    <a href="{{ promotion_history_url }}"><span>Campaign history</span><strong>{{ promotion_change_count }}</strong></a>
+  </div>
+
+  <h3>School reviews and verified views</h3>
+  <div class="be-home-table-wrap">
+    <table class="be-home-table">
+      <thead>
+        <tr>
+          <th>School</th>
+          <th>Verified reviews</th>
+          <th>Average rating</th>
+          <th>Published</th>
+          <th>Pending</th>
+          <th>Reported</th>
+          <th>Tracked views</th>
+          <th>Imported baseline</th>
+          <th>Total verified views</th>
+          <th>Daily</th>
+          <th>Weekly</th>
+          <th>Monthly</th>
+          <th>Last viewed</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in rows %}
+          <tr>
+            <td>
+              {% if row.school.school_logo_url %}
+                <img src="{{ row.school.school_logo_url }}" alt="" width="32" height="32" loading="lazy">
+              {% endif %}
+              <strong>{{ row.school.school_name }}</strong>
+            </td>
+            <td>{{ row.verified }}</td>
+            <td>{% if row.average != None %}{{ row.average|floatformat:2 }}{% else %}—{% endif %}</td>
+            <td>{{ row.published }}</td>
+            <td>{{ row.pending }}</td>
+            <td>{{ row.reported }}</td>
+            <td>{{ row.tracked }}</td>
+            <td>{{ row.imported }}</td>
+            <td>{{ row.total }}</td>
+            <td>{{ row.daily }}</td>
+            <td>{{ row.weekly }}</td>
+            <td>{{ row.monthly }}</td>
+            <td>{% if row.last_viewed %}{{ row.last_viewed|date:"Y-m-d H:i" }}{% else %}—{% endif %}</td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="13">No schools found.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <nav aria-label="School engagement pages">
+    {% if page.has_previous %}<a href="?page={{ page.previous_page_number }}">Previous</a>{% endif %}
+    <span>Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
+    {% if page.has_next %}<a href="?page={{ page.next_page_number }}">Next</a>{% endif %}
+  </nav>
+</section>
+{% endblock %}

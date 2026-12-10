@@ -6,6 +6,7 @@ from decimal import Decimal
 
 from django.conf import settings
 from django.core import signing
+from django.db import transaction
 from django.db.models import Avg, Count, Max
 from django.utils import timezone
 from django.utils.crypto import salted_hmac
@@ -17,6 +18,8 @@ from .models import (
     SchoolEngagementWeight,
     SchoolPopularity,
     SchoolPopularityConfig,
+    SchoolViewCountAudit,
+    SchoolViewCountBaseline,
 )
 from .querysets import public_school_queryset
 
@@ -125,6 +128,48 @@ def record_school_engagement(
         },
     )
     return EngagementResult(created=created, visitor_cookie=visitor_cookie)
+
+
+@transaction.atomic
+def correct_historical_view_baseline(
+    school: School,
+    corrected_baseline: int,
+    reason: str,
+    documentation: str,
+    administrator,
+):
+    if corrected_baseline < 0:
+        raise ValueError("The verified historical view baseline cannot be negative.")
+    reason = (reason or "").strip()
+    documentation = (documentation or "").strip()
+    if not reason:
+        raise ValueError("A correction reason is required.")
+    if not documentation:
+        raise ValueError("Supporting documentation is required.")
+
+    School.objects.select_for_update().get(pk=school.pk)
+    baseline, _ = SchoolViewCountBaseline.objects.select_for_update().get_or_create(
+        school=school,
+    )
+    tracked_views = SchoolEngagement.objects.filter(
+        school=school,
+        event_type=SchoolEngagement.EVENT_SCHOOL_VIEW,
+    ).count()
+    previous_baseline = baseline.baseline_count
+    previous_total = tracked_views + previous_baseline
+    baseline.baseline_count = corrected_baseline
+    baseline.documentation = documentation
+    baseline.save(update_fields=["baseline_count", "documentation", "updated_at"])
+    return SchoolViewCountAudit.objects.create(
+        school=school,
+        previous_baseline=previous_baseline,
+        corrected_baseline=corrected_baseline,
+        previous_total=previous_total,
+        corrected_total=tracked_views + corrected_baseline,
+        reason=reason,
+        documentation=documentation,
+        administrator=administrator,
+    )
 
 
 def recalculate_school_popularity(*, now=None):

@@ -317,6 +317,7 @@ class SchoolListSerializer(SchoolMediaUrlMixin, serializers.ModelSerializer):
     videos_count = serializers.SerializerMethodField()
     average_rating = serializers.SerializerMethodField()
     review_count = serializers.SerializerMethodField()
+    verified_view_count = serializers.SerializerMethodField()
     academics_rating = serializers.FloatField(read_only=True, allow_null=True)
     facilities_rating = serializers.FloatField(read_only=True, allow_null=True)
     safety_rating = serializers.FloatField(read_only=True, allow_null=True)
@@ -338,6 +339,7 @@ class SchoolListSerializer(SchoolMediaUrlMixin, serializers.ModelSerializer):
             'slug',
             'average_rating',
             'review_count',
+            'verified_view_count',
             'academics_rating',
             'facilities_rating',
             'safety_rating',
@@ -458,6 +460,9 @@ class SchoolListSerializer(SchoolMediaUrlMixin, serializers.ModelSerializer):
         value = getattr(obj, 'review_count', None)
         return int(value) if value is not None else 0
 
+    def get_verified_view_count(self, obj):
+        return int(getattr(obj, "verified_view_count", 0) or 0)
+
     def get_grades_range(self, obj):
         """Human readable class range, e.g. "Nursery - Class 12"."""
         from .display import format_grade_label, grade_sort_value
@@ -565,6 +570,7 @@ class SchoolDetailSerializer(SchoolMediaUrlMixin, serializers.ModelSerializer):
     videos_detail = serializers.SerializerMethodField()
     average_rating = serializers.SerializerMethodField()
     review_count = serializers.SerializerMethodField()
+    verified_view_count = serializers.SerializerMethodField()
     seo_keywords = serializers.SerializerMethodField()
     cms_seo = serializers.SerializerMethodField()
     promotion = serializers.SerializerMethodField()
@@ -581,6 +587,7 @@ class SchoolDetailSerializer(SchoolMediaUrlMixin, serializers.ModelSerializer):
             'slug',
             'average_rating',
             'review_count',
+            'verified_view_count',
 
             'country',
             'country_detail',
@@ -841,6 +848,9 @@ class SchoolDetailSerializer(SchoolMediaUrlMixin, serializers.ModelSerializer):
     def get_review_count(self, obj):
         value = getattr(obj, 'review_count', None)
         return int(value) if value is not None else 0
+
+    def get_verified_view_count(self, obj):
+        return int(getattr(obj, "verified_view_count", 0) or 0)
 
 
 # ======================================================================

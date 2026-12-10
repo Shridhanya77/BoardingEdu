@@ -10,6 +10,7 @@ import {
   CheckCircle2,
   ChevronDown,
   GraduationCap,
+  Eye,
   LayoutGrid,
   LoaderCircle,
   List as ListView,
@@ -106,6 +107,7 @@ import EmptyState, { type EmptyStateLink, type EmptyStateLinkGroup } from "@/com
 import SchoolShortlistButton from "@/components/SchoolShortlistButton";
 import { FeaturedSchoolsSkeleton, PanelRowsSkeleton } from "@/components/ui/ContentSkeleton";
 import { itemListJsonLd } from "@/lib/structured-data";
+import { formatCompactNumber } from "@/lib/number-format";
 
 // Leaflet is loaded only when the map view is opened, so the default
 // grid/list experience keeps its original bundle size.
@@ -527,6 +529,9 @@ function SchoolCard({
                   Verified
                 </span>
               )}
+              {school.promotion?.label === "SPONSORED" && (
+                <span className="school-sponsored-badge">Sponsored</span>
+              )}
 
               {school.established_year && (
                 <span>Est. {school.established_year}</span>
@@ -569,18 +574,20 @@ function SchoolCard({
           )}
         </div>
 
-        {(fee || school.average_rating != null) && (
-          <p className="school-card__facts">
-            {fee && <span>{fee}</span>}
-            {school.average_rating != null && (
-              <span>
-                <Star size={13} aria-hidden />
-                {school.average_rating.toFixed(1)}
-                {school.review_count > 0 ? ` · ${school.review_count} reviews` : ""}
-              </span>
-            )}
-          </p>
-        )}
+        <p className="school-card__facts">
+          {fee && <span>{fee}</span>}
+          <span className="school-card__view-count">
+            <Eye size={14} aria-hidden="true" />
+            {formatCompactNumber(school.verified_view_count)} views
+          </span>
+          {school.average_rating != null && (
+            <span>
+              <Star size={13} aria-hidden />
+              {school.average_rating.toFixed(1)}
+              {school.review_count > 0 ? ` · ${school.review_count} reviews` : ""}
+            </span>
+          )}
+        </p>
 
         <div className="school-card__footer">
           <div className="school-card__actions">

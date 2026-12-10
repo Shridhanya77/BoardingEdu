@@ -8,7 +8,7 @@ from apps.schools.models import Board, School, SchoolType
 from apps.users.models import SchoolAdminProfile, User
 
 from .admin import ReviewAdmin
-from .models import Review
+from .models import Review, ReviewCountAudit, ReviewModerationEvent, ReviewReport
 
 
 class ReviewModelTests(TestCase):
@@ -394,6 +394,116 @@ class ReviewApiTests(TestCase):
             [row["review_id"] for row in response.data["results"]],
             [str(approved.review_id)],
         )
+
+    def test_removal_requires_super_admin_and_records_reason_without_changing_review(self):
+        review = Review.objects.create(
+            school=self.school,
+            user=self.parent,
+            rating=5,
+            title="A genuine review",
+            status=Review.STATUS_APPROVED,
+        )
+        self.client.force_authenticate(self.parent)
+        denied = self.client.post(
+            f"/api/reviews/{review.review_id}/remove/",
+            {"reason": "duplicate"},
+        )
+        self.assertEqual(denied.status_code, 403)
+
+        super_admin = User.objects.create_user(
+            username="review-removal-admin",
+            password="testpass123",
+            role=User.ROLE_SUPER_ADMIN,
+        )
+        self.client.force_authenticate(super_admin)
+        missing_reason = self.client.post(
+            f"/api/reviews/{review.review_id}/remove/",
+            {"reason": ""},
+        )
+        self.assertEqual(missing_reason.status_code, 400)
+        removed = self.client.post(
+            f"/api/reviews/{review.review_id}/remove/",
+            {"reason": "Duplicate review confirmed against source record."},
+        )
+        self.assertEqual(removed.status_code, 200, removed.data)
+        review.refresh_from_db()
+        self.assertEqual(review.status, Review.STATUS_REMOVED)
+        self.assertEqual(review.rating, 5)
+        event = ReviewModerationEvent.objects.get(review=review)
+        self.assertEqual(event.action, ReviewModerationEvent.ACTION_REMOVED)
+        self.assertEqual(event.administrator, super_admin)
+        self.assertIn("Duplicate", event.reason)
+
+    def test_parent_can_report_review_once_for_admin_review_queue(self):
+        review = Review.objects.create(
+            school=self.school,
+            user=self.other_parent,
+            rating=2,
+            status=Review.STATUS_APPROVED,
+        )
+        self.client.force_authenticate(self.parent)
+        first = self.client.post(
+            f"/api/reviews/{review.review_id}/report/",
+            {"reason": "This appears to be a duplicate."},
+        )
+        duplicate = self.client.post(
+            f"/api/reviews/{review.review_id}/report/",
+            {"reason": "Repeated report."},
+        )
+        self.assertEqual(first.status_code, 201)
+        self.assertEqual(duplicate.status_code, 409)
+        report = ReviewReport.objects.get(review=review)
+        self.assertEqual(report.reporter, self.parent)
+        self.assertIn("duplicate", report.reason)
+
+    def test_count_reconciliation_audits_only_the_actual_verified_review_count(self):
+        Review.objects.create(
+            school=self.school,
+            user=self.parent,
+            rating=5,
+            status=Review.STATUS_APPROVED,
+            is_verified=True,
+        )
+        super_admin = User.objects.create_user(
+            username="review-count-admin",
+            password="testpass123",
+            role=User.ROLE_SUPER_ADMIN,
+        )
+        payload = {
+            "school_id": str(self.school.pk),
+            "previous_count": 8,
+            "corrected_count": 2,
+            "reason": "Legacy import reconciliation",
+            "documentation": "Verified source manifest, ticket REV-18.",
+        }
+        self.client.force_authenticate(self.parent)
+        denied = self.client.post(
+            "/api/reviews/count-reconciliation/",
+            payload,
+            format="json",
+        )
+        self.assertEqual(denied.status_code, 403)
+
+        self.client.force_authenticate(super_admin)
+        mismatch = self.client.post(
+            "/api/reviews/count-reconciliation/",
+            payload,
+            format="json",
+        )
+        self.assertEqual(mismatch.status_code, 400)
+        payload["corrected_count"] = 1
+        payload["previous_count"] = 0
+        successful = self.client.post(
+            "/api/reviews/count-reconciliation/",
+            payload,
+            format="json",
+        )
+        self.assertEqual(successful.status_code, 201, successful.data)
+        audit = ReviewCountAudit.objects.get(school=self.school)
+        self.assertEqual(audit.previous_count, 0)
+        self.assertEqual(audit.corrected_count, 1)
+        self.assertEqual(audit.administrator, super_admin)
+        self.assertEqual(Review.objects.filter(school=self.school).count(), 1)
 
     def test_review_admin_is_read_only_except_super_admin_moderation_actions(self):
         model_admin = ReviewAdmin(Review, admin.site)

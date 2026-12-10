@@ -274,6 +274,18 @@ class FeaturedPromotion(models.Model):
         (LABEL_FEATURED, "Featured"),
         (LABEL_SPONSORED, "Sponsored"),
     ]
+    PAYMENT_UNRECORDED = "UNRECORDED"
+    PAYMENT_PENDING = "PENDING"
+    PAYMENT_PAID = "PAID"
+    PAYMENT_WAIVED = "WAIVED"
+    PAYMENT_REFUNDED = "REFUNDED"
+    PAYMENT_STATUS_CHOICES = [
+        (PAYMENT_UNRECORDED, "Unrecorded"),
+        (PAYMENT_PENDING, "Pending"),
+        (PAYMENT_PAID, "Paid"),
+        (PAYMENT_WAIVED, "Waived"),
+        (PAYMENT_REFUNDED, "Refunded"),
+    ]
 
     promotion_id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     school = models.OneToOneField(
@@ -281,6 +293,13 @@ class FeaturedPromotion(models.Model):
         on_delete=models.CASCADE,
         related_name="featured_promotion",
         db_column="school_id",
+    )
+    campaign_name = models.CharField(max_length=120, blank=True)
+    payment_status = models.CharField(
+        max_length=20,
+        choices=PAYMENT_STATUS_CHOICES,
+        default=PAYMENT_UNRECORDED,
+        db_index=True,
     )
     heading = models.CharField(max_length=120, blank=True)
     banner_url = models.URLField(
@@ -349,6 +368,90 @@ class FeaturedPromotion(models.Model):
 
     def __str__(self):
         return f"{self.get_label_display()} · {self.school}"
+
+
+class FeaturedPromotionHistory(models.Model):
+    promotion = models.ForeignKey(
+        FeaturedPromotion,
+        on_delete=models.PROTECT,
+        related_name="history",
+    )
+    school = models.ForeignKey(
+        School,
+        on_delete=models.PROTECT,
+        related_name="promotion_history",
+    )
+    campaign_name = models.CharField(max_length=120, blank=True)
+    heading = models.CharField(max_length=120, blank=True)
+    description = models.CharField(max_length=280, blank=True)
+    highlights = models.TextField(blank=True)
+    banner_url = models.URLField(max_length=500, blank=True)
+    label = models.CharField(max_length=20, choices=FeaturedPromotion.LABEL_CHOICES)
+    payment_status = models.CharField(
+        max_length=20,
+        choices=FeaturedPromotion.PAYMENT_STATUS_CHOICES,
+    )
+    priority = models.PositiveIntegerField(default=0)
+    is_active = models.BooleanField(default=True)
+    starts_on = models.DateField(null=True, blank=True)
+    ends_on = models.DateField(null=True, blank=True)
+    recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="featured_promotion_changes",
+    )
+    recorded_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        db_table = "featured_promotion_history"
+        ordering = ["-recorded_at"]
+
+
+class SchoolViewCountBaseline(models.Model):
+    school = models.OneToOneField(
+        School,
+        on_delete=models.CASCADE,
+        primary_key=True,
+        related_name="view_count_baseline",
+    )
+    baseline_count = models.PositiveBigIntegerField(default=0)
+    documentation = models.TextField(
+        blank=True,
+        help_text="Evidence and source for the verified imported opening baseline.",
+    )
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "school_view_count_baselines"
+        verbose_name = "Verified historical view baseline"
+        verbose_name_plural = "Verified historical view baselines"
+
+
+class SchoolViewCountAudit(models.Model):
+    school = models.ForeignKey(
+        School,
+        on_delete=models.PROTECT,
+        related_name="view_count_audits",
+    )
+    previous_baseline = models.PositiveBigIntegerField()
+    corrected_baseline = models.PositiveBigIntegerField()
+    previous_total = models.PositiveBigIntegerField()
+    corrected_total = models.PositiveBigIntegerField()
+    reason = models.TextField()
+    documentation = models.TextField(blank=True)
+    administrator = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        related_name="school_view_count_adjustments",
+    )
+    created_at = models.DateTimeField(default=timezone.now, db_index=True)
+
+    class Meta:
+        db_table = "school_view_count_audits"
+        ordering = ["-created_at"]
 
 
 class SchoolVerificationEvent(models.Model):

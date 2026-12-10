@@ -1,0 +1,28 @@
+{% extends "admin/platform_base.html" %}
+
+{% block content %}
+<section class="be-directory be-home-section" aria-label="Review-count reconciliation">
+  <header>
+    <h2>Reconcile a verified review-count discrepancy</h2>
+    <a href="{{ history_url }}">Review-count audit history</a>
+  </header>
+  <p>
+    This records a source-data reconciliation; it does not override or fabricate review records.
+    Corrected count must match the school's current approved, verified review records.
+  </p>
+  <form method="post" class="be-inline-action">
+    {% csrf_token %}
+    {{ form.non_field_errors }}
+    {% for field in form %}
+      <div>
+        {{ field.label_tag }}
+        {{ field }}
+        {% if field.help_text %}<small>{{ field.help_text }}</small>{% endif %}
+        {{ field.errors }}
+      </div>
+    {% endfor %}
+    <button type="submit" class="be-table-approve">Record reconciliation</button>
+    <a class="be-table-edit" href="{{ cancel_url }}">Cancel</a>
+  </form>
+</section>
+{% endblock %}

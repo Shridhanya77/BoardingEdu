@@ -7,6 +7,7 @@ import {
   CalendarDays,
   CheckCircle2,
   GraduationCap,
+  Eye,
   Landmark,
   MessageSquare,
   MapPin,
@@ -57,6 +58,7 @@ import SchoolTravelPanel from "./SchoolTravelPanel";
 import ReadMore from "./ReadMore";
 import type { SchoolSectionId } from "@/lib/school-sections";
 import { SITE_PHONE } from "@/lib/site";
+import { formatCompactNumber } from "@/lib/number-format";
 import CmsText from "@/components/site/CmsText";
 
 async function loadReviewData(schoolId: string): Promise<{
@@ -298,6 +300,11 @@ export default async function SchoolProfile({
   const classesRange = formatGradesRange(school.grades_offered_detail);
   const quickStats = [
     {
+      label: "Verified views",
+      value: formatCompactNumber(school.verified_view_count),
+      icon: Eye,
+    },
+    {
       label: "Established",
       value: school.established_year ? String(school.established_year) : null,
       icon: CalendarDays,
@@ -411,6 +418,9 @@ export default async function SchoolProfile({
             <div>
               <div className="school-detail__eyebrow">
                 {school.is_featured && <span className="featured-badge">FEATURED</span>}
+                {school.promotion?.label === "SPONSORED" && (
+                  <span className="school-sponsored-badge">Sponsored</span>
+                )}
                 {school.verification_status.toLowerCase() === "verified" && (
                   <span className="verified-tag"><CheckCircle2 size={14} /> Verified</span>
                 )}
@@ -752,7 +762,14 @@ export default async function SchoolProfile({
                         </span>
                         <span className="school-detail-recommendation__body">
                           <strong>{item.school_name}</strong>
+                          {item.promotion?.label === "SPONSORED" && (
+                            <span className="school-sponsored-badge">Sponsored</span>
+                          )}
                           <span>{[item.city_name, item.state_name].filter(Boolean).join(", ")}</span>
+                          <span className="school-detail-recommendation__views">
+                            <Eye size={12} aria-hidden="true" />
+                            {formatCompactNumber(item.verified_view_count)} views
+                          </span>
                           {hasReviews ? (
                             <span className="school-detail-recommendation__rating">
                               <Star size={13} aria-hidden="true" /> {rating.toFixed(1)} · {item.review_count} reviews

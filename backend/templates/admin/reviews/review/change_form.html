@@ -15,5 +15,15 @@
       </form>
     </li>
   {% endif %}
+  {% if original and original.status != "REMOVED" and can_moderate_reviews %}
+    <li>
+      <form method="post" action="{% url 'admin:reviews_review_remove' original.pk %}">
+        {% csrf_token %}
+        <label for="review-removal-reason">Removal reason</label>
+        <input id="review-removal-reason" name="reason" type="text" required maxlength="2000">
+        <button type="submit" class="btn btn-danger">Remove from public display</button>
+      </form>
+    </li>
+  {% endif %}
   {{ block.super }}
 {% endblock %}

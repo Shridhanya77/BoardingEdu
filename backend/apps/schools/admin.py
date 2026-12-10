@@ -8,7 +8,7 @@ from django.core.exceptions import ObjectDoesNotExist, SuspiciousFileOperation, 
 from django.core.files.base import ContentFile
 from django.core.files.storage import default_storage
 from django.core.paginator import Paginator
-from django.db import IntegrityError
+from django.db import IntegrityError, transaction
 from django.db.models import Count, Q
 from django.http import HttpResponseForbidden
 from django.shortcuts import redirect, render
@@ -44,6 +44,9 @@ from .models import (
     SchoolEngagementWeight,
     SchoolPopularity,
     SchoolPopularityConfig,
+    FeaturedPromotionHistory,
+    SchoolViewCountBaseline,
+    SchoolViewCountAudit,
 )
 
 from .utils import next_school_code
@@ -1195,6 +1198,105 @@ class SchoolPopularityConfigAdmin(admin.ModelAdmin):
         return False
 
 
+class SchoolViewCountBaselineForm(forms.ModelForm):
+    correction_reason = forms.CharField(
+        required=True,
+        widget=forms.Textarea(attrs={"rows": 3}),
+        help_text="Explain the migration or technical issue being corrected.",
+    )
+
+    class Meta:
+        model = SchoolViewCountBaseline
+        fields = ("school", "baseline_count", "documentation")
+
+    def clean_documentation(self):
+        documentation = self.cleaned_data["documentation"].strip()
+        if not documentation:
+            raise forms.ValidationError("Supporting documentation is required.")
+        return documentation
+
+
+@admin.register(SchoolViewCountBaseline)
+class SchoolViewCountBaselineAdmin(admin.ModelAdmin):
+    form = SchoolViewCountBaselineForm
+    list_display = ("school", "baseline_count", "updated_at")
+    search_fields = ("school__school_name", "school__school_code")
+    autocomplete_fields = ("school",)
+    readonly_fields = ("updated_at",)
+
+    def _allowed(self, request):
+        return bool(
+            request.user.is_superuser
+            or getattr(request.user, "role", None) == User.ROLE_SUPER_ADMIN
+        )
+
+    def has_module_permission(self, request):
+        return self._allowed(request)
+
+    def has_view_permission(self, request, obj=None):
+        return self._allowed(request)
+
+    def has_add_permission(self, request):
+        return self._allowed(request)
+
+    def has_change_permission(self, request, obj=None):
+        return self._allowed(request)
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+    def save_model(self, request, obj, form, change):
+        from .engagement import correct_historical_view_baseline
+
+        with transaction.atomic():
+            correct_historical_view_baseline(
+                obj.school,
+                obj.baseline_count,
+                form.cleaned_data["correction_reason"],
+                obj.documentation,
+                request.user,
+            )
+            obj.refresh_from_db()
+
+
+@admin.register(SchoolViewCountAudit)
+class SchoolViewCountAuditAdmin(admin.ModelAdmin):
+    list_display = (
+        "school",
+        "previous_total",
+        "corrected_total",
+        "administrator",
+        "created_at",
+    )
+    list_filter = ("created_at",)
+    search_fields = ("school__school_name", "reason", "documentation")
+    readonly_fields = tuple(field.name for field in SchoolViewCountAudit._meta.fields)
+
+    def _allowed(self, request):
+        return bool(
+            request.user.is_superuser
+            or getattr(request.user, "role", None) == User.ROLE_SUPER_ADMIN
+        )
+
+    def has_module_permission(self, request):
+        return self._allowed(request)
+
+    def has_view_permission(self, request, obj=None):
+        return self._allowed(request)
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return bool(
+            request.user.is_superuser
+            or getattr(request.user, "role", None) == User.ROLE_SUPER_ADMIN
+        )
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
 def _is_platform_promotion_admin(user, permission=None):
     if not getattr(user, "is_authenticated", False):
         return False
@@ -1296,15 +1398,22 @@ class FeaturedPromotionAdmin(admin.ModelAdmin):
     list_select_related = ("school", "school__city")
     list_display = (
         "school",
+        "campaign_name",
         "label",
+        "payment_status",
         "priority",
         "is_active",
         "starts_on",
         "ends_on",
         "updated_at",
     )
-    list_filter = ("label", "is_active")
-    search_fields = ("school__school_name", "school__school_code", "description")
+    list_filter = ("label", "payment_status", "is_active")
+    search_fields = (
+        "school__school_name",
+        "school__school_code",
+        "campaign_name",
+        "description",
+    )
     ordering = ("-priority", "school__school_name")
     readonly_fields = ("created_at", "updated_at", "banner_preview")
     fieldsets = (
@@ -1313,7 +1422,9 @@ class FeaturedPromotionAdmin(admin.ModelAdmin):
             {
                 "fields": (
                     "school",
+                    "campaign_name",
                     "label",
+                    "payment_status",
                     "heading",
                     "description",
                     "highlights",
@@ -1354,7 +1465,27 @@ class FeaturedPromotionAdmin(admin.ModelAdmin):
         return _is_platform_promotion_admin(request.user, "change")
 
     def has_delete_permission(self, request, obj=None):
-        return _is_platform_promotion_admin(request.user, "delete")
+        return False
+
+    def save_model(self, request, obj, form, change):
+        with transaction.atomic():
+            super().save_model(request, obj, form, change)
+            FeaturedPromotionHistory.objects.create(
+                promotion=obj,
+                school=obj.school,
+                campaign_name=obj.campaign_name,
+                heading=obj.heading,
+                description=obj.description,
+                highlights=obj.highlights,
+                banner_url=obj.banner_url,
+                label=obj.label,
+                payment_status=obj.payment_status,
+                priority=obj.priority,
+                is_active=obj.is_active,
+                starts_on=obj.starts_on,
+                ends_on=obj.ends_on,
+                recorded_by=request.user,
+            )
 
     @admin.display(description="Banner preview")
     def banner_preview(self, obj):
@@ -1388,3 +1519,36 @@ class FeaturedPromotionAdmin(admin.ModelAdmin):
             highlight_list,
             media_preview_html(obj.banner_url),
         )
+
+
+@admin.register(FeaturedPromotionHistory)
+class FeaturedPromotionHistoryAdmin(admin.ModelAdmin):
+    list_display = (
+        "school",
+        "campaign_name",
+        "label",
+        "payment_status",
+        "priority",
+        "recorded_by",
+        "recorded_at",
+    )
+    list_filter = ("label", "payment_status", "recorded_at")
+    search_fields = ("school__school_name", "campaign_name")
+    readonly_fields = tuple(
+        field.name for field in FeaturedPromotionHistory._meta.fields
+    )
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_module_permission(self, request):
+        return _is_platform_promotion_admin(request.user)
+
+    def has_view_permission(self, request, obj=None):
+        return _is_platform_promotion_admin(request.user, "view")
+
+    def has_change_permission(self, request, obj=None):
+        return _is_platform_promotion_admin(request.user, "view")
+
+    def has_delete_permission(self, request, obj=None):
+        return False

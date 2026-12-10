@@ -8,12 +8,13 @@ from rest_framework.test import APIClient
 from apps.geography.models import City, Country, State
 from apps.reviews.models import Review
 from apps.users.models import ParentProfile, User
-from .engagement import recalculate_school_popularity
+from .engagement import correct_historical_view_baseline, recalculate_school_popularity
 from .models import (
     School,
     SchoolEngagement,
     SchoolPopularity,
     SchoolPopularityConfig,
+    SchoolViewCountAudit,
 )
 
 
@@ -102,6 +103,121 @@ class SchoolEngagementTests(TestCase):
             ).count(),
             2,
         )
+
+    def test_view_baseline_correction_is_documented_and_audited(self):
+        admin_user = User.objects.create_user(
+            username="view-count-admin",
+            password="secret",
+            role=User.ROLE_SUPER_ADMIN,
+        )
+        self._create_event(
+            self.school_a,
+            SchoolEngagement.EVENT_SCHOOL_VIEW,
+            "tracked-viewer",
+            timezone.now(),
+        )
+
+        with self.assertRaisesMessage(ValueError, "Supporting documentation is required."):
+            correct_historical_view_baseline(
+                self.school_a,
+                75,
+                "Migration reconciliation",
+                "",
+                admin_user,
+            )
+        audit = correct_historical_view_baseline(
+            self.school_a,
+            75,
+            "Migration reconciliation",
+            "Legacy analytics export, ticket ENG-12.",
+            admin_user,
+        )
+
+        self.assertEqual(audit.previous_baseline, 0)
+        self.assertEqual(audit.corrected_baseline, 75)
+        self.assertEqual(audit.previous_total, 1)
+        self.assertEqual(audit.corrected_total, 76)
+        self.assertEqual(audit.administrator, admin_user)
+        self.assertEqual(SchoolViewCountAudit.objects.count(), 1)
+
+    def test_management_api_is_super_admin_only_and_exposes_real_counts(self):
+        admin_user = User.objects.create_user(
+            username="engagement-super-admin",
+            password="secret",
+            role=User.ROLE_SUPER_ADMIN,
+        )
+        Review.objects.create(
+            school=self.school_a,
+            rating=5,
+            status=Review.STATUS_APPROVED,
+            is_verified=True,
+        )
+        Review.objects.create(
+            school=self.school_a,
+            rating=1,
+            status=Review.STATUS_PENDING,
+            is_verified=True,
+        )
+        self._create_event(
+            self.school_a,
+            SchoolEngagement.EVENT_SCHOOL_VIEW,
+            "management-viewer",
+            timezone.now(),
+        )
+        client = APIClient()
+        parent_user = User.objects.create_user(
+            username="engagement-parent-reader",
+            password="secret",
+            role=User.ROLE_PARENT,
+        )
+        client.force_authenticate(parent_user)
+        self.assertEqual(
+            client.get("/api/schools/engagement/management/").status_code,
+            403,
+        )
+        client.force_authenticate(admin_user)
+        response = client.get("/api/schools/engagement/management/")
+        self.assertEqual(response.status_code, 200, response.data)
+        school_stats = next(
+            row
+            for row in response.data["results"]
+            if row["school_id"] == self.school_a.pk
+        )
+        self.assertEqual(school_stats["verified_reviews"], 1)
+        self.assertEqual(school_stats["published_reviews"], 1)
+        self.assertEqual(school_stats["pending_reviews"], 1)
+        self.assertEqual(school_stats["actual_tracked_views"], 1)
+        self.assertEqual(school_stats["total_verified_views"], 1)
+
+        listing = client.get(
+            "/api/schools/schools/",
+            {"search": self.school_a.school_name},
+        )
+        self.assertEqual(listing.status_code, 200)
+        self.assertEqual(listing.data["results"][0]["verified_view_count"], 1)
+
+        invalid_correction = client.post(
+            f"/api/schools/engagement/management/{self.school_a.pk}/baseline/",
+            {
+                "corrected_baseline": 40,
+                "reason": "Legacy count reconciliation",
+                "documentation": "",
+            },
+            format="json",
+        )
+        self.assertEqual(invalid_correction.status_code, 400)
+        correction = client.post(
+            f"/api/schools/engagement/management/{self.school_a.pk}/baseline/",
+            {
+                "corrected_baseline": 40,
+                "reason": "Legacy count reconciliation",
+                "documentation": "Verified source export, ticket ENG-42.",
+            },
+            format="json",
+        )
+        self.assertEqual(correction.status_code, 200, correction.data)
+        self.assertEqual(correction.data["previous_total"], 1)
+        self.assertEqual(correction.data["corrected_total"], 41)
 
     def test_popularity_aggregates_visitors_and_decays_older_events(self):
         now = timezone.now().replace(microsecond=0)

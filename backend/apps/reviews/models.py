@@ -27,10 +27,12 @@ class Review(models.Model):
     STATUS_APPROVED = "APPROVED"
     STATUS_PUBLISHED = STATUS_APPROVED
     STATUS_REJECTED = "REJECTED"
+    STATUS_REMOVED = "REMOVED"
     STATUS_CHOICES = [
         (STATUS_PENDING, "Pending Moderation"),
         (STATUS_APPROVED, "Approved"),
         (STATUS_REJECTED, "Rejected"),
+        (STATUS_REMOVED, "Removed by administrator"),
     ]
 
     review_id = models.UUIDField(
@@ -153,3 +155,93 @@ class Review(models.Model):
             full_name = self.user.get_full_name()
             return full_name or self.user.username
         return "Anonymous"
+
+
+class ReviewReport(models.Model):
+    review = models.ForeignKey(
+        Review,
+        on_delete=models.PROTECT,
+        related_name="reports",
+    )
+    reporter = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="review_reports",
+    )
+    reason = models.TextField()
+    created_at = models.DateTimeField(auto_now_add=True)
+    resolved_at = models.DateTimeField(null=True, blank=True)
+    resolved_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="resolved_review_reports",
+    )
+
+    class Meta:
+        db_table = "review_reports"
+        ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["review", "reporter"],
+                condition=Q(reporter__isnull=False),
+                name="uq_review_report_by_user",
+            )
+        ]
+        indexes = [models.Index(fields=["review", "resolved_at"])]
+
+
+class ReviewModerationEvent(models.Model):
+    ACTION_APPROVED = "APPROVED"
+    ACTION_REJECTED = "REJECTED"
+    ACTION_REMOVED = "REMOVED"
+    ACTION_CHOICES = [
+        (ACTION_APPROVED, "Approved"),
+        (ACTION_REJECTED, "Rejected"),
+        (ACTION_REMOVED, "Removed"),
+    ]
+
+    review = models.ForeignKey(
+        Review,
+        on_delete=models.PROTECT,
+        related_name="moderation_history",
+    )
+    action = models.CharField(max_length=20, choices=ACTION_CHOICES)
+    reason = models.TextField(blank=True)
+    administrator = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        related_name="review_moderation_events",
+    )
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        db_table = "review_moderation_events"
+        ordering = ["-created_at"]
+
+
+class ReviewCountAudit(models.Model):
+    school = models.ForeignKey(
+        "schools.School",
+        on_delete=models.PROTECT,
+        related_name="review_count_audits",
+    )
+    previous_count = models.PositiveIntegerField()
+    corrected_count = models.PositiveIntegerField()
+    reason = models.TextField()
+    documentation = models.TextField()
+    administrator = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        related_name="review_count_adjustments",
+    )
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        db_table = "review_count_audits"
+        ordering = ["-created_at"]

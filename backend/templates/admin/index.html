@@ -66,6 +66,9 @@
   <a href="{% url 'admin:schools_school_changelist' %}?is_featured__exact=1"><span>Featured schools</span><strong>{{ s.featured_schools }}</strong></a>
   <a href="{% url 'admin:index' %}?section=popularity"><span>Popularity rankings</span><strong>{{ s.popularity_rows }}</strong></a>
   <a href="{% url 'admin:index' %}?section=reviews"><span>Reviews</span><strong>{{ s.total_reviews }}</strong></a>
+  {% if user.is_superuser or user.role == "SUPER_ADMIN" %}
+  <a href="{% url 'admin:engagement_management' %}"><span>Engagement &amp; Reputation Management</span><strong>Reviews · Views · Promotions</strong></a>
+  {% endif %}
   <a href="{% url 'admin:admissions_admissionenquiry_changelist' %}"><span>Admission leads</span><strong>{{ s.enquiry_new }}</strong></a>
   <a href="{% url 'admin:admissions_counsellingrequest_changelist' %}"><span>Counselling requests</span><strong>{{ s.new_counselling }}</strong></a>
 </section>

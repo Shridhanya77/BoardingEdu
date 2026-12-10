@@ -11,11 +11,13 @@ import uuid
 from django.contrib import admin, messages
 from django.contrib.auth import logout as auth_logout
 from django.conf import settings
+from django import forms
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 from django.db.models import Avg, Count, Max, Q
 from django.db.models.functions import TruncMonth
 from django.core.validators import URLValidator
+from django.core.paginator import Paginator
 from django.http import HttpResponseNotAllowed, JsonResponse
 from django.shortcuts import redirect, render
 from django.urls import path, reverse
@@ -38,6 +40,25 @@ SITE_TITLE = "BoardingEdu Admin"
 INDEX_TITLE = "Platform Overview"
 
 TREND_MONTHS = 6
+
+
+class ReviewCountReconciliationForm(forms.Form):
+    school = forms.CharField()
+    previous_count = forms.IntegerField(min_value=0)
+    corrected_count = forms.IntegerField(min_value=0)
+    reason = forms.CharField(widget=forms.Textarea(attrs={"rows": 3}))
+    documentation = forms.CharField(
+        widget=forms.Textarea(attrs={"rows": 3}),
+        help_text="Reference the source records, import, or incident ticket.",
+    )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        from apps.schools.models import School
+
+        self.fields["school"] = forms.ModelChoiceField(
+            queryset=School.objects.order_by("school_name"),
+        )
 
 CAMPUS_GROUPS = (
     ("ACADEMIC", "Classrooms & laboratories", "Add each classroom, laboratory, or academic space."),
@@ -218,7 +239,8 @@ def review_action(request):
     if not review_id or action not in {"approve", "reject"}:
         return JsonResponse({"detail": "Choose a valid review action."}, status=400)
 
-    from apps.reviews.models import Review
+    from apps.reviews.models import Review, ReviewModerationEvent
+    from apps.reviews.services import moderate_review
 
     review = Review.objects.filter(pk=review_id).first()
     if review is None:
@@ -227,12 +249,18 @@ def review_action(request):
         messages.warning(request, "Only pending reviews can be moderated.")
         return redirect(request.META.get("HTTP_REFERER") or reverse("admin:index"))
 
-    review.status = (
-        Review.STATUS_APPROVED if action == "approve" else Review.STATUS_REJECTED
+    moderated = moderate_review(
+        review.pk,
+        request.user,
+        (
+            ReviewModerationEvent.ACTION_APPROVED
+            if action == "approve"
+            else ReviewModerationEvent.ACTION_REJECTED
+        ),
     )
-    review.moderated_by = request.user
-    review.moderated_at = timezone.now()
-    review.save(update_fields=["status", "moderated_by", "moderated_at", "updated_at"])
+    if moderated is None:
+        messages.warning(request, "Only pending reviews can be moderated.")
+        return redirect(request.META.get("HTTP_REFERER") or reverse("admin:index"))
     messages.success(
         request,
         "Review approved and published." if action == "approve" else "Review rejected.",
@@ -1951,6 +1979,163 @@ def school_subscription_page(request, school_slug=None, section_slug=None):
     return render(request, "admin/school_subscription.html", context)
 
 
+def engagement_management_page(request):
+    user = request.user
+    if not (
+        user.is_superuser
+        or getattr(user, "role", None) == "SUPER_ADMIN"
+    ):
+        return HttpResponseForbidden(
+            "Only authorized Super Admins can manage engagement and reputation."
+        )
+
+    from apps.reviews.models import Review, ReviewReport
+    from apps.schools.models import (
+        FeaturedPromotionHistory,
+        School,
+        SchoolEngagement,
+        SchoolViewCountAudit,
+        SchoolViewCountBaseline,
+    )
+
+    now = timezone.now()
+    local_now = timezone.localtime(now)
+    day_start = local_now.replace(hour=0, minute=0, second=0, microsecond=0)
+    week_start = now - timedelta(days=7)
+    month_start = now - timedelta(days=30)
+    page = Paginator(School.objects.order_by("school_name"), 50).get_page(
+        request.GET.get("page")
+    )
+    school_ids = [school.pk for school in page.object_list]
+    view_stats = {
+        row["school_id"]: row
+        for row in SchoolEngagement.objects.filter(
+            school_id__in=school_ids,
+            event_type=SchoolEngagement.EVENT_SCHOOL_VIEW,
+        )
+        .values("school_id")
+        .annotate(
+            tracked=Count("event_id"),
+            daily=Count("event_id", filter=Q(occurred_at__gte=day_start)),
+            weekly=Count("event_id", filter=Q(occurred_at__gte=week_start)),
+            monthly=Count("event_id", filter=Q(occurred_at__gte=month_start)),
+            last_viewed=Max("occurred_at"),
+        )
+    }
+    review_stats = {
+        row["school_id"]: row
+        for row in Review.objects.filter(school_id__in=school_ids)
+        .values("school_id")
+        .annotate(
+            average=Avg("rating", filter=Q(status=Review.STATUS_APPROVED)),
+            published=Count("review_id", filter=Q(status=Review.STATUS_APPROVED)),
+            verified=Count(
+                "review_id",
+                filter=Q(status=Review.STATUS_APPROVED, is_verified=True),
+            ),
+            pending=Count("review_id", filter=Q(status=Review.STATUS_PENDING)),
+        )
+    }
+    reported = dict(
+        ReviewReport.objects.filter(
+            review__school_id__in=school_ids,
+            resolved_at__isnull=True,
+        )
+        .values("review__school_id")
+        .annotate(total=Count("review", distinct=True))
+        .values_list("review__school_id", "total")
+    )
+    baselines = dict(
+        SchoolViewCountBaseline.objects.filter(school_id__in=school_ids)
+        .values_list("school_id", "baseline_count")
+    )
+    rows = []
+    for school in page.object_list:
+        views = view_stats.get(school.pk, {})
+        reviews = review_stats.get(school.pk, {})
+        imported = baselines.get(school.pk, 0)
+        tracked = views.get("tracked", 0)
+        rows.append(
+            {
+                "school": school,
+                "tracked": tracked,
+                "imported": imported,
+                "total": tracked + imported,
+                "daily": views.get("daily", 0),
+                "weekly": views.get("weekly", 0),
+                "monthly": views.get("monthly", 0),
+                "last_viewed": views.get("last_viewed"),
+                "average": reviews.get("average"),
+                "published": reviews.get("published", 0),
+                "verified": reviews.get("verified", 0),
+                "pending": reviews.get("pending", 0),
+                "reported": reported.get(school.pk, 0),
+            }
+        )
+
+    context = {
+        **admin.site.each_context(request),
+        "title": "Engagement & Reputation Management",
+        "rows": rows,
+        "page": page,
+        "review_admin_url": reverse("admin:reviews_review_changelist"),
+        "review_audit_url": reverse("admin:reviews_reviewmoderationevent_changelist"),
+        "review_count_history_url": reverse("admin:reviews_reviewcountaudit_changelist"),
+        "review_count_correction_url": reverse("admin:review_count_correction"),
+        "reported_review_url": reverse("admin:reviews_reviewreport_changelist"),
+        "baseline_admin_url": reverse("admin:schools_schoolviewcountbaseline_changelist"),
+        "view_audit_url": reverse("admin:schools_schoolviewcountaudit_changelist"),
+        "promotion_admin_url": reverse("admin:schools_featuredpromotion_changelist"),
+        "promotion_history_url": reverse("admin:schools_featuredpromotionhistory_changelist"),
+        "reviewed_at": now,
+        "view_audit_count": SchoolViewCountAudit.objects.count(),
+        "promotion_change_count": FeaturedPromotionHistory.objects.count(),
+    }
+    return render(request, "admin/engagement_management.html", context)
+
+
+def review_count_correction_page(request):
+    user = request.user
+    if not (
+        user.is_superuser
+        or getattr(user, "role", None) == "SUPER_ADMIN"
+    ):
+        return HttpResponseForbidden(
+            "Only authorized Super Admins can reconcile verified review counts."
+        )
+
+    from apps.reviews.services import record_review_count_reconciliation
+
+    form = ReviewCountReconciliationForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        try:
+            audit = record_review_count_reconciliation(
+                form.cleaned_data["school"],
+                form.cleaned_data["previous_count"],
+                form.cleaned_data["corrected_count"],
+                form.cleaned_data["reason"],
+                form.cleaned_data["documentation"],
+                user,
+            )
+        except ValueError as error:
+            form.add_error(None, str(error))
+        else:
+            messages.success(
+                request,
+                f"Verified review-count reconciliation recorded ({audit.previous_count} → {audit.corrected_count}).",
+            )
+            return redirect("admin:engagement_management")
+
+    context = {
+        **admin.site.each_context(request),
+        "title": "Reconcile verified review count",
+        "form": form,
+        "cancel_url": reverse("admin:engagement_management"),
+        "history_url": reverse("admin:reviews_reviewcountaudit_changelist"),
+    }
+    return render(request, "admin/review_count_correction.html", context)
+
+
 def install_admin_dashboard():
     """Set admin branding and inject statistics into the admin index view."""
     admin.site.site_header = SITE_HEADER
@@ -1981,6 +2166,8 @@ def install_admin_dashboard():
         if assigned_school_id(request.user) is not None:
             return redirect("admin:school_workspace")
         section = request.GET.get("section")
+        if section == "engagement":
+            return redirect("admin:engagement_management")
         if section == "schools":
             return redirect(reverse("admin:schools_school_changelist"))
         if section == "approved":
@@ -2095,6 +2282,16 @@ def install_admin_dashboard():
                 "review-action/",
                 admin.site.admin_view(review_action),
                 name="review_action",
+            ),
+            path(
+                "engagement/",
+                admin.site.admin_view(engagement_management_page),
+                name="engagement_management",
+            ),
+            path(
+                "engagement/review-count-correction/",
+                admin.site.admin_view(review_count_correction_page),
+                name="review_count_correction",
             ),
             path(
                 "logout/",

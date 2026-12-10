@@ -658,7 +658,7 @@ class FeaturedPromotionAdminPermissionTests(SimpleTestCase):
         self.assertTrue(self.model_admin.has_view_permission(request))
         self.assertTrue(self.model_admin.has_add_permission(request))
         self.assertTrue(self.model_admin.has_change_permission(request))
-        self.assertTrue(self.model_admin.has_delete_permission(request))
+        self.assertFalse(self.model_admin.has_delete_permission(request))
 
 
 class FeaturedPromotionAdminFormTests(SimpleTestCase):
@@ -959,6 +959,7 @@ class SchoolClassificationTests(TestCase):
         today = date.today()
         FeaturedPromotion.objects.create(
             school=active,
+            label=FeaturedPromotion.LABEL_SPONSORED,
             heading="Open Day at the School",
             description="Open day this month",
             highlights="Science labs\nSports grounds",
@@ -984,7 +985,8 @@ class SchoolClassificationTests(TestCase):
         codes = [item["school_code"] for item in response.data["results"]]
         self.assertEqual(codes, ["PROMO-ACTIVE"])
         promotion = response.data["results"][0]["promotion"]
-        self.assertEqual(promotion["label"], "FEATURED")
+        self.assertEqual(promotion["label"], "SPONSORED")
+        self.assertEqual(promotion["label_display"], "Sponsored")
         self.assertEqual(promotion["heading"], "Open Day at the School")
         self.assertEqual(promotion["description"], "Open day this month")
         self.assertEqual(promotion["highlights"], ["Science labs", "Sports grounds"])

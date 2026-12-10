@@ -10,7 +10,11 @@ from .views import (
     SchoolGradeViewSet,
     SchoolFAQViewSet,
 )
-from .engagement_views import SchoolEngagementView
+from .engagement_views import (
+    SchoolEngagementView,
+    SchoolEngagementManagementView,
+    SchoolViewCountBaselineCorrectionView,
+)
 
 app_name = 'schools'
 
@@ -25,6 +29,16 @@ router.register(r'school-grades',   SchoolGradeViewSet,   basename='schoolgrade'
 router.register(r'faqs', SchoolFAQViewSet, basename='schoolfaq')
 
 urlpatterns = [
+    path(
+        'engagement/management/',
+        SchoolEngagementManagementView.as_view(),
+        name='engagement-management',
+    ),
+    path(
+        'engagement/management/<uuid:school_id>/baseline/',
+        SchoolViewCountBaselineCorrectionView.as_view(),
+        name='engagement-baseline-correction',
+    ),
     path('engagement/', SchoolEngagementView.as_view(), name='school-engagement'),
     path('', include(router.urls)),
 ]

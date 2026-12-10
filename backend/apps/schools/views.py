@@ -7,7 +7,7 @@ from rest_framework.response import Response
 from django.http import Http404
 from django.shortcuts import get_object_or_404
 from django.db.models import (
-    Avg, Case, Count, F, FloatField, IntegerField, OuterRef, Prefetch,
+    Avg, BigIntegerField, Case, Count, F, FloatField, IntegerField, OuterRef, Prefetch,
     Q, Subquery, Sum, Value,
     When,
 )
@@ -30,6 +30,8 @@ from .models import (
     SchoolGrade,
     SchoolFAQ,
     SchoolPopularity,
+    SchoolEngagement,
+    SchoolViewCountBaseline,
 )
 from .slug_utils import seo_slug
 from .services import SchoolVerificationError, set_school_verification_status
@@ -168,7 +170,7 @@ class SchoolFilter(django_filters.FilterSet):
                 featured_priority=Coalesce(
                     "featured_promotion__priority",
                     Value(0),
-                    output_field=IntegerField(),
+                    output_field=BigIntegerField(),
                 )
             ).order_by("-featured_priority", "school_name", "school_id")
         return queryset
@@ -347,6 +349,31 @@ class SchoolViewSet(ReadWriteModelViewSet):
         )
         .annotate(
             annual_fee=SchoolFilter.annual_fee_subquery(),
+            verified_view_count=(
+                Coalesce(
+                    Subquery(
+                        SchoolEngagement.objects.filter(
+                            school_id=OuterRef("pk"),
+                            event_type=SchoolEngagement.EVENT_SCHOOL_VIEW,
+                        )
+                        .order_by()
+                        .values("school_id")
+                        .annotate(total=Count("event_id"))
+                        .values("total")[:1],
+                        output_field=BigIntegerField(),
+                    ),
+                    0,
+                )
+                + Coalesce(
+                    Subquery(
+                        SchoolViewCountBaseline.objects.filter(
+                            school_id=OuterRef("pk"),
+                        ).values("baseline_count")[:1],
+                        output_field=IntegerField(),
+                    ),
+                    0,
+                )
+            ),
             average_rating=Subquery(
                 Review.objects.filter(
                     school=OuterRef('pk'),
