@@ -838,7 +838,14 @@ export const searchApi = {
 };
 
 // ---------- Admissions Enquiries (Parent & Guest submissions) ----------
-export type EnquirySource = "WEBSITE" | "GOOGLE" | "REFERENCE" | "EXPO" | "OTHER";
+export type EnquirySource =
+  | "WEBSITE"
+  | "SCHOOL_DETAIL"
+  | "LISTING"
+  | "GOOGLE"
+  | "REFERENCE"
+  | "EXPO"
+  | "OTHER";
 export type EnquiryStatus =
   | "NEW"
   | "CONTACTED"
