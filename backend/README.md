@@ -57,6 +57,9 @@ environment. `EMAIL_PROVIDER=resend` selects the Resend HTTP API; keep the API
 key on the backend only. `DEFAULT_FROM_EMAIL` must use a sender/domain verified
 in Resend, and `FRONTEND_URL` should be the deployed frontend origin. Email
 delivery is used for transactional notifications, not account registration.
+If `FRONTEND_URL` is unset or points to localhost, links use
+`PUBLIC_FRONTEND_URL` (falling back to `PUBLIC_SITE_URL`) so email actions do
+not send users to a local development server.
 Parent and school-admin accounts can sign in without email OTP verification;
 school approval remains a separate workflow. Apply migrations with
 `python manage.py migrate`.

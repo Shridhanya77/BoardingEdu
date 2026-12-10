@@ -40,6 +40,16 @@ def _first_env(*names, default=""):
     return default
 
 
+def _is_local_frontend_url(value):
+    hostname = urlparse(value).hostname
+    return (
+        not hostname
+        or hostname == "localhost"
+        or hostname.endswith(".localhost")
+        or hostname in {"127.0.0.1", "::1"}
+    )
+
+
 # ----------------------------------------------------------------------------
 # Hosts
 # ----------------------------------------------------------------------------
@@ -615,7 +625,18 @@ OTP_EXPIRY_SECONDS = int(os.getenv("OTP_EXPIRY_SECONDS", "300"))
 OTP_RESEND_COOLDOWN = int(os.getenv("OTP_RESEND_COOLDOWN", "60"))
 OTP_MAX_ATTEMPTS = int(os.getenv("OTP_MAX_ATTEMPTS", "5"))
 OTP_BACKEND = os.getenv("OTP_BACKEND", "redis").strip().lower()
-FRONTEND_URL = os.getenv("FRONTEND_URL", "http://localhost:3000").rstrip("/")
+FRONTEND_URL = os.getenv("FRONTEND_URL", "").strip().rstrip("/")
+if _is_local_frontend_url(FRONTEND_URL):
+    FRONTEND_URL = ""
+if not FRONTEND_URL:
+    FRONTEND_URL = next(
+        (
+            candidate.rstrip("/")
+            for candidate in (PUBLIC_FRONTEND_URL, PUBLIC_SITE_URL)
+            if candidate and not _is_local_frontend_url(candidate)
+        ),
+        "https://www.boardingedu.com",
+    )
 PLATFORM_ADMIN_EMAIL = os.getenv("PLATFORM_ADMIN_EMAIL", "").strip()
 EMAIL_PROVIDER = os.getenv("EMAIL_PROVIDER", "resend").strip().lower()
 OTP_EMAIL_PROVIDER = os.getenv("OTP_EMAIL_PROVIDER", "auto").strip().lower()

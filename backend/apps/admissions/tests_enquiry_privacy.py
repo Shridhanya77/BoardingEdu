@@ -177,7 +177,10 @@ class EnquiryPrivacyTests(TestCase):
             captured.append(kwargs)
             return None
 
-        with patch("apps.notifications.services.queue_email", side_effect=capture):
+        with override_settings(FRONTEND_URL="https://boardingedu.test"), patch(
+            "apps.notifications.services.queue_email",
+            side_effect=capture,
+        ):
             send_school_enquiry_notification(
                 "office@enquiry-school.test",
                 enquiry.school.school_name,
@@ -196,6 +199,8 @@ class EnquiryPrivacyTests(TestCase):
         school_body = next(item["body"] for item in captured if item["audience"] == "SCHOOL")
         platform_body = next(item["body"] for item in captured if item["audience"] == "PLATFORM")
         parent_body = next(item["body"] for item in captured if item["audience"] == "PARENT")
+        school_email = next(item for item in captured if item["audience"] == "SCHOOL")
+        parent_email = next(item for item in captured if item["audience"] == "PARENT")
         self.assertNotIn("secret-parent@private.test", school_body)
         self.assertNotIn("919000111222", school_body)
         self.assertIn(enquiry.enquiry_code, school_body)
@@ -206,6 +211,14 @@ class EnquiryPrivacyTests(TestCase):
         self.assertIn(enquiry.enquiry_code, parent_body)
         self.assertIn("Enquiry School", parent_body)
         self.assertNotIn("subscription", parent_body.lower())
+        self.assertEqual(
+            school_email["action_url"],
+            "https://boardingedu.test/dashboard/school/",
+        )
+        self.assertEqual(
+            parent_email["action_url"],
+            "https://boardingedu.test/dashboard/parent/",
+        )
 
     def test_eligible_subscription_reveals_contacts_until_it_expires(self):
         with self.captureOnCommitCallbacks(execute=True):
