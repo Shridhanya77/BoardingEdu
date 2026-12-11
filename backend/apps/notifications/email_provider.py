@@ -15,9 +15,21 @@ class EmailDeliveryError(Exception):
 class ResendEmailProvider:
     endpoint = "https://api.resend.com/emails"
 
-    def send(self, *, recipient, subject, text, html, idempotency_key):
-        if not settings.RESEND_API_KEY or not settings.DEFAULT_FROM_EMAIL:
+    def send(self, *, recipient, subject, text, html, idempotency_key, sender_name="", sender_email="", reply_to=""):
+        sender = sender_email or settings.DEFAULT_FROM_EMAIL
+        if not settings.RESEND_API_KEY or not sender:
             raise EmailDeliveryError("email_not_configured")
+        if sender_name:
+            sender = f"{sender_name} <{sender}>"
+        payload = {
+            "from": sender,
+            "to": [recipient],
+            "subject": subject,
+            "text": text,
+            "html": html,
+        }
+        if reply_to:
+            payload["reply_to"] = [reply_to]
 
         try:
             response = requests.post(
@@ -27,13 +39,7 @@ class ResendEmailProvider:
                     "Content-Type": "application/json",
                     "Idempotency-Key": idempotency_key,
                 },
-                json={
-                    "from": settings.DEFAULT_FROM_EMAIL,
-                    "to": [recipient],
-                    "subject": subject,
-                    "text": text,
-                    "html": html,
-                },
+                json=payload,
                 timeout=(3.05, 10),
             )
         except requests.Timeout as exc:
@@ -64,12 +70,23 @@ class CloudflareEmailProvider:
     `delivered` or `queued`. The message body is never written to logs.
     """
 
-    def send(self, *, recipient, subject, text, html, idempotency_key):
+    def send(self, *, recipient, subject, text, html, idempotency_key, sender_name="", sender_email="", reply_to=""):
         token = settings.CLOUDFLARE_EMAIL_API_TOKEN
         account_id = settings.CLOUDFLARE_EMAIL_ACCOUNT_ID
-        sender = settings.CLOUDFLARE_EMAIL_FROM or settings.DEFAULT_FROM_EMAIL
+        sender = sender_email or settings.CLOUDFLARE_EMAIL_FROM or settings.DEFAULT_FROM_EMAIL
+        if sender_name:
+            sender = f"{sender_name} <{sender}>"
         if not token or not account_id or not sender:
             raise EmailDeliveryError("email_not_configured")
+        payload = {
+            "to": [recipient],
+            "from": sender,
+            "subject": subject,
+            "text": text,
+            "html": html,
+        }
+        if reply_to:
+            payload["reply_to"] = [reply_to]
         try:
             response = requests.post(
                 f"https://api.cloudflare.com/client/v4/accounts/{account_id}/email/sending/send",
@@ -77,13 +94,7 @@ class CloudflareEmailProvider:
                     "Authorization": f"Bearer {token}",
                     "Content-Type": "application/json",
                 },
-                json={
-                    "to": [recipient],
-                    "from": sender,
-                    "subject": subject,
-                    "text": text,
-                    "html": html,
-                },
+                json=payload,
                 timeout=(3.05, 10),
             )
         except requests.Timeout as exc:
@@ -109,27 +120,39 @@ class CloudflareEmailProvider:
 class BrevoEmailProvider:
     endpoint = "https://api.brevo.com/v3/smtp/email"
 
-    def send(self, *, recipient, subject, text, html, idempotency_key):
+    def send(self, *, recipient, subject, text, html, idempotency_key, sender_name="", sender_email="", reply_to=""):
         api_key = getattr(settings, "BREVO_API_KEY", "")
-        sender = getattr(settings, "BREVO_SENDER_EMAIL", "")
+        sender = sender_email or getattr(settings, "BREVO_SENDER_EMAIL", "")
         if not api_key or not sender:
             raise EmailDeliveryError("email_not_configured")
         if api_key.startswith("xsmtpsib-"):
-            return self._send_smtp(api_key, sender, recipient, subject, text, html)
+            return self._send_smtp(
+                api_key,
+                sender,
+                recipient,
+                subject,
+                text,
+                html,
+                sender_name=sender_name,
+                reply_to=reply_to,
+            )
+        payload = {
+            "sender": {
+                "email": sender,
+                "name": sender_name or getattr(settings, "BREVO_SENDER_NAME", "") or "BoardingEdu",
+            },
+            "to": [{"email": recipient}],
+            "subject": subject,
+            "textContent": text,
+            "htmlContent": html,
+        }
+        if reply_to:
+            payload["replyTo"] = {"email": reply_to}
         try:
             response = requests.post(
                 self.endpoint,
                 headers={"api-key": api_key, "Content-Type": "application/json"},
-                json={
-                    "sender": {
-                        "email": sender,
-                        "name": getattr(settings, "BREVO_SENDER_NAME", "") or "BoardingEdu",
-                    },
-                    "to": [{"email": recipient}],
-                    "subject": subject,
-                    "textContent": text,
-                    "htmlContent": html,
-                },
+                json=payload,
                 timeout=(3.05, 10),
             )
         except requests.Timeout as exc:
@@ -151,15 +174,17 @@ class BrevoEmailProvider:
             raise EmailDeliveryError("provider_invalid_response")
         return message_id
 
-    def _send_smtp(self, api_key, sender, recipient, subject, text, html):
+    def _send_smtp(self, api_key, sender, recipient, subject, text, html, sender_name="", reply_to=""):
         import smtplib
         from email.message import EmailMessage
 
         login = getattr(settings, "BREVO_SMTP_LOGIN", "") or sender
         message = EmailMessage()
-        message["From"] = f"{getattr(settings, 'BREVO_SENDER_NAME', '') or 'BoardingEdu'} <{sender}>"
+        message["From"] = f"{sender_name or getattr(settings, 'BREVO_SENDER_NAME', '') or 'BoardingEdu'} <{sender}>"
         message["To"] = recipient
         message["Subject"] = subject
+        if reply_to:
+            message["Reply-To"] = reply_to
         message.set_content(text)
         message.add_alternative(html, subtype="html")
         try:

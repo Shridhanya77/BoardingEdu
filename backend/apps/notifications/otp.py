@@ -217,6 +217,9 @@ def _send(recipient, purpose, code):
         "email_change": "Confirm your new BoardingEdu email",
     }
     subject = subjects[purpose]
+    sender_name = ""
+    sender_email = ""
+    reply_to = ""
     text = (
         f"Your BoardingEdu verification code is {code}. "
         "It expires in 5 minutes. If you did not request it, ignore this email."
@@ -244,6 +247,13 @@ def _send(recipient, purpose, code):
             })
             if code in rendered_text and "expir" in rendered_text.lower():
                 subject, text, html = rendered_subject, rendered_text, rendered_html or html
+            sender_name = template.sender_name.strip()
+            sender_email = template.sender_email.strip()
+            reply_to = template.reply_to.strip()
+            if not sender_name:
+                sender_name = (SiteSettings.load().website_name or "BoardingEdu")
+            if not reply_to:
+                reply_to = (SiteSettings.load().support_email or "").strip()
     except Exception:
         logger.error("OTP email template could not be rendered; the built-in message was used")
     delivery = EmailDelivery.objects.create(
@@ -260,6 +270,9 @@ def _send(recipient, purpose, code):
             text=text,
             html=html,
             idempotency_key=str(delivery.delivery_id),
+            sender_name=sender_name,
+            sender_email=sender_email,
+            reply_to=reply_to,
         )
     except EmailDeliveryError as exc:
         delivery.status = EmailDelivery.Status.FAILED

@@ -212,6 +212,36 @@ class EmailTemplateAdmin(SuperAdminOnlyMixin, admin.ModelAdmin):
     list_display = ("name", "key", "subject", "status", "updated_at")
     list_filter = ("status",)
     search_fields = ("name", "key", "subject")
+    readonly_fields = ("key", "template_variables")
+    fieldsets = (
+        ("Template", {
+            "fields": (
+                "key", "name", "subject", "template_variables",
+            ),
+        }),
+        ("Sender and recipients", {
+            "fields": (
+                "sender_name", "sender_email", "reply_to", "recipient_override",
+            ),
+            "description": (
+                "Recipient override is for operational/admin routing. "
+                "Leave it blank for normal parent, school, or platform delivery. "
+                "Do not set a fixed override for OTP or password-reset templates."
+            ),
+        }),
+        ("Content", {
+            "fields": ("html_content", "text_content", "variables"),
+        }),
+        ("Publication", {
+            "fields": ("status", "publish_at", "published_at"),
+        }),
+    )
+
+    @admin.display(description="Available variables")
+    def template_variables(self, obj):
+        if not obj:
+            return ""
+        return ", ".join("{" + str(value) + "}" for value in (obj.variables or [])) or "No variables"
 
 
 @admin.register(Announcement)

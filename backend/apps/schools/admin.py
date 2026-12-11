@@ -587,6 +587,8 @@ class SchoolAdmin(AssignedSchoolAdminMixin, admin.ModelAdmin):
                 "fields": (
                     "tagline",
                     "about",
+                    "overview_read_more_limit",
+                    "overview_read_more_title",
                     "student_teacher_ratio",
                     "admission_open",
                     "profile_review_status",

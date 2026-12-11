@@ -85,6 +85,9 @@ def notify_admin_panel_of_counselling_request(counselling_request):
 
 
 def _render_and_send(delivery, *, heading, body, action_label="", action_url="", unsubscribe_url=""):
+    from apps.website.models import SiteSettings
+
+    site = SiteSettings.load()
     context = {
         "heading": heading,
         "body": body,
@@ -93,13 +96,20 @@ def _render_and_send(delivery, *, heading, body, action_label="", action_url="",
         "unsubscribe_url": unsubscribe_url,
         "logo_url": f"{settings.FRONTEND_URL}/BoardingEdu_LOGO.jpeg",
         "frontend_url": settings.FRONTEND_URL,
+        "site_name": site.website_name or "BoardingEdu",
+        "support_email": site.support_email or "",
     }
     text = render_to_string("emails/notification.txt", context)
     html = render_to_string("emails/notification.html", context)
     subject = delivery.subject
+    effective_recipient = delivery.recipient
+    sender_name = ""
+    sender_email = ""
+    reply_to = ""
     try:
         from apps.website.models import EmailTemplate
         from apps.website.services import render_email_template
+        from apps.website.models import SiteSettings
 
         template = EmailTemplate.objects.filter(
             key=delivery.notification_type,
@@ -111,15 +121,34 @@ def _render_and_send(delivery, *, heading, body, action_label="", action_url="",
                 subject = rendered_subject or subject
                 text = rendered_text or text
                 html = rendered_html or html
+            if template.recipient_override and delivery.notification_type not in {
+                "password_reset",
+                "password_reset_notification",
+                "otp_register",
+                "otp_login",
+                "otp_password_reset",
+                "otp_email_change",
+            }:
+                effective_recipient = template.recipient_override
+            sender_name = template.sender_name.strip()
+            sender_email = template.sender_email.strip()
+            reply_to = template.reply_to.strip()
+            if not sender_name:
+                sender_name = SiteSettings.load().website_name or "BoardingEdu"
+            if not reply_to:
+                reply_to = (SiteSettings.load().support_email or "").strip()
     except Exception:
         logger.error("CMS email template skipped for notification_type=%s", delivery.notification_type)
     try:
         message_id = get_email_provider().send(
-            recipient=delivery.recipient,
+            recipient=effective_recipient,
             subject=subject,
             text=text,
             html=html,
             idempotency_key=str(delivery.delivery_id),
+            sender_name=sender_name,
+            sender_email=sender_email,
+            reply_to=reply_to,
         )
     except EmailDeliveryError as exc:
         delivery.status = EmailDelivery.Status.FAILED
@@ -282,6 +311,17 @@ def _linked_enquiry(enquiry_code):
     )
 
 
+def _admin_enquiry_url(enquiry):
+    if enquiry is None:
+        path = reverse("admin:admissions_admissionenquiry_changelist")
+    else:
+        path = reverse(
+            "admin:admissions_admissionenquiry_change",
+            args=[enquiry.pk],
+        )
+    return f"{settings.PUBLIC_BACKEND_URL.rstrip('/')}{path}"
+
+
 def send_admission_enquiry_confirmation(recipient, school_name, enquiry_code):
     from .enquiry_mail import format_submitted, parent_acknowledgement
 
@@ -331,7 +371,7 @@ def send_school_enquiry_notification(recipient, school_name, enquiry_code):
         school_name = enquiry.school.school_name or school_name
         message = enquiry.message or ""
         submitted = format_submitted(enquiry.created_at)
-    dashboard_url = f"{settings.FRONTEND_URL}/dashboard/school/"
+    dashboard_url = _admin_enquiry_url(enquiry)
     subject, heading, body = school_notification(
         enquiry_code=enquiry_code,
         parent_name=parent_name,
@@ -393,7 +433,7 @@ def send_platform_enquiry_notification(recipient, school_name, enquiry_code):
             heading=heading,
             body=body,
             action_label="Review enquiries",
-            action_url=f"{settings.FRONTEND_URL}/dashboard/admin/",
+            action_url=_admin_enquiry_url(enquiry),
             enquiry=enquiry,
             audience="PLATFORM",
         )

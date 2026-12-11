@@ -628,6 +628,8 @@ class SchoolDetailSerializer(SchoolMediaUrlMixin, serializers.ModelSerializer):
             'principal_name',
             'tagline',
             'about',
+            'overview_read_more_limit',
+            'overview_read_more_title',
             'seo_title',
             'seo_description',
             'admission_open',

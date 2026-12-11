@@ -503,6 +503,8 @@ export default async function SchoolProfile({
                         : ""
                     }.`
                 }
+                limit={school.overview_read_more_limit || 260}
+                title={school.overview_read_more_title?.trim() || "About this school"}
               />
               {school.principal_name && (
                 <p className="school-detail__principal">Principal: {school.principal_name}</p>

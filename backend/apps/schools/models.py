@@ -192,6 +192,16 @@ class School(models.Model):
         blank=True,
         help_text="School-written overview used on the public profile and in search snippets.",
     )
+    overview_read_more_limit = models.PositiveSmallIntegerField(
+        default=260,
+        validators=[MinValueValidator(80), MaxValueValidator(1000)],
+        help_text="Number of characters shown before the Read more control appears.",
+    )
+    overview_read_more_title = models.CharField(
+        max_length=120,
+        default="About this school",
+        help_text="Title shown in the Read more dialog on mobile.",
+    )
     admission_open = models.BooleanField(
         default=True,
         help_text="Whether the school is currently accepting new enquiries.",

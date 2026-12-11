@@ -60,6 +60,9 @@ delivery is used for transactional notifications, not account registration.
 If `FRONTEND_URL` is unset or points to localhost, links use
 `PUBLIC_FRONTEND_URL` (falling back to `PUBLIC_SITE_URL`) so email actions do
 not send users to a local development server.
+Enquiry emails sent to platform and school administrators link directly to the
+Django admin change page using `PUBLIC_BACKEND_URL`; parent acknowledgement
+emails continue to link to the frontend dashboard.
 Parent and school-admin accounts can sign in without email OTP verification;
 school approval remains a separate workflow. Apply migrations with
 `python manage.py migrate`.

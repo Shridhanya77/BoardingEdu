@@ -3,6 +3,7 @@ from datetime import timedelta
 from unittest.mock import patch
 
 from django.test import TestCase, override_settings
+from django.urls import reverse
 from django.utils import timezone
 from rest_framework.test import APIClient
 
@@ -177,10 +178,10 @@ class EnquiryPrivacyTests(TestCase):
             captured.append(kwargs)
             return None
 
-        with override_settings(FRONTEND_URL="https://boardingedu.test"), patch(
-            "apps.notifications.services.queue_email",
-            side_effect=capture,
-        ):
+        with override_settings(
+            FRONTEND_URL="https://boardingedu.test",
+            PUBLIC_BACKEND_URL="https://backend.boardingedu.test",
+        ), patch("apps.notifications.services.queue_email", side_effect=capture):
             send_school_enquiry_notification(
                 "office@enquiry-school.test",
                 enquiry.school.school_name,
@@ -200,7 +201,12 @@ class EnquiryPrivacyTests(TestCase):
         platform_body = next(item["body"] for item in captured if item["audience"] == "PLATFORM")
         parent_body = next(item["body"] for item in captured if item["audience"] == "PARENT")
         school_email = next(item for item in captured if item["audience"] == "SCHOOL")
+        platform_email = next(item for item in captured if item["audience"] == "PLATFORM")
         parent_email = next(item for item in captured if item["audience"] == "PARENT")
+        expected_admin_url = (
+            "https://backend.boardingedu.test"
+            + reverse("admin:admissions_admissionenquiry_change", args=[enquiry.pk])
+        )
         self.assertNotIn("secret-parent@private.test", school_body)
         self.assertNotIn("919000111222", school_body)
         self.assertIn(enquiry.enquiry_code, school_body)
@@ -213,8 +219,10 @@ class EnquiryPrivacyTests(TestCase):
         self.assertNotIn("subscription", parent_body.lower())
         self.assertEqual(
             school_email["action_url"],
-            "https://boardingedu.test/dashboard/school/",
+            expected_admin_url,
         )
+        self.assertIn(expected_admin_url, school_email["body"])
+        self.assertEqual(platform_email["action_url"], expected_admin_url)
         self.assertEqual(
             parent_email["action_url"],
             "https://boardingedu.test/dashboard/parent/",

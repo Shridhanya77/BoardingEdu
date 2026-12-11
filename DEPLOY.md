@@ -32,6 +32,7 @@ Set these on the web service. Do not commit the secret values:
 | `CORS_ALLOWED_ORIGINS` | `https://boardingedu-bay.vercel.app` |
 | `CSRF_TRUSTED_ORIGINS` | `https://boardingedu-bay.vercel.app` |
 | `FRONTEND_URL` | `https://boardingedu-bay.vercel.app` |
+| `PUBLIC_BACKEND_URL` | `https://boardingedu-backend.onrender.com` |
 | `PUBLIC_SITE_URL` | `https://www.boardingedu.com` |
 | `PUBLIC_FRONTEND_URL` | `https://boardingedu-bay.vercel.app` |
 | `CLOUDFLARE_R2_ACCOUNT_ID` | Cloudflare account ID for the R2 media bucket |

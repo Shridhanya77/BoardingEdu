@@ -391,6 +391,8 @@ export type SchoolListItem = {
   principal_name: string | null;
   tagline?: string;
   about?: string;
+  overview_read_more_limit?: number;
+  overview_read_more_title?: string;
   seo_title?: string;
   seo_description?: string;
   admission_open?: boolean;

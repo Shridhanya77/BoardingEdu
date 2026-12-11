@@ -42,6 +42,8 @@ services:
         value: database
       - key: FRONTEND_URL
         value: https://boardingedu-bay.vercel.app
+      - key: PUBLIC_BACKEND_URL
+        value: https://boardingedu-backend.onrender.com
       - key: PUBLIC_SITE_URL
         value: https://www.boardingedu.com
       - key: PUBLIC_FRONTEND_URL

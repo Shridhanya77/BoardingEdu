@@ -421,6 +421,16 @@ PUBLIC_FRONTEND_URL = os.getenv(
     "PUBLIC_FRONTEND_URL",
     "https://boardingedu-bay.vercel.app",
 ).rstrip("/")
+_render_backend_hostname = os.getenv("RENDER_EXTERNAL_HOSTNAME", "").strip()
+_default_backend_url = (
+    f"https://{_render_backend_hostname}"
+    if _render_backend_hostname
+    else "https://boardingedu-backend.onrender.com"
+)
+PUBLIC_BACKEND_URL = (
+    os.getenv("PUBLIC_BACKEND_URL", "").strip().rstrip("/")
+    or _default_backend_url
+)
 RAZORPAY_KEY_ID = os.getenv("RAZORPAY_KEY_ID", "")
 RAZORPAY_KEY_SECRET = os.getenv("RAZORPAY_KEY_SECRET", "")
 RAZORPAY_WEBHOOK_SECRET = os.getenv("RAZORPAY_WEBHOOK_SECRET", "")

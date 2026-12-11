@@ -272,6 +272,10 @@ class EmailTemplate(PublishableModel):
     sender_name = models.CharField(max_length=160, blank=True)
     sender_email = models.EmailField(blank=True)
     reply_to = models.EmailField(blank=True)
+    recipient_override = models.EmailField(
+        blank=True,
+        help_text="Optional fixed recipient. Leave blank to use the normal parent, school, or platform recipient routing.",
+    )
     html_content = models.TextField(blank=True)
     text_content = models.TextField(blank=True)
     variables = models.JSONField(default=list, blank=True)
