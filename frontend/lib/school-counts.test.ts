@@ -12,23 +12,23 @@ const counts = {
 
 describe("school count display text", () => {
   it("shows exact public review and view totals", () => {
-    expect(reviewCountDisplayText(counts)).toBe("12 published reviews");
-    expect(viewCountDisplayText(counts)).toBe("20,001 views");
+    expect(reviewCountDisplayText(counts)).toBe("12");
+    expect(viewCountDisplayText(counts)).toBe("20,001");
   });
 
-  it("identifies manual display values and preserves the actual totals", () => {
+  it("shows only the configured display values when overrides are enabled", () => {
     expect(
       reviewCountDisplayText({
         ...counts,
         review_count_admin_managed: true,
       }),
-    ).toBe("Admin-managed display count: 18; actual approved reviews: 12");
+    ).toBe("18");
     expect(
       viewCountDisplayText({
         ...counts,
         view_count_admin_managed: true,
         display_view_count: 25_000,
       }),
-    ).toBe("Admin-managed display count: 25,000; actual recorded views: 20,001");
+    ).toBe("25,000");
   });
 });

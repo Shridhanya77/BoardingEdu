@@ -6,7 +6,12 @@ from botocore.exceptions import BotoCoreError, ClientError
 from rest_framework.exceptions import ValidationError as RestValidationError
 from django import forms
 from django.contrib import admin, messages
-from django.core.exceptions import ObjectDoesNotExist, SuspiciousFileOperation, ValidationError
+from django.core.exceptions import (
+    ObjectDoesNotExist,
+    PermissionDenied,
+    SuspiciousFileOperation,
+    ValidationError,
+)
 from django.core.files.base import ContentFile
 from django.core.files.storage import default_storage
 from django.core.paginator import Paginator
@@ -14,6 +19,7 @@ from django.db import IntegrityError, transaction
 from django.db.models import Count, Q
 from django.http import HttpResponseForbidden
 from django.shortcuts import redirect, render
+from django.template.response import TemplateResponse
 from django.urls import path, reverse
 from django.utils import timezone
 from django.utils.html import format_html, format_html_join
@@ -1753,6 +1759,58 @@ class SchoolViewCountAuditAdmin(admin.ModelAdmin):
     list_filter = ("created_at",)
     search_fields = ("school__school_name", "reason", "documentation")
     readonly_fields = tuple(field.name for field in SchoolViewCountAudit._meta.fields)
+
+    def changelist_view(self, request, extra_context=None):
+        if request.GET.get("corrections") == "1":
+            return super().changelist_view(request, extra_context)
+        if not self.has_view_permission(request):
+            raise PermissionDenied
+
+        view_event_queryset = (
+            SchoolEngagement.objects.filter(
+                event_type=SchoolEngagement.EVENT_SCHOOL_VIEW,
+            )
+            .select_related("school")
+            .order_by("-occurred_at")
+        )
+        page = Paginator(view_event_queryset, 50).get_page(request.GET.get("page"))
+        view_events = list(page.object_list)
+        school_ids = {event.school_id for event in view_events}
+        tracked_counts = dict(
+            SchoolEngagement.objects.filter(
+                school_id__in=school_ids,
+                event_type=SchoolEngagement.EVENT_SCHOOL_VIEW,
+            )
+            .values("school_id")
+            .annotate(total=Count("event_id"))
+            .values_list("school_id", "total")
+        )
+        baselines = dict(
+            SchoolViewCountBaseline.objects.filter(school_id__in=school_ids)
+            .values_list("school_id", "baseline_count")
+        )
+        events = [
+            {
+                "event": event,
+                "actual_count": tracked_counts.get(event.school_id, 0)
+                + baselines.get(event.school_id, 0),
+            }
+            for event in view_events
+        ]
+        context = {
+            **self.admin_site.each_context(request),
+            "title": "Live school view audit",
+            "opts": self.model._meta,
+            "events": events,
+            "page": page,
+            "tracked_view_count": page.paginator.count,
+            "corrections_url": f"{request.path}?corrections=1",
+        }
+        return TemplateResponse(
+            request,
+            "admin/schools/schoolviewcountaudit/live_view_audit.html",
+            context,
+        )
 
     def _allowed(self, request):
         return bool(

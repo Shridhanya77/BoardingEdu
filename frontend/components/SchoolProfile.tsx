@@ -302,14 +302,12 @@ export default async function SchoolProfile({
   const classesRange = formatGradesRange(school.grades_offered_detail);
   const quickStats = [
     {
-      label: school.review_count_admin_managed
-        ? "Admin-managed review display count"
-        : "Published reviews",
-      value: school.display_review_count.toLocaleString("en-IN"),
-      description: school.review_count_admin_managed
-        ? `Actual approved reviews: ${school.actual_review_count.toLocaleString("en-IN")}. This is an admin-managed display figure.`
-        : undefined,
+      label: "Reviews",
+      value: (school.review_count_admin_managed
+        ? school.display_review_count
+        : school.actual_review_count).toLocaleString("en-IN"),
       icon: Star,
+      countOnly: true,
     },
     {
       label: "Established",
@@ -341,6 +339,7 @@ export default async function SchoolProfile({
       value: string;
       icon: typeof Star;
       description?: string;
+      countOnly?: boolean;
     } => Boolean(stat.value),
   );
 
@@ -667,9 +666,6 @@ export default async function SchoolProfile({
                 schoolName={school.short_name || school.school_name}
                 initialReviews={reviewData.reviews}
                 initialSummary={reviewData.summary}
-                displayReviewCount={school.display_review_count}
-                actualReviewCount={school.actual_review_count}
-                reviewCountAdminManaged={school.review_count_admin_managed}
               />
             </article>
 
@@ -750,13 +746,25 @@ export default async function SchoolProfile({
                   displayViewCount={school.display_view_count}
                   viewCountAdminManaged={school.view_count_admin_managed}
                 />
-                {quickStats.map(({ label, value, icon: Icon, description }) => (
-                  <div className="school-quick-stat" key={label}>
-                    <dt>
-                      <span className="school-quick-stat__icon"><Icon size={16} aria-hidden="true" /></span>
+                {quickStats.map(({ label, value, icon: Icon, description, countOnly }) => (
+                  <div
+                    className={`school-quick-stat${countOnly ? " school-quick-stat--count-only" : ""}`}
+                    key={label}
+                  >
+                    <dt className={countOnly ? "sr-only" : undefined}>
+                      {!countOnly && (
+                        <span className="school-quick-stat__icon">
+                          <Icon size={16} aria-hidden="true" />
+                        </span>
+                      )}
                       {label}
                     </dt>
                     <dd>
+                      {countOnly && (
+                        <span className="school-quick-stat__icon">
+                          <Icon size={16} aria-hidden="true" />
+                        </span>
+                      )}
                       {value}
                       {description && <small>{description}</small>}
                     </dd>
@@ -803,20 +811,32 @@ export default async function SchoolProfile({
                             <span className="school-sponsored-badge">{item.promotion.label_display}</span>
                           )}
                           <span>{[item.city_name, item.state_name].filter(Boolean).join(", ")}</span>
-                          <span className="school-detail-recommendation__views">
+                          <span
+                            className="school-detail-recommendation__views"
+                            aria-label={`${viewCountDisplayText(item)} views`}
+                          >
                             <Eye size={12} aria-hidden="true" />
                             {viewCountDisplayText(item)}
                           </span>
                           {hasReviews ? (
                             <span className="school-detail-recommendation__rating">
-                              <Star size={13} aria-hidden="true" /> {rating.toFixed(1)} · {reviewCountDisplayText(item)}
+                              <Star size={13} aria-hidden="true" /> {rating.toFixed(1)} ·
+                              <span
+                                className="school-detail-recommendation__review-count"
+                                aria-label={`${reviewCountDisplayText(item)} reviews`}
+                              >
+                                <Star size={11} aria-hidden="true" /> {reviewCountDisplayText(item)}
+                              </span>
                             </span>
                           ) : (
-                            <span className="school-detail-recommendation__popular">
-                              {item.review_count_admin_managed
-                                ? reviewCountDisplayText(item)
-                                : "Popular with families"}
-                            </span>
+                            item.review_count_admin_managed ? (
+                              <span
+                                className="school-detail-recommendation__review-count"
+                                aria-label={`${reviewCountDisplayText(item)} reviews`}
+                              >
+                                <Star size={11} aria-hidden="true" /> {reviewCountDisplayText(item)}
+                              </span>
+                            ) : <span className="school-detail-recommendation__popular">Popular with families</span>
                           )}
                         </span>
                         <ArrowRight size={16} aria-hidden="true" />

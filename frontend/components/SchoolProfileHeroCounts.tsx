@@ -50,31 +50,25 @@ export default function SchoolProfileHeroCounts({
 
   return (
     <>
-      <span className="school-chip school-chip--count">
+      <span
+        className="school-chip school-chip--count"
+        aria-label={`${views.adminManaged ? views.displayed : views.actual} views`}
+        role="img"
+      >
         <Eye size={14} aria-hidden="true" />
-        <span className="school-chip__count-content">
-          <strong>
-            {views.adminManaged
-              ? `Admin-managed views: ${views.displayed.toLocaleString("en-IN")}`
-              : `${views.actual.toLocaleString("en-IN")} views`}
-          </strong>
-          {views.adminManaged && (
-            <small>Actual recorded views: {views.actual.toLocaleString("en-IN")}</small>
-          )}
-        </span>
+        <strong>
+          {(views.adminManaged ? views.displayed : views.actual).toLocaleString("en-IN")}
+        </strong>
       </span>
-      <span className="school-chip school-chip--count">
+      <span
+        className="school-chip school-chip--count"
+        aria-label={`${reviewCountAdminManaged ? displayReviewCount : actualReviewCount} reviews`}
+        role="img"
+      >
         <Star size={14} aria-hidden="true" />
-        <span className="school-chip__count-content">
-          <strong>
-            {reviewCountAdminManaged
-              ? `Admin-managed reviews: ${displayReviewCount.toLocaleString("en-IN")}`
-              : `${actualReviewCount.toLocaleString("en-IN")} published reviews`}
-          </strong>
-          {reviewCountAdminManaged && (
-            <small>Actual approved reviews: {actualReviewCount.toLocaleString("en-IN")}</small>
-          )}
-        </span>
+        <strong>
+          {(reviewCountAdminManaged ? displayReviewCount : actualReviewCount).toLocaleString("en-IN")}
+        </strong>
       </span>
     </>
   );

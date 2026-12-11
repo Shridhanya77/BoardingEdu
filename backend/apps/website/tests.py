@@ -144,6 +144,28 @@ class WebsiteControlCenterTests(TestCase):
         )
         self.assertEqual(response.status_code, 400)
 
+    def test_listing_read_more_body_accepts_ten_thousand_characters_only(self):
+        from .models import ManagedText
+
+        text = ManagedText.objects.get(key="listing.read_more.day.content")
+        self.assertEqual(text.max_characters, 10000)
+        self.client.force_authenticate(self.super_admin)
+
+        accepted = self.client.patch(
+            f"/api/website/texts/{text.key}/",
+            {"value": "x" * 10000, "status": "PUBLISHED"},
+            format="json",
+        )
+        self.assertEqual(accepted.status_code, 200)
+        self.assertEqual(accepted.json()["current_characters"], 10000)
+
+        rejected = self.client.patch(
+            f"/api/website/texts/{text.key}/",
+            {"value": "x" * 10001, "status": "PUBLISHED"},
+            format="json",
+        )
+        self.assertEqual(rejected.status_code, 400)
+
     def test_public_config_exposes_categories_and_active_school_url_template(self):
         response = self.client.get("/api/website/public/config/")
         keys = {item["category_key"] for item in response.json()["categories"]}
@@ -220,6 +242,10 @@ class WebsiteControlCenterTests(TestCase):
         self.assertIn("{place}", text.default_value)
         details = ManagedText.objects.get(key="listing.read_more.details.overview")
         self.assertIn("{count}", details.default_value)
+        ranking_text = ManagedText.objects.get(
+            key="listing.read_more.popular.boarding.description",
+        )
+        self.assertIn("{popular_count}", ranking_text.default_value)
 
         self.client.force_authenticate(self.super_admin)
         update = self.client.patch(
@@ -237,6 +263,15 @@ class WebsiteControlCenterTests(TestCase):
             format="json",
         )
         self.assertEqual(detail_update.status_code, 200)
+        ranking_update = self.client.patch(
+            f"/api/website/texts/{ranking_text.key}/",
+            {
+                "value": "Explore {popular_count} {category} near {place}",
+                "status": "PUBLISHED",
+            },
+            format="json",
+        )
+        self.assertEqual(ranking_update.status_code, 200)
 
         self.client.force_authenticate(user=None)
         public = self.client.get("/api/website/public/config/")
@@ -246,6 +281,13 @@ class WebsiteControlCenterTests(TestCase):
         self.assertEqual(
             details_match["value"],
             "{count} {school_word} for {category} near {place}",
+        )
+        ranking_match = next(
+            item for item in public.json()["texts"] if item["key"] == ranking_text.key
+        )
+        self.assertEqual(
+            ranking_match["value"],
+            "Explore {popular_count} {category} near {place}",
         )
 
     def test_disabled_homepage_section_is_hidden_publicly(self):

@@ -43,21 +43,13 @@ export default function SchoolProfileViewCount({
   );
 
   return (
-    <div className="school-quick-stat">
-      <dt>
+    <div className="school-quick-stat school-quick-stat--count-only">
+      <dt className="sr-only">Views</dt>
+      <dd>
         <span className="school-quick-stat__icon">
           <Eye size={16} aria-hidden="true" />
         </span>
-        {counts.adminManaged ? "Admin-managed view display count" : "Verified views"}
-      </dt>
-      <dd>
         {counts.displayed.toLocaleString("en-IN")}
-        {counts.adminManaged && (
-          <small>
-            Actual recorded views: {counts.actual.toLocaleString("en-IN")}. This is an
-            admin-managed display figure.
-          </small>
-        )}
       </dd>
     </div>
   );

@@ -1995,7 +1995,6 @@ def engagement_management_page(request):
         School,
         SchoolEngagement,
         SchoolType,
-        SchoolViewCountAudit,
         SchoolViewCountBaseline,
     )
 
@@ -2151,7 +2150,9 @@ def engagement_management_page(request):
         "promotion_admin_url": reverse("admin:schools_featuredpromotion_changelist"),
         "promotion_history_url": reverse("admin:schools_featuredpromotionhistory_changelist"),
         "reviewed_at": now,
-        "view_audit_count": SchoolViewCountAudit.objects.count(),
+        "view_audit_count": SchoolEngagement.objects.filter(
+            event_type=SchoolEngagement.EVENT_SCHOOL_VIEW,
+        ).count(),
         "promotion_change_count": FeaturedPromotionHistory.objects.count(),
     }
     return render(request, "admin/engagement_management.html", context)

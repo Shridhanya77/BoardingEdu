@@ -70,23 +70,37 @@ Tokens **not** in registry cannot be edited via Managed Text until added in code
 
 ### Listing page "Read more" copy
 
-Edit the heading and description independently under **Website → Managed Text**, group **School listing**:
+Edit listing copy under **Website → Managed Text**, group **School listing**:
 
-| Category | Heading key | Description key |
+| Category | Heading key | Expanded guide intro key |
 |----------|-------------|-----------------|
 | Day schools | `listing.read_more.day.heading` | `listing.read_more.day.description` |
 | Boarding schools | `listing.read_more.boarding.heading` | `listing.read_more.boarding.description` |
 | General / other school type | `listing.read_more.general.heading` | `listing.read_more.general.description` |
 
-Use `{category}` and `{place}` in either text to retain the current listing subject and location. The result count,
-matching school links, and filter guidance remain generated from the live listing. Publish the managed text entry
-for it to appear publicly; blank overrides use the registered default.
+Use `{category}` and `{place}` in the heading or expanded guide intro to retain the current listing subject and
+location. Publish the managed text entry for it to appear publicly; blank overrides use the registered default.
+
+The compact **Read more** under the School Directory heading has a separate editable body
+with a 10,000-character limit. Edit `listing.read_more.{day|boarding|general}.content`
+for the relevant listing category. Supported placeholders are `{category}`, `{place}`,
+`{result_summary}`, and `{popular_schools}`; the last two are generated from the current
+listing, with matching school names remaining linked. This controls only that compact
+section's body; the expanded guide and ranking Read More sections remain separate.
 
 The expanded guide below the listing/ranking cards is also editable in the same **School listing** group. Its shared
 copy keys are under `listing.read_more.details.*` (overview, applied-filter labels, popular-schools heading,
 ranking explanation, and admissions guidance). The overview supports `{category}`, `{place}`, `{count}`, and
 `{school_word}` placeholders. Filter labels, result totals, and school names/links remain live data rather than
 editable copy.
+
+Two additional expandable sections follow the ranking panels: one after **Top 10 Popular Schools**, and one after
+the **Most Reviewed / Most Affordable** pair. Their category-specific heading/description keys are
+`listing.read_more.popular.{day|boarding|general}.*` and
+`listing.read_more.review_fee.{day|boarding|general}.*`. Supported placeholders are `{category}`, `{place}`,
+`{popular_count}`, `{reviewed_count}`, and `{affordable_count}`. The count placeholders are populated from the live
+ranking lists (the review and affordability values include the listing subject, e.g. "8 boarding schools").
+School rows, counts, and links remain generated from the current listing.
 
 ---
 

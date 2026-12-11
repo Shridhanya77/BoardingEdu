@@ -13,16 +13,15 @@ type SchoolCountValues = Pick<
 >;
 
 export function reviewCountDisplayText(school: SchoolCountValues) {
-  if (school.review_count_admin_managed) {
-    return `Admin-managed display count: ${countFormatter.format(school.display_review_count)}; actual approved reviews: ${countFormatter.format(school.actual_review_count)}`;
-  }
-  const count = school.actual_review_count;
-  return `${countFormatter.format(count)} published review${count === 1 ? "" : "s"}`;
+  const count = school.review_count_admin_managed
+    ? school.display_review_count
+    : school.actual_review_count;
+  return countFormatter.format(count);
 }
 
 export function viewCountDisplayText(school: SchoolCountValues) {
-  if (school.view_count_admin_managed) {
-    return `Admin-managed display count: ${countFormatter.format(school.display_view_count)}; actual recorded views: ${countFormatter.format(school.actual_view_count)}`;
-  }
-  return `${countFormatter.format(school.actual_view_count)} views`;
+  const count = school.view_count_admin_managed
+    ? school.display_view_count
+    : school.actual_view_count;
+  return countFormatter.format(count);
 }

@@ -12,9 +12,6 @@ type Props = {
   schoolName: string;
   initialReviews: ReviewListItem[];
   initialSummary: SchoolRatingSummary | null;
-  displayReviewCount: number;
-  actualReviewCount: number;
-  reviewCountAdminManaged: boolean;
 };
 
 type RatingCategory =
@@ -50,9 +47,6 @@ export default function SchoolReviews({
   schoolName,
   initialReviews,
   initialSummary,
-  displayReviewCount,
-  actualReviewCount,
-  reviewCountAdminManaged,
 }: Props) {
   const { status: authStatus } = useAuth();
   const [summary] = useState<SchoolRatingSummary | null>(initialSummary);
@@ -128,9 +122,6 @@ export default function SchoolReviews({
               review_count: summary.review_count,
               distribution: summary.distribution,
             }}
-            displayReviewCount={displayReviewCount}
-            actualReviewCount={actualReviewCount}
-            reviewCountAdminManaged={reviewCountAdminManaged}
           />
         )}
 

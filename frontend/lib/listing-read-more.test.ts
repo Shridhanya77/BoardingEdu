@@ -3,6 +3,7 @@ import {
   listingReadMoreCategory,
   listingReadMoreCopy,
   listingReadMoreDetails,
+  listingRankingReadMoreCopy,
 } from "./listing-read-more";
 
 describe("listing read more managed copy", () => {
@@ -58,5 +59,28 @@ describe("listing read more managed copy", () => {
     expect(copy.sectionLabel).toBe("SCHOOL DIRECTORY GUIDE");
     expect(copy.overview).toBe("42 schools for boarding schools near Pune");
     expect(copy.rankingsHeading).toBe("Explore popular, reviewed, and affordable schools");
+  });
+
+  it("uses ranking-specific Managed Text and current page values", () => {
+    const copy = listingRankingReadMoreCopy(
+      (key, fallback) =>
+        key === "listing.read_more.review_fee.boarding.description"
+          ? "{reviewed_count} reviewed near {place}; {affordable_count} affordable"
+          : fallback,
+      "review_fee",
+      "boarding",
+      {
+        category: "boarding schools",
+        place: "India",
+        popular_count: "10",
+        reviewed_count: "8 boarding schools",
+        affordable_count: "6 boarding schools",
+      },
+    );
+
+    expect(copy.heading).toBe("Read more about reviews and fees for boarding schools in India");
+    expect(copy.description).toBe(
+      "8 boarding schools reviewed near India; 6 boarding schools affordable",
+    );
   });
 });

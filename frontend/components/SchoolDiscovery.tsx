@@ -112,7 +112,27 @@ import {
   listingReadMoreCategory,
   listingReadMoreCopy,
   listingReadMoreDetails,
+  listingRankingReadMoreCopy,
+  type ListingReadMoreCategory,
+  type ListingRankingReadMoreType,
 } from "@/lib/listing-read-more";
+
+function renderListingReadMoreTemplate(
+  template: string,
+  values: Record<string, ReactNode>,
+) {
+  return template.split(/(\{[a-z_]+\})/g).map((part, index) => {
+    const key = part.slice(1, -1);
+    if (
+      part.startsWith("{") &&
+      part.endsWith("}") &&
+      Object.prototype.hasOwnProperty.call(values, key)
+    ) {
+      return <span key={`${key}-${index}`}>{values[key]}</span>;
+    }
+    return part;
+  });
+}
 
 // Leaflet is loaded only when the map view is opened, so the default
 // grid/list experience keeps its original bundle size.
@@ -608,7 +628,10 @@ function SchoolCard({
 
         <p className="school-card__facts">
           {fee && <span>{fee}</span>}
-          <span className="school-card__view-count">
+          <span
+            className="school-card__view-count"
+            aria-label={`${viewCountDisplayText(school)} views`}
+          >
             <Eye size={14} aria-hidden="true" />
             {viewCountDisplayText(school)}
           </span>
@@ -618,7 +641,11 @@ function SchoolCard({
               {school.average_rating.toFixed(1)}
             </span>
           )}
-          <span className="school-card__review-count">
+          <span
+            className="school-card__review-count"
+            aria-label={`${reviewCountDisplayText(school)} reviews`}
+          >
+            <Star size={13} aria-hidden="true" />
             {reviewCountDisplayText(school)}
           </span>
         </p>
@@ -749,12 +776,12 @@ function RankedSchoolsTable({
                         )}
                       </span>
                     ) : (
-                      <span aria-label={`${school.average_rating.toFixed(1)} out of 5; ${reviewCountDisplayText(school)}`}>
+                      <span aria-label={`${school.average_rating.toFixed(1)} out of 5; ${reviewCountDisplayText(school)} reviews`}>
                         <Star size={12} fill="currentColor" aria-hidden="true" />
                         {school.average_rating.toFixed(1)}
                         <small>
                           {school.review_count_admin_managed
-                            ? reviewCountDisplayText(school)
+                            ? <><Star size={11} aria-hidden="true" /> {reviewCountDisplayText(school)}</>
                             : `(${school.actual_review_count})`}
                         </small>
                       </span>
@@ -772,6 +799,27 @@ function RankedSchoolsTable({
         </p>
       )}
     </aside>
+  );
+}
+
+function ListingRankingReadMore({
+  type,
+  category,
+  copy,
+}: {
+  type: ListingRankingReadMoreType;
+  category: ListingReadMoreCategory;
+  copy: { heading: string; description: string };
+}) {
+  return (
+    <details className="listing-ranking-read-more">
+      <summary data-cms-key={`listing.read_more.${type}.${category}.heading`}>
+        {copy.heading}
+      </summary>
+      <p data-cms-key={`listing.read_more.${type}.${category}.description`}>
+        {copy.description}
+      </p>
+    </details>
   );
 }
 
@@ -1790,6 +1838,30 @@ export default function SchoolDiscovery({ initialFilter, relatedSearches, breadc
     readMoreCategory,
     { category: listingSubject.toLowerCase(), place: listingPlaceLabel },
   );
+  const readMoreBody = listingText(
+    `listing.read_more.${readMoreCategory}.content`,
+    `Browse ${listingSubject.toLowerCase()} in ${listingPlaceLabel}. Compare fees, boards, and facilities. {result_summary}{popular_schools}Use the directory filters to narrow schools by location, board, school type, fee range, and gender. Review each school profile for published facilities, grade information, and contact options, and confirm current admissions details directly with the school.`,
+  );
+  const popularSchoolsCopy: ReactNode = listingPopularSchools.length ? (
+    <>
+      Popular schools matching these filters include{" "}
+      {listingPopularSchools.map((school, index) => (
+        <span key={school.school_id}>
+          {index > 0 && (index === listingPopularSchools.length - 1 ? " and " : ", ")}
+          <Link href={schoolHref(school, profileUrlPattern)}>{school.school_name}</Link>
+        </span>
+      ))}
+      . Rankings reflect recent engagement and parent reviews.{" "}
+    </>
+  ) : "";
+  const readMoreBodyValues: Record<string, ReactNode> = {
+    category: listingSubject.toLowerCase(),
+    place: listingPlaceLabel,
+    result_summary: isStateLanding
+      ? `The current filters match ${totalCount.toLocaleString("en-IN")} listings in this state. `
+      : `The current filters match ${totalCount.toLocaleString("en-IN")} ${totalCount === 1 ? "school" : "schools"}. `,
+    popular_schools: popularSchoolsCopy,
+  };
   const readMoreDetails = listingReadMoreDetails(
     (key, fallback) => listingText(key, fallback),
     {
@@ -1798,6 +1870,29 @@ export default function SchoolDiscovery({ initialFilter, relatedSearches, breadc
       count: totalCount.toLocaleString("en-IN"),
       school_word: totalCount === 1 ? "school" : "schools",
     },
+  );
+  const rankingReadMoreValues = {
+    category: listingSubject.toLowerCase(),
+    place: listingPlaceLabel,
+    popular_count: topPickSchools.length.toLocaleString("en-IN"),
+    reviewed_count: `${reviewedSchools.length.toLocaleString("en-IN")} ${listingSubject.toLowerCase()}`,
+    affordable_count: `${affordableSchools.length.toLocaleString("en-IN")} ${listingSubject.toLowerCase()}`,
+  };
+  const popularRankingReadMoreValues = {
+    ...rankingReadMoreValues,
+    category: `${selectedTopBoardName ? `${selectedTopBoardName} ` : ""}${topSchoolsCategory === "residential-school" ? "boarding" : "day"} schools`,
+  };
+  const popularRankingsReadMoreCopy = listingRankingReadMoreCopy(
+    (key, fallback) => listingText(key, fallback),
+    "popular",
+    readMoreCategory,
+    popularRankingReadMoreValues,
+  );
+  const reviewFeeRankingsReadMoreCopy = listingRankingReadMoreCopy(
+    (key, fallback) => listingText(key, fallback),
+    "review_fee",
+    readMoreCategory,
+    rankingReadMoreValues,
   );
   const firstResultIndex = totalCount === 0 ? 0 : 1;
   const resultsHeading = `${listingSubject} in ${listingPlaceLabel}`;
@@ -4630,31 +4725,11 @@ export default function SchoolDiscovery({ initialFilter, relatedSearches, breadc
               <summary data-cms-key={`listing.read_more.${readMoreCategory}.heading`}>
                 {readMoreCopy.heading}
               </summary>
-              <p data-cms-key={`listing.read_more.${readMoreCategory}.description`}>
-                {readMoreCopy.description}{" "}
-                {isStateLanding && totalCount > 0 && (
-                  <>The current filters match {totalCount} listings in this state. </>
-                )}
-                {listingPopularSchools.length ? (
-                  <>
-                    Popular schools matching these filters include{" "}
-                    {listingPopularSchools.map((school, index) => (
-                      <span key={school.school_id}>
-                        {index > 0 && (index === listingPopularSchools.length - 1 ? " and " : ", ")}
-                        <Link href={schoolHref(school, profileUrlPattern)}>{school.school_name}</Link>
-                      </span>
-                    ))}
-                    . Rankings reflect recent engagement and parent reviews. Use the directory filters
-                    to narrow schools by location, board, school type, fee range, and gender, and confirm
-                    current admissions details directly with each school.
-                  </>
-                ) : (
-                  <>
-                    Use the directory filters to narrow schools by location, board, school type, fee range,
-                    and gender. Review each school profile for its published facilities, grade information,
-                    and contact options, and confirm current admissions details directly with the school.
-                  </>
-                )}
+              <p
+                className="listing-seo-copy__body"
+                data-cms-key={`listing.read_more.${readMoreCategory}.content`}
+              >
+                {renderListingReadMoreTemplate(readMoreBody, readMoreBodyValues)}
               </p>
             </details>
           </div>
@@ -5128,6 +5203,13 @@ export default function SchoolDiscovery({ initialFilter, relatedSearches, breadc
                 error={topBoardingSchoolsError}
               />
             )}
+            {topPickSchools.length > 0 && !topBoardingSchoolsLoading && (
+              <ListingRankingReadMore
+                type="popular"
+                category={readMoreCategory}
+                copy={popularRankingsReadMoreCopy}
+              />
+            )}
             <div className="listing-discovery-tables__rankings">
               <RankedSchoolsTable
                 heading="Most reviewed schools"
@@ -5147,6 +5229,13 @@ export default function SchoolDiscovery({ initialFilter, relatedSearches, breadc
                 showAnnualFee
               />
             </div>
+            {!listingRankingsLoading && (
+              <ListingRankingReadMore
+                type="review_fee"
+                category={readMoreCategory}
+                copy={reviewFeeRankingsReadMoreCopy}
+              />
+            )}
             <ListingCityTable cities={listingCityHighlights} />
           </div>
         )}

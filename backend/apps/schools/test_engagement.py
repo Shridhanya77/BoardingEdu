@@ -174,6 +174,47 @@ class SchoolEngagementTests(TestCase):
         self.assertEqual(audit.administrator, admin_user)
         self.assertEqual(SchoolViewCountAudit.objects.count(), 1)
 
+    def test_view_count_audit_page_shows_new_views_and_refreshes(self):
+        admin_user = User.objects.create_user(
+            username="live-view-audit-admin",
+            password="secret",
+            role=User.ROLE_SUPER_ADMIN,
+            is_staff=True,
+        )
+        first_view = APIClient().post(
+            "/api/schools/engagement/",
+            {
+                "school_id": str(self.school_a.school_id),
+                "event_type": SchoolEngagement.EVENT_SCHOOL_VIEW,
+            },
+            format="json",
+        )
+        self.assertEqual(first_view.status_code, 200)
+        self.assertTrue(first_view.data["recorded"])
+        self.client.force_login(admin_user)
+
+        audit_url = reverse("admin:schools_schoolviewcountaudit_changelist")
+        first_response = self.client.get(audit_url)
+        self.assertEqual(first_response.status_code, 200)
+        self.assertContains(first_response, "Live school view audit")
+        self.assertContains(first_response, "Engagement School A")
+        self.assertContains(first_response, "Actual views (including baseline)")
+        self.assertContains(first_response, "refreshes automatically every 10 seconds")
+        self.assertContains(first_response, "Historical baseline corrections")
+
+        second_view = APIClient().post(
+            "/api/schools/engagement/",
+            {
+                "school_id": str(self.school_a.school_id),
+                "event_type": SchoolEngagement.EVENT_SCHOOL_VIEW,
+            },
+            format="json",
+        )
+        self.assertEqual(second_view.status_code, 200)
+        self.assertTrue(second_view.data["recorded"])
+        updated_response = self.client.get(audit_url)
+        self.assertContains(updated_response, "2")
+
     def test_baseline_admin_bulk_updates_multiple_schools_with_audit(self):
         admin_user = User.objects.create_user(
             username="bulk-view-count-admin",
