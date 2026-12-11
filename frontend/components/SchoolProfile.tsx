@@ -49,6 +49,7 @@ import { formatGradesRange } from "@/lib/grade-labels";
 import { reviewCountDisplayText, viewCountDisplayText } from "@/lib/school-counts";
 import SchoolProfileNavigation from "./SchoolProfileNavigation";
 import RecentSchoolTracker from "./RecentSchoolTracker";
+import SchoolProfileViewCount from "./SchoolProfileViewCount";
 import SchoolFeesAndGrades from "./SchoolFeesAndGrades";
 import SchoolFacilitiesInteractive from "./SchoolFacilitiesInteractive";
 import SchoolEnquiryProvider from "./SchoolEnquiryDialog";
@@ -300,16 +301,6 @@ export default async function SchoolProfile({
   // Quick-stats strip — only rendered for values that actually exist in the DB.
   const classesRange = formatGradesRange(school.grades_offered_detail);
   const quickStats = [
-    {
-      label: school.view_count_admin_managed
-        ? "Admin-managed view display count"
-        : "Verified views",
-      value: formatCompactNumber(school.display_view_count),
-      description: school.view_count_admin_managed
-        ? `Actual recorded views: ${formatCompactNumber(school.actual_view_count)}. This is an admin-managed display figure.`
-        : undefined,
-      icon: Eye,
-    },
     {
       label: "Established",
       value: school.established_year ? String(school.established_year) : null,
@@ -734,6 +725,12 @@ export default async function SchoolProfile({
               </div>
               {school.tagline && <p className="school-detail__tagline">{school.tagline}</p>}
               <dl className="school-quick-stats school-quick-stats--side">
+                <SchoolProfileViewCount
+                  schoolId={school.school_id}
+                  actualViewCount={school.actual_view_count}
+                  displayViewCount={school.display_view_count}
+                  viewCountAdminManaged={school.view_count_admin_managed}
+                />
                 {quickStats.map(({ label, value, icon: Icon, description }) => (
                   <div className="school-quick-stat" key={label}>
                     <dt>

@@ -122,6 +122,21 @@ class SchoolEngagementTests(TestCase):
             ).count(),
             2,
         )
+        admin_user = User.objects.create_user(
+            username="view-count-refresh-admin",
+            password="secret",
+            role=User.ROLE_SUPER_ADMIN,
+        )
+        admin_client = APIClient()
+        admin_client.force_authenticate(admin_user)
+        management = admin_client.get("/api/schools/engagement/management/")
+        self.assertEqual(management.status_code, 200)
+        school_stats = next(
+            row
+            for row in management.data["results"]
+            if row["school_id"] == self.school_a.pk
+        )
+        self.assertEqual(school_stats["actual_view_count"], 2)
 
     def test_view_baseline_correction_is_documented_and_audited(self):
         admin_user = User.objects.create_user(
