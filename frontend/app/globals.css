@@ -18097,6 +18097,22 @@ select:focus-visible {
   text-align: right;
 }
 
+.review-summary-panel--counts .review-summary-panel__score > strong {
+  font-size: 22px;
+  letter-spacing: 0;
+  line-height: 1.35;
+}
+
+.review-summary-panel--counts .review-summary-panel__score > span {
+  color: #a8d5ff;
+  font-size: 13px;
+}
+
+.review-summary-panel--counts .review-summary-panel__distribution li {
+  grid-template-columns: minmax(0, 1fr) auto;
+  font-size: 14px;
+}
+
 .review-summary-panel__bar {
   height: 8px;
   overflow: hidden;

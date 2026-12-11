@@ -15,7 +15,6 @@ import TurnstileWidget from "@/components/TurnstileWidget";
 
 type Props = {
   schoolId: string;
-  schoolName: string;
   initialReviews: ReviewListItem[];
   initialSummary: SchoolRatingSummary | null;
 };
@@ -63,7 +62,6 @@ function reviewStatusMessage(status: ReviewStatus) {
 
 export default function SchoolReviews({
   schoolId,
-  schoolName,
   initialReviews,
   initialSummary,
 }: Props) {
@@ -128,10 +126,6 @@ export default function SchoolReviews({
     { field: "safety_rating", label: "Safety & wellbeing" },
     { field: "communication_rating", label: "Communication & admissions" },
   ] as const;
-  const ratedCategories = ratingCategories.filter(({ field }) => {
-    const category = summary?.category_ratings?.[field];
-    return category?.average != null && Boolean(category.count);
-  });
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -191,6 +185,7 @@ export default function SchoolReviews({
       <div className="reviews-showcase">
         {summary && (
           <ReviewSummaryPanel
+            countsOnly
             summary={{
               average_rating: summary.average_rating,
               display_rating: summary.display_rating,
@@ -204,10 +199,8 @@ export default function SchoolReviews({
           />
         )}
 
-        <div className="reviews-showcase__entries">
-          {list.length === 0 ? (
-            <p className="empty-state"><Star size={16} /> Be the first to review {schoolName}.</p>
-          ) : (
+        {list.length > 0 && (
+          <div className="reviews-showcase__entries">
             <ul className="reviews-list">
               {list.map((review) => (
                 <li key={review.review_id} className="review-card">
@@ -237,26 +230,9 @@ export default function SchoolReviews({
                 </li>
               ))}
             </ul>
-          )}
-        </div>
+          </div>
+        )}
       </div>
-
-      {ratedCategories.length > 0 && (
-        <div className="reviews-category-ratings">
-          {ratedCategories.map(({ field, label }) => {
-            const category = summary?.category_ratings?.[field];
-            return (
-              <div className="reviews-category-ratings__item" key={field}>
-                <span>{label}</span>
-                <strong>{category?.average?.toFixed(1)} / 5</strong>
-                <small>
-                  {category?.count} parent rating{category?.count === 1 ? "" : "s"}
-                </small>
-              </div>
-            );
-          })}
-        </div>
-      )}
 
       <div className="review-form">
         <h3>{isParent && reviewStatus ? "Your review status" : "Write a review"}</h3>

@@ -4,12 +4,41 @@ import { Star } from "lucide-react";
 
 export default function ReviewSummaryPanel({
   summary,
+  countsOnly = false,
 }: {
   summary: PublicRatingSummary;
+  countsOnly?: boolean;
 }) {
   const rating = summary.display_rating ?? summary.average_rating;
   const isAdminManaged = summary.rating_admin_managed === true;
   const reviewCountLabels = reviewSummaryCountLabels(summary);
+  if (countsOnly) {
+    const displayedCount = reviewCountLabels.reviewCountAdminManaged
+      ? reviewCountLabels.displayLabel
+      : `${reviewCountLabels.actualReviewCount.toLocaleString("en-IN")} published reviews`;
+    return (
+      <aside
+        className="review-summary-panel review-summary-panel--counts"
+        aria-label="Published review counts by rating"
+      >
+        <div className="review-summary-panel__score">
+          <strong>{displayedCount}</strong>
+          {reviewCountLabels.reviewCountAdminManaged && (
+            <span>{reviewCountLabels.actualLabel} by rating</span>
+          )}
+        </div>
+        <ul className="review-summary-panel__distribution">
+          {[5, 4, 3, 2, 1].map((star) => (
+            <li key={star}>
+              <span>{star} {star === 1 ? "star" : "stars"}</span>
+              <span>{(summary.distribution[String(star)] ?? 0).toLocaleString("en-IN")}</span>
+            </li>
+          ))}
+        </ul>
+      </aside>
+    );
+  }
+
   return (
     <aside
       className="review-summary-panel"

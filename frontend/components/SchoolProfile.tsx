@@ -663,7 +663,6 @@ export default async function SchoolProfile({
               </div>
               <SchoolReviews
                 schoolId={school.school_id}
-                schoolName={school.short_name || school.school_name}
                 initialReviews={reviewData.reviews}
                 initialSummary={reviewData.summary}
               />
