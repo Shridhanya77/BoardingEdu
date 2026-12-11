@@ -60,7 +60,6 @@ import SchoolTravelPanel from "./SchoolTravelPanel";
 import ReadMore from "./ReadMore";
 import type { SchoolSectionId } from "@/lib/school-sections";
 import { SITE_PHONE } from "@/lib/site";
-import { formatCompactNumber } from "@/lib/number-format";
 import CmsText from "@/components/site/CmsText";
 
 async function loadReviewData(schoolId: string): Promise<{
