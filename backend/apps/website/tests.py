@@ -212,6 +212,42 @@ class WebsiteControlCenterTests(TestCase):
         featured = next(item for item in public.json()["texts"] if item["key"] == "home.featured.heading")
         self.assertEqual(featured["value"], "Featured schools")
 
+    def test_listing_read_more_copy_tokens_are_available_in_public_config(self):
+        from .models import ManagedText
+
+        text = ManagedText.objects.get(key="listing.read_more.day.heading")
+        self.assertIn("{category}", text.default_value)
+        self.assertIn("{place}", text.default_value)
+        details = ManagedText.objects.get(key="listing.read_more.details.overview")
+        self.assertIn("{count}", details.default_value)
+
+        self.client.force_authenticate(self.super_admin)
+        update = self.client.patch(
+            f"/api/website/texts/{text.key}/",
+            {"value": "Explore {category} near {place}", "status": "PUBLISHED"},
+            format="json",
+        )
+        self.assertEqual(update.status_code, 200)
+        detail_update = self.client.patch(
+            f"/api/website/texts/{details.key}/",
+            {
+                "value": "{count} {school_word} for {category} near {place}",
+                "status": "PUBLISHED",
+            },
+            format="json",
+        )
+        self.assertEqual(detail_update.status_code, 200)
+
+        self.client.force_authenticate(user=None)
+        public = self.client.get("/api/website/public/config/")
+        match = next(item for item in public.json()["texts"] if item["key"] == text.key)
+        self.assertEqual(match["value"], "Explore {category} near {place}")
+        details_match = next(item for item in public.json()["texts"] if item["key"] == details.key)
+        self.assertEqual(
+            details_match["value"],
+            "{count} {school_word} for {category} near {place}",
+        )
+
     def test_disabled_homepage_section_is_hidden_publicly(self):
         section = PageSection.objects.get(page__slug="home", section_type="FEATURED")
         section.enabled = False

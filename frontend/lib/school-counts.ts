@@ -1,5 +1,6 @@
-import { formatCompactNumber } from "@/lib/number-format";
 import type { SchoolListItem } from "@/lib/api";
+
+const countFormatter = new Intl.NumberFormat("en-IN");
 
 type SchoolCountValues = Pick<
   SchoolListItem,
@@ -13,15 +14,15 @@ type SchoolCountValues = Pick<
 
 export function reviewCountDisplayText(school: SchoolCountValues) {
   if (school.review_count_admin_managed) {
-    return `Admin-managed display count: ${formatCompactNumber(school.display_review_count)}; actual approved reviews: ${formatCompactNumber(school.actual_review_count)}`;
+    return `Admin-managed display count: ${countFormatter.format(school.display_review_count)}; actual approved reviews: ${countFormatter.format(school.actual_review_count)}`;
   }
   const count = school.actual_review_count;
-  return `${formatCompactNumber(count)} published review${count === 1 ? "" : "s"}`;
+  return `${countFormatter.format(count)} published review${count === 1 ? "" : "s"}`;
 }
 
 export function viewCountDisplayText(school: SchoolCountValues) {
   if (school.view_count_admin_managed) {
-    return `Admin-managed display count: ${formatCompactNumber(school.display_view_count)}; actual recorded views: ${formatCompactNumber(school.actual_view_count)}`;
+    return `Admin-managed display count: ${countFormatter.format(school.display_view_count)}; actual recorded views: ${countFormatter.format(school.actual_view_count)}`;
   }
-  return `${formatCompactNumber(school.actual_view_count)} views`;
+  return `${countFormatter.format(school.actual_view_count)} views`;
 }

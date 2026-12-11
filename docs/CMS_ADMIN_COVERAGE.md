@@ -55,7 +55,7 @@ Groups in code (`text_registry.py`). Limits are fixed in code.
 | Group | Example keys | Wired on site |
 |-------|----------------|---------------|
 | Homepage | `home.hero.*`, `home.compare.*`, … | **Yes** (`SchoolDiscovery` home) |
-| School listing | `listing.filters.*`, `listing.card.*`, toolbar | **Yes** |
+| School listing | `listing.filters.*`, `listing.card.*`, `listing.read_more.*`, toolbar | **Yes** |
 | School profile | `profile.panel.*`, disclaimer | **Partial** (section headings; body from school API) |
 | Compare | `compare.*` | **Partial** (main chrome; table rows still hardcoded) |
 | Counselling | `counselling.form.*` | **Partial** |
@@ -67,6 +67,26 @@ Groups in code (`text_registry.py`). Limits are fixed in code.
 | Theme components | `style.*` (colours) | **Partial** (compare/login/college/listing colours) |
 
 Tokens **not** in registry cannot be edited via Managed Text until added in code (by design).
+
+### Listing page "Read more" copy
+
+Edit the heading and description independently under **Website → Managed Text**, group **School listing**:
+
+| Category | Heading key | Description key |
+|----------|-------------|-----------------|
+| Day schools | `listing.read_more.day.heading` | `listing.read_more.day.description` |
+| Boarding schools | `listing.read_more.boarding.heading` | `listing.read_more.boarding.description` |
+| General / other school type | `listing.read_more.general.heading` | `listing.read_more.general.description` |
+
+Use `{category}` and `{place}` in either text to retain the current listing subject and location. The result count,
+matching school links, and filter guidance remain generated from the live listing. Publish the managed text entry
+for it to appear publicly; blank overrides use the registered default.
+
+The expanded guide below the listing/ranking cards is also editable in the same **School listing** group. Its shared
+copy keys are under `listing.read_more.details.*` (overview, applied-filter labels, popular-schools heading,
+ranking explanation, and admissions guidance). The overview supports `{category}`, `{place}`, `{count}`, and
+`{school_word}` placeholders. Filter labels, result totals, and school names/links remain live data rather than
+editable copy.
 
 ---
 

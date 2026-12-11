@@ -51,10 +51,10 @@ export default function SchoolProfileViewCount({
         {counts.adminManaged ? "Admin-managed view display count" : "Verified views"}
       </dt>
       <dd>
-        {counts.displayed.toLocaleString()}
+        {counts.displayed.toLocaleString("en-IN")}
         {counts.adminManaged && (
           <small>
-            Actual recorded views: {counts.actual.toLocaleString()}. This is an
+            Actual recorded views: {counts.actual.toLocaleString("en-IN")}. This is an
             admin-managed display figure.
           </small>
         )}

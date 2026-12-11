@@ -108,6 +108,11 @@ import SchoolShortlistButton from "@/components/SchoolShortlistButton";
 import { FeaturedSchoolsSkeleton, PanelRowsSkeleton } from "@/components/ui/ContentSkeleton";
 import { itemListJsonLd } from "@/lib/structured-data";
 import { reviewCountDisplayText, viewCountDisplayText } from "@/lib/school-counts";
+import {
+  listingReadMoreCategory,
+  listingReadMoreCopy,
+  listingReadMoreDetails,
+} from "@/lib/listing-read-more";
 
 // Leaflet is loaded only when the map view is opened, so the default
 // grid/list experience keeps its original bundle size.
@@ -172,6 +177,7 @@ import {
   isDiscoverableSchoolType,
   schoolProfilePathFromSlugs,
   schoolTypeLabel,
+  schoolTypeCategory,
   toSeoSlug,
   type HomeSchoolCategory,
 } from "@/lib/seo-slugs";
@@ -610,18 +616,11 @@ function SchoolCard({
             <span>
               <Star size={13} aria-hidden />
               {school.average_rating.toFixed(1)}
-              {school.review_count_admin_managed
-                ? ` · ${reviewCountDisplayText(school)}`
-                : school.actual_review_count > 0
-                  ? ` · ${school.actual_review_count} reviews`
-                  : ""}
             </span>
           )}
-          {school.review_count_admin_managed && school.average_rating == null && (
-            <span className="school-card__managed-count">
-              {reviewCountDisplayText(school)}
-            </span>
-          )}
+          <span className="school-card__review-count">
+            {reviewCountDisplayText(school)}
+          </span>
         </p>
 
         <div className="school-card__footer">
@@ -1778,6 +1777,28 @@ export default function SchoolDiscovery({ initialFilter, relatedSearches, breadc
   const listingDescription = listingFamilyTypes
     ? `Browse ${listingFamilyTypes} in ${listingPlaceLabel}. Compare fees, boards, and facilities.`
     : `Browse ${listingSubject} in ${listingPlaceLabel}. Compare fees, boards, and facilities.`;
+  const selectedReadMoreType = schoolType.length === 1 && selectedListingSchoolType
+    ? schoolTypeCategory(
+      selectedListingSchoolType.type_code,
+      selectedListingSchoolType.slug,
+      selectedListingSchoolType.type_name,
+    )
+    : null;
+  const readMoreCategory = listingReadMoreCategory(homeCategory, selectedReadMoreType);
+  const readMoreCopy = listingReadMoreCopy(
+    (key, fallback) => listingText(key, fallback),
+    readMoreCategory,
+    { category: listingSubject.toLowerCase(), place: listingPlaceLabel },
+  );
+  const readMoreDetails = listingReadMoreDetails(
+    (key, fallback) => listingText(key, fallback),
+    {
+      category: listingSubject.toLowerCase(),
+      place: listingPlaceLabel,
+      count: totalCount.toLocaleString("en-IN"),
+      school_word: totalCount === 1 ? "school" : "schools",
+    },
+  );
   const firstResultIndex = totalCount === 0 ? 0 : 1;
   const resultsHeading = `${listingSubject} in ${listingPlaceLabel}`;
   const hasMoreResults = page * PAGE_SIZE < totalCount;
@@ -4606,14 +4627,16 @@ export default function SchoolDiscovery({ initialFilter, relatedSearches, breadc
               Compare fees, boards, facilities, and admission details, then contact schools directly.
             </p>
             <details className="listing-seo-copy">
-              <summary>Read more about {listingSubject.toLowerCase()} in {listingPlaceLabel}</summary>
-              <p>
+              <summary data-cms-key={`listing.read_more.${readMoreCategory}.heading`}>
+                {readMoreCopy.heading}
+              </summary>
+              <p data-cms-key={`listing.read_more.${readMoreCategory}.description`}>
+                {readMoreCopy.description}{" "}
+                {isStateLanding && totalCount > 0 && (
+                  <>The current filters match {totalCount} listings in this state. </>
+                )}
                 {listingPopularSchools.length ? (
                   <>
-                    {listingDescription}{" "}
-                    {isStateLanding && totalCount > 0 && (
-                      <>The current filters match {totalCount} listings in this state. </>
-                    )}
                     Popular schools matching these filters include{" "}
                     {listingPopularSchools.map((school, index) => (
                       <span key={school.school_id}>
@@ -4627,10 +4650,9 @@ export default function SchoolDiscovery({ initialFilter, relatedSearches, breadc
                   </>
                 ) : (
                   <>
-                    {listingDescription} Use the directory filters to narrow schools by location, board,
-                    school type, fee range, and gender. Review each school profile for its published
-                    facilities, grade information, and contact options, and confirm current admissions
-                    details directly with the school.
+                    Use the directory filters to narrow schools by location, board, school type, fee range,
+                    and gender. Review each school profile for its published facilities, grade information,
+                    and contact options, and confirm current admissions details directly with the school.
                   </>
                 )}
               </p>
@@ -5127,6 +5149,78 @@ export default function SchoolDiscovery({ initialFilter, relatedSearches, breadc
             </div>
             <ListingCityTable cities={listingCityHighlights} />
           </div>
+        )}
+
+        {!isHomePage && (
+          <section className="listing-read-more" aria-labelledby="listing-read-more-heading">
+            <div className="listing-read-more__content">
+              <span
+                className="section-eyebrow"
+                data-cms-key="listing.read_more.details.section_label"
+              >
+                {readMoreDetails.sectionLabel}
+              </span>
+              <h2
+                id="listing-read-more-heading"
+                data-cms-key={`listing.read_more.${readMoreCategory}.heading`}
+              >
+                {readMoreCopy.heading}
+              </h2>
+              <p
+                className="listing-read-more__intro"
+                data-cms-key={`listing.read_more.${readMoreCategory}.description`}
+              >
+                {readMoreCopy.description}
+              </p>
+
+              <h3 data-cms-key="listing.read_more.details.overview_heading">
+                {readMoreDetails.overviewHeading}
+              </h3>
+              <p data-cms-key="listing.read_more.details.overview">{readMoreDetails.overview}</p>
+
+              {activeFilters.length > 0 ? (
+                <div className="listing-read-more__filters">
+                  <h3 data-cms-key="listing.read_more.details.filters_heading">
+                    {readMoreDetails.filtersHeading}
+                  </h3>
+                  <ul>
+                    {activeFilters.map((filter) => (
+                      <li key={filter.key}>{filter.label}</li>
+                    ))}
+                  </ul>
+                </div>
+              ) : (
+                <p data-cms-key="listing.read_more.details.filters_empty">
+                  {readMoreDetails.filtersEmpty}
+                </p>
+              )}
+
+              {listingPopularSchools.length > 0 && (
+                <div className="listing-read-more__schools">
+                  <h3 data-cms-key="listing.read_more.details.popular_heading">
+                    {readMoreDetails.popularHeading}
+                  </h3>
+                  <ul>
+                    {listingPopularSchools.map((school) => (
+                      <li key={school.school_id}>
+                        <Link href={schoolHref(school, profileUrlPattern)}>{school.school_name}</Link>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              <h3 data-cms-key="listing.read_more.details.rankings_heading">
+                {readMoreDetails.rankingsHeading}
+              </h3>
+              <p data-cms-key="listing.read_more.details.rankings_copy">
+                {readMoreDetails.rankingsCopy}
+              </p>
+              <p data-cms-key="listing.read_more.details.admissions_copy">
+                {readMoreDetails.admissionsCopy}
+              </p>
+            </div>
+          </section>
         )}
 
         {guidesError && isHomePage && (

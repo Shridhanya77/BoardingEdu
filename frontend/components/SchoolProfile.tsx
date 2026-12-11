@@ -49,6 +49,7 @@ import { formatGradesRange } from "@/lib/grade-labels";
 import { reviewCountDisplayText, viewCountDisplayText } from "@/lib/school-counts";
 import SchoolProfileNavigation from "./SchoolProfileNavigation";
 import RecentSchoolTracker from "./RecentSchoolTracker";
+import SchoolProfileHeroCounts from "./SchoolProfileHeroCounts";
 import SchoolProfileViewCount from "./SchoolProfileViewCount";
 import SchoolFeesAndGrades from "./SchoolFeesAndGrades";
 import SchoolFacilitiesInteractive from "./SchoolFacilitiesInteractive";
@@ -301,6 +302,16 @@ export default async function SchoolProfile({
   const classesRange = formatGradesRange(school.grades_offered_detail);
   const quickStats = [
     {
+      label: school.review_count_admin_managed
+        ? "Admin-managed review display count"
+        : "Published reviews",
+      value: school.display_review_count.toLocaleString("en-IN"),
+      description: school.review_count_admin_managed
+        ? `Actual approved reviews: ${school.actual_review_count.toLocaleString("en-IN")}. This is an admin-managed display figure.`
+        : undefined,
+      icon: Star,
+    },
+    {
       label: "Established",
       value: school.established_year ? String(school.established_year) : null,
       icon: CalendarDays,
@@ -448,6 +459,15 @@ export default async function SchoolProfile({
                 {school.established_year && (
                   <span className="school-chip">Est. {school.established_year}</span>
                 )}
+                <SchoolProfileHeroCounts
+                  schoolId={school.school_id}
+                  actualViewCount={school.actual_view_count}
+                  displayViewCount={school.display_view_count}
+                  viewCountAdminManaged={school.view_count_admin_managed}
+                  actualReviewCount={school.actual_review_count}
+                  displayReviewCount={school.display_review_count}
+                  reviewCountAdminManaged={school.review_count_admin_managed}
+                />
               </div>
             </div>
             <div className="school-detail__actions">
