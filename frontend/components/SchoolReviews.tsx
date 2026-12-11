@@ -1,8 +1,14 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { CheckCircle2, Loader2, Send, Star } from "lucide-react";
-import { reviews, ApiError, type ReviewListItem, type SchoolRatingSummary } from "@/lib/api";
+import {
+  reviews,
+  ApiError,
+  type ReviewListItem,
+  type ReviewStatus,
+  type SchoolRatingSummary,
+} from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import ReviewSummaryPanel from "./ReviewSummaryPanel";
 import TurnstileWidget from "@/components/TurnstileWidget";
@@ -42,13 +48,27 @@ function formatDate(value: string) {
   return date.toLocaleDateString("en-IN", { year: "numeric", month: "short", day: "numeric" });
 }
 
+function reviewStatusMessage(status: ReviewStatus) {
+  if (status === "PENDING") {
+    return "Your review is awaiting moderation. You cannot submit another review for this school.";
+  }
+  if (status === "APPROVED") {
+    return "Your review has been published. You cannot submit another review for this school.";
+  }
+  if (status === "REJECTED") {
+    return "Your review was not published. The one-review limit still applies to this school.";
+  }
+  return "Your previous review was removed. The one-review limit still applies to this school.";
+}
+
 export default function SchoolReviews({
   schoolId,
   schoolName,
   initialReviews,
   initialSummary,
 }: Props) {
-  const { status: authStatus } = useAuth();
+  const { status: authStatus, user } = useAuth();
+  const isParent = authStatus === "authenticated" && user?.role === "PARENT";
   const [summary] = useState<SchoolRatingSummary | null>(initialSummary);
   const [list, setList] = useState<ReviewListItem[]>(initialReviews);
 
@@ -61,7 +81,46 @@ export default function SchoolReviews({
   const [submitting, setSubmitting] = useState(false);
   const [turnstileToken, setTurnstileToken] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [submitted, setSubmitted] = useState(false);
+  const [reviewStatus, setReviewStatus] = useState<ReviewStatus | null>(null);
+  const [statusCheck, setStatusCheck] = useState<"checking" | "ready" | "failed">("checking");
+  const [statusCheckError, setStatusCheckError] = useState<string | null>(null);
+  const [statusCheckAttempt, setStatusCheckAttempt] = useState(0);
+
+  useEffect(() => {
+    if (!isParent) {
+      setReviewStatus(null);
+      setStatusCheck("ready");
+      setStatusCheckError(null);
+      return;
+    }
+
+    let active = true;
+    setStatusCheck("checking");
+    setStatusCheckError(null);
+    reviews
+      .mySubmission(schoolId)
+      .then((result) => {
+        if (!active) return;
+        if (result.has_reviewed && !result.status) {
+          setStatusCheckError("We couldn't verify your review status. Please try again.");
+          setStatusCheck("failed");
+          return;
+        }
+        setReviewStatus(result.has_reviewed ? result.status : null);
+        setStatusCheck("ready");
+      })
+      .catch(() => {
+        if (!active) return;
+        setStatusCheckError(
+          "We couldn't check whether you've already reviewed this school, so the review form is unavailable.",
+        );
+        setStatusCheck("failed");
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [isParent, schoolId, statusCheckAttempt]);
 
   const ratingCategories = [
     { field: "academics_rating", label: "Academics & teaching" },
@@ -77,6 +136,7 @@ export default function SchoolReviews({
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
+    if (!isParent || statusCheck !== "ready" || reviewStatus !== null) return;
     if (rating < 1 || rating > 5) {
       setError("Please choose a rating between 1 and 5 stars.");
       return;
@@ -92,18 +152,32 @@ export default function SchoolReviews({
         cf_turnstile_token: turnstileToken,
       });
       setList((prev) => [created, ...prev]);
-      setSubmitted(true);
+      setReviewStatus(created.status);
       setTitle("");
       setBody("");
       setRating(5);
       setCategoryRatings({});
     } catch (err) {
       if (err instanceof ApiError) {
-        setError(
-          err.status === 400
-            ? "We couldn't submit your review. You may have already reviewed this school."
-            : err.message,
-        );
+        if (err.status === 400) {
+          try {
+            const existing = await reviews.mySubmission(schoolId);
+            if (existing.has_reviewed && existing.status) {
+              setReviewStatus(existing.status);
+              setError(null);
+              return;
+            }
+          } catch {
+            setStatusCheckError(
+              "We couldn't verify your review status. Please refresh the page and try again.",
+            );
+            setStatusCheck("failed");
+            return;
+          }
+          setError("We couldn't submit your review. Please try again.");
+        } else {
+          setError(err.message);
+        }
       } else {
         setError("We couldn't submit your review right now. Please try again shortly.");
       }
@@ -122,6 +196,9 @@ export default function SchoolReviews({
               display_rating: summary.display_rating,
               rating_admin_managed: summary.rating_admin_managed,
               review_count: summary.review_count,
+              actual_review_count: summary.actual_review_count,
+              display_review_count: summary.display_review_count,
+              review_count_admin_managed: summary.review_count_admin_managed,
               distribution: summary.distribution,
             }}
           />
@@ -182,15 +259,27 @@ export default function SchoolReviews({
       )}
 
       <div className="review-form">
-        <h3>Write a review</h3>
-        {submitted ? (
-          <div className="review-success" role="status">
-            <CheckCircle2 size={16} /> Thanks! Your review has been submitted for moderation.
-            <button className="detail-button" type="button" onClick={() => setSubmitted(false)}>
-              Write another
+        <h3>{isParent && reviewStatus ? "Your review status" : "Write a review"}</h3>
+        {isParent && statusCheck === "checking" ? (
+          <p className="review-form__signin" role="status">
+            <Loader2 size={16} className="spin" aria-hidden /> Checking your review eligibility…
+          </p>
+        ) : isParent && statusCheck === "failed" ? (
+          <div className="form-error" role="alert">
+            {statusCheckError}
+            <button
+              className="detail-button"
+              type="button"
+              onClick={() => setStatusCheckAttempt((attempt) => attempt + 1)}
+            >
+              Try again
             </button>
           </div>
-        ) : authStatus === "authenticated" ? (
+        ) : isParent && reviewStatus ? (
+          <p className="review-form__signin" role="status">
+            <CheckCircle2 size={16} aria-hidden /> {reviewStatusMessage(reviewStatus)}
+          </p>
+        ) : isParent ? (
           <form onSubmit={onSubmit} noValidate>
             {error && <div className="form-error" role="alert">{error}</div>}
             <div className="review-form__rating" role="radiogroup" aria-label="Your rating">
@@ -265,10 +354,16 @@ export default function SchoolReviews({
               )}
             </button>
           </form>
-        ) : (
+        ) : authStatus === "authenticated" ? (
+          <p className="review-form__signin">
+            A parent account is required to submit a review.
+          </p>
+        ) : authStatus === "guest" ? (
           <p className="review-form__signin">
             <Link href="/login">Log in</Link> to share your experience with other parents.
           </p>
+        ) : (
+          <p className="review-form__signin" role="status">Checking your account…</p>
         )}
       </div>
     </>

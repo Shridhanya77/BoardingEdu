@@ -129,6 +129,28 @@ class SchoolAdminIsolationTests(TestCase):
         response = client.get("/api/dashboards/school/")
         self.assertEqual(response.status_code, 403)
 
+    def test_school_dashboard_review_counts_follow_moderation_status(self):
+        review = Review.objects.create(
+            school=self.own,
+            user=self.parent,
+            rating=5,
+            status=Review.STATUS_PENDING,
+        )
+        client = APIClient()
+        client.force_authenticate(self.admin)
+
+        pending = client.get("/api/dashboards/school/")
+        self.assertEqual(pending.status_code, 200, pending.data)
+        self.assertEqual(pending.data["stats"]["reviews_pending"], 1)
+        self.assertEqual(pending.data["stats"]["reviews_published"], 0)
+
+        review.status = Review.STATUS_APPROVED
+        review.save(update_fields=["status"])
+        published = client.get("/api/dashboards/school/")
+        self.assertEqual(published.status_code, 200, published.data)
+        self.assertEqual(published.data["stats"]["reviews_pending"], 0)
+        self.assertEqual(published.data["stats"]["reviews_published"], 1)
+
     def test_school_admin_cannot_edit_another_schools_facility(self):
         client = APIClient()
         client.force_authenticate(self.admin)

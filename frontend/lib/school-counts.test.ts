@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { reviewCountDisplayText, viewCountDisplayText } from "./school-counts";
+import {
+  reviewCountDisplayText,
+  reviewSummaryCountLabels,
+  viewCountDisplayText,
+} from "./school-counts";
 
 const counts = {
   actual_review_count: 12,
@@ -30,6 +34,23 @@ describe("school count display text", () => {
         display_view_count: 25_000,
       }),
     ).toBe("25K");
+  });
+
+  it("labels the admin-managed review display count separately from actual reviews", () => {
+    expect(
+      reviewSummaryCountLabels({
+        review_count: 3,
+        actual_review_count: 3,
+        display_review_count: 42,
+        review_count_admin_managed: true,
+      }),
+    ).toEqual({
+      actualReviewCount: 3,
+      displayReviewCount: 42,
+      reviewCountAdminManaged: true,
+      actualLabel: "3 published reviews",
+      displayLabel: "Admin-managed display count: 42 reviews",
+    });
   });
 
   it("keeps smaller view counts readable and compacts at the thousand threshold", () => {

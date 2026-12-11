@@ -11,6 +11,7 @@ import secrets
 from datetime import timedelta
 
 from django.conf import settings
+from django.template.loader import render_to_string
 from django.utils import timezone
 
 from apps.users.models import User
@@ -217,9 +218,18 @@ def _send(recipient, purpose, code):
         "email_change": "Confirm your new BoardingEdu email",
     }
     subject = subjects[purpose]
+    headings = {
+        "register": "Verify your email",
+        "login": "Your sign-in code",
+        "password_reset": "Reset your password",
+        "email_change": "Confirm your new email",
+    }
     sender_name = ""
     sender_email = ""
     reply_to = ""
+    site_name = "BoardingEdu"
+    site_url = settings.FRONTEND_URL
+    support_email = ""
     text = (
         f"Your BoardingEdu verification code is {code}. "
         "It expires in 5 minutes. If you did not request it, ignore this email."
@@ -235,14 +245,17 @@ def _send(recipient, purpose, code):
         ).first()
         if template is not None:
             site = SiteSettings.load()
+            site_name = site.website_name or "BoardingEdu"
+            site_url = site.canonical_url or site.website_url or settings.FRONTEND_URL
+            support_email = site.support_email or ""
             minutes = max(1, int(settings.OTP_EXPIRY_SECONDS / 60))
             rendered_subject, rendered_text, rendered_html = render_email_template(template, {
                 "user_name": "",
                 "user_email": recipient,
                 "otp_code": code,
-                "site_name": site.website_name or "BoardingEdu",
-                "site_url": site.canonical_url or site.website_url or "",
-                "support_email": site.support_email or "",
+                "site_name": site_name,
+                "site_url": site_url,
+                "support_email": support_email,
                 "expiry_minutes": minutes,
             })
             if code in rendered_text and "expir" in rendered_text.lower():
@@ -251,11 +264,24 @@ def _send(recipient, purpose, code):
             sender_email = template.sender_email.strip()
             reply_to = template.reply_to.strip()
             if not sender_name:
-                sender_name = (SiteSettings.load().website_name or "BoardingEdu")
+                sender_name = site_name
             if not reply_to:
-                reply_to = (SiteSettings.load().support_email or "").strip()
+                reply_to = support_email.strip()
     except Exception:
         logger.error("OTP email template could not be rendered; the built-in message was used")
+    from apps.website.services import sanitize_html
+
+    html = render_to_string(
+        "emails/otp.html",
+        {
+            "heading": headings[purpose],
+            "message_html": sanitize_html(html),
+            "logo_url": f"{settings.FRONTEND_URL.rstrip('/')}/BoardingEdu_LOGO.jpeg",
+            "site_name": site_name,
+            "site_url": site_url,
+            "support_email": support_email,
+        },
+    )
     delivery = EmailDelivery.objects.create(
         recipient=recipient,
         subject=subject,

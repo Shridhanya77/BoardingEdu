@@ -1,11 +1,17 @@
 {{ heading }}
 
+{% if custom_text %}
+{{ custom_text }}
+{% else %}
 {{ body }}
+{% endif %}
+
 {% if action_url %}{{ action_label }}: {{ action_url }}
 {% endif %}
-If you did not request this, you can safely ignore this email.
 {% if unsubscribe_url %}
 Unsubscribe from these alerts: {{ unsubscribe_url }}
 {% endif %}
-BoardingEdu
-{{ frontend_url }}
+
+{{ site_name }} · {{ tagline }}
+{% if support_email %}Support: {{ support_email }}{% endif %}
+{{ site_url }}

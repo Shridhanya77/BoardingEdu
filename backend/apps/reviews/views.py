@@ -1,3 +1,4 @@
+from django.db import IntegrityError, transaction
 from django.db.models import Avg, Count, Q
 from django.shortcuts import get_object_or_404
 
@@ -168,10 +169,27 @@ class ReviewViewSet(viewsets.ModelViewSet):
             return ReviewCreateSerializer
         return self.serializer_class
 
+    @action(detail=False, methods=["get"], url_path="mine")
+    def mine(self, request):
+        school_id = request.query_params.get("school")
+        if not school_id:
+            return Response(
+                {"detail": "school is required."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        school = get_object_or_404(School, pk=school_id)
+        review = Review.objects.filter(school=school, user=request.user).only("status").first()
+        return Response(
+            {
+                "has_reviewed": review is not None,
+                "status": review.status if review is not None else None,
+            }
+        )
+
     def get_permissions(self):
         if self.action in ("list", "retrieve", "summary", "public_summary"):
             return [AllowAny()]
-        if self.action == "create":
+        if self.action in ("create", "mine"):
             return [IsAuthenticated(), IsParentReviewer()]
         if self.action in ("approve", "reject", "remove", "count_reconciliation"):
             return [IsAuthenticated(), IsSuperAdminReviewer()]
@@ -187,7 +205,16 @@ class ReviewViewSet(viewsets.ModelViewSet):
         author_name = serializer.validated_data.get("author_name") or ""
         if not author_name:
             author_name = user.get_full_name() or user.username
-        serializer.save(user=user, author_name=author_name)
+        school = serializer.validated_data["school"]
+        try:
+            with transaction.atomic():
+                serializer.save(user=user, author_name=author_name)
+        except IntegrityError as error:
+            if Review.objects.filter(school=school, user=user).exists():
+                raise serializers.ValidationError(
+                    {"school": "You have already reviewed this school."}
+                ) from error
+            raise
 
     def create(self, request, *args, **kwargs):
         serializer = self.get_serializer(data=request.data)
@@ -391,6 +418,13 @@ class ReviewViewSet(viewsets.ModelViewSet):
             ),
             "rating_admin_managed": school.admin_managed_rating_enabled,
             "review_count": aggregate["review_count"],
+            "actual_review_count": aggregate["review_count"],
+            "display_review_count": (
+                school.admin_display_review_count
+                if school.admin_managed_review_count_enabled
+                else aggregate["review_count"]
+            ),
+            "review_count_admin_managed": school.admin_managed_review_count_enabled,
             "distribution": distribution,
             "category_ratings": {
                 field: {

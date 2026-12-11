@@ -88,19 +88,22 @@ def _render_and_send(delivery, *, heading, body, action_label="", action_url="",
     from apps.website.models import SiteSettings
 
     site = SiteSettings.load()
+    frontend_url = settings.FRONTEND_URL.rstrip("/")
     context = {
         "heading": heading,
         "body": body,
         "action_label": action_label,
         "action_url": action_url,
         "unsubscribe_url": unsubscribe_url,
-        "logo_url": f"{settings.FRONTEND_URL}/BoardingEdu_LOGO.jpeg",
-        "frontend_url": settings.FRONTEND_URL,
+        "logo_url": f"{frontend_url}/BoardingEdu_LOGO.jpeg",
+        "frontend_url": frontend_url,
+        "site_url": site.canonical_url or site.website_url or frontend_url,
         "site_name": site.website_name or "BoardingEdu",
+        "tagline": site.tagline or "Helping families find the right school",
         "support_email": site.support_email or "",
+        "custom_html": "",
+        "custom_text": "",
     }
-    text = render_to_string("emails/notification.txt", context)
-    html = render_to_string("emails/notification.html", context)
     subject = delivery.subject
     effective_recipient = delivery.recipient
     sender_name = ""
@@ -109,7 +112,6 @@ def _render_and_send(delivery, *, heading, body, action_label="", action_url="",
     try:
         from apps.website.models import EmailTemplate
         from apps.website.services import render_email_template
-        from apps.website.models import SiteSettings
 
         template = EmailTemplate.objects.filter(
             key=delivery.notification_type,
@@ -117,10 +119,9 @@ def _render_and_send(delivery, *, heading, body, action_label="", action_url="",
         ).first()
         if template is not None:
             rendered_subject, rendered_text, rendered_html = render_email_template(template, context)
-            if rendered_text or rendered_html:
-                subject = rendered_subject or subject
-                text = rendered_text or text
-                html = rendered_html or html
+            subject = rendered_subject or subject
+            context["custom_text"] = rendered_text
+            context["custom_html"] = rendered_html
             if template.recipient_override and delivery.notification_type not in {
                 "password_reset",
                 "password_reset_notification",
@@ -139,6 +140,8 @@ def _render_and_send(delivery, *, heading, body, action_label="", action_url="",
                 reply_to = (SiteSettings.load().support_email or "").strip()
     except Exception:
         logger.error("CMS email template skipped for notification_type=%s", delivery.notification_type)
+    text = render_to_string("emails/notification.txt", context)
+    html = render_to_string("emails/notification.html", context)
     try:
         message_id = get_email_provider().send(
             recipient=effective_recipient,
@@ -371,7 +374,7 @@ def send_school_enquiry_notification(recipient, school_name, enquiry_code):
         school_name = enquiry.school.school_name or school_name
         message = enquiry.message or ""
         submitted = format_submitted(enquiry.created_at)
-    dashboard_url = _admin_enquiry_url(enquiry)
+    dashboard_url = f"{settings.FRONTEND_URL.rstrip('/')}/dashboard/school/enquiries/"
     subject, heading, body = school_notification(
         enquiry_code=enquiry_code,
         parent_name=parent_name,

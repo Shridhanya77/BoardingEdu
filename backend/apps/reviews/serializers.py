@@ -133,6 +133,9 @@ class SchoolRatingSummarySerializer(serializers.Serializer):
     display_rating = serializers.FloatField(allow_null=True)
     rating_admin_managed = serializers.BooleanField()
     review_count = serializers.IntegerField()
+    actual_review_count = serializers.IntegerField()
+    display_review_count = serializers.IntegerField()
+    review_count_admin_managed = serializers.BooleanField()
     distribution = serializers.DictField(
         child=serializers.IntegerField(),
         help_text="Mapping of star value (1-5) to review count.",

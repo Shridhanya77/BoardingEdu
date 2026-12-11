@@ -1450,6 +1450,7 @@ function ReviewsEditor({ data }: { data: SchoolDashboardData }) {
             <option value="APPROVED">Approved</option>
             <option value="PENDING">Awaiting moderation</option>
             <option value="REJECTED">Not published</option>
+            <option value="REMOVED">Removed</option>
           </select>
         </div>
         {rows.length === 0 ? (
@@ -1466,7 +1467,13 @@ function ReviewsEditor({ data }: { data: SchoolDashboardData }) {
                   <div className="sa-review-list__meta">
                     <span className="sa-pill">{review.rating} / 5</span>
                     <span className={`sa-pill sa-pill--${review.status.toLowerCase()}`}>
-                      {review.status === "PENDING" ? "Awaiting moderation" : review.status === "APPROVED" ? "Approved" : "Not published"}
+                      {review.status === "PENDING"
+                        ? "Awaiting moderation"
+                        : review.status === "APPROVED"
+                          ? "Approved"
+                          : review.status === "REMOVED"
+                            ? "Removed"
+                            : "Not published"}
                     </span>
                     {review.is_verified && <span className="sa-pill sa-pill--verified">Verified parent</span>}
                   </div>

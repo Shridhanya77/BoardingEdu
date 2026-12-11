@@ -231,6 +231,12 @@ class EmailTemplateAdmin(SuperAdminOnlyMixin, admin.ModelAdmin):
         }),
         ("Content", {
             "fields": ("html_content", "text_content", "variables"),
+            "description": (
+                "Edit the subject and message content for this email type. HTML must be a body fragment, "
+                "not a complete document. Transactional emails keep the shared BoardingEdu logo, footer, "
+                "and action button; OTP emails use the account-security layout. Use only the variables "
+                "listed above. Publish the template for it to be used."
+            ),
         }),
         ("Publication", {
             "fields": ("status", "publish_at", "published_at"),

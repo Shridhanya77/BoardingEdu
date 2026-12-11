@@ -59,6 +59,7 @@ There is no Next.js screen for creating users, boards, or cities. That work is D
 | `ReviewAdmin` | `Review` | Moderation |
 | `GuideCategoryAdmin`, `GuideArticleAdmin` | Guides | Public guides |
 | `BlogCategoryAdmin`, `BlogPostAdmin`, `BlogImageAdmin`, `BlogSubscriberAdmin` | Blogs | Editorial workflow |
+| `EmailTemplateAdmin` | `EmailTemplate` | Edit subject and message content for published transactional and OTP emails; Super Admin-only |
 | `EmailDeliveryAdmin`, `ParentNotificationAdmin` | Notifications | Delivery log and in-app notices |
 | `SubscriptionPlanAdmin`, `SchoolSubscriptionAdmin`, `SubscriptionPaymentAdmin` | Subscriptions | Prices and payments |
 
@@ -67,6 +68,12 @@ There is no Next.js screen for creating users, boards, or cities. That work is D
 Super Admins can bulk set historical view baselines from the baseline changelist. Schools can be selected directly or filtered by school type, board, state, city, and gender; filters combine together, and selecting all includes every matching school record. A bulk update can use one shared count or an individual count per school, and the CSV import remains available. Updates replace the existing baseline and require a correction reason and supporting documentation; each school update is audited.
 
 The **Popularity & Engagement Management** section shows actual and displayed review/view counts and ratings side by side and links to each school record. Counts refresh automatically every 30 seconds while the dashboard is open. Only Super Admins can change the admin-managed display values. Each change requires a reason and supporting documentation and is recorded in `SchoolCountDisplayAudit`; the latest editor and timestamp are shown on the school record. Actual approved reviews, actual average ratings, and tracked views plus historical baselines remain separate and unchanged. A manual rating is limited to 0–5 with one decimal place and is labeled **Admin-managed display rating** wherever a rating is shown. Ratings are intentionally omitted from school listing cards and the school detail Quick info panel; the display override does not change genuine review records, rating distributions, review-based popularity scores, or structured review data. Disabling the override returns rating displays to the approved-review average. No college records or college detail/listing APIs currently exist; these controls apply to the existing `School` model.
+
+The public school review summary receives the admin-managed display count separately from the actual published-review count. When the override is enabled, the summary labels both values; the review distribution and structured data continue to use actual published reviews. School and review-summary requests bypass the frontend's short-lived browser cache so a fresh page request reflects saved counts.
+
+## Email templates
+
+Super Admins can edit email copy under **Website Settings → Email template**. Published templates cover authentication OTPs, password-reset links/notices, parent/school/platform enquiry messages, account notices, and saved-search/admission alerts. Subject, HTML fragment, plain-text content, and sender/reply-to details are editable. Transactional emails retain the shared BoardingEdu logo and layout; OTP emails use the account-security layout. Keep OTP placeholders `{otp_code}` and `{expiry_minutes}` in the plain-text message, and do not set recipient overrides on authentication or password-reset templates. Draft/archived templates are not used for delivery.
 
 ## User management
 
@@ -119,7 +126,7 @@ Staff paste logo, cover, photo, and video URLs, or rely on the R2 proxy path `/m
 
 ## Reviews
 
-`ReviewAdmin` is the moderation screen. Review content is read-only. Only a Super Admin can approve or reject pending reviews; each action records `moderated_by` and `moderated_at`. Status `PENDING` is hidden on the website. `APPROVED` is public. `REJECTED` is kept and hidden. `is_verified` is read-only from this screen and influences the popularity quality score only when true.
+`ReviewAdmin` is the moderation screen. Review content is read-only. Each parent can submit one review per school; pending, approved, rejected, and removed submissions all reserve that parent-school pair. Only a Super Admin can approve or reject pending reviews; each action records `moderated_by` and `moderated_at`. Status `PENDING` is hidden on the website and excluded from public review counts. `APPROVED` is public and contributes to public counts. `REJECTED` is kept and hidden. The school-admin dashboard shows pending and published counts separately. `is_verified` is read-only from this screen and influences the popularity quality score only when true.
 
 ## Enquiries and leads
 

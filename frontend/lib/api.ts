@@ -730,6 +730,7 @@ export const schools = {
     const query = params.toString();
     return request<SchoolListItem[]>(
       `/schools/schools/popular/${query ? `?${query}` : ""}`,
+      { cache: "no-store" },
     );
   },
   trackEngagement: (
@@ -764,9 +765,11 @@ export const schools = {
     const query = params.toString();
     return request<PaginatedResponse<SchoolListItem>>(
       `/schools/schools/${query ? `?${query}` : ""}`,
+      { cache: "no-store" },
     );
   },
-  page: (url: string) => request<PaginatedResponse<SchoolListItem>>(url),
+  page: (url: string) =>
+    request<PaginatedResponse<SchoolListItem>>(url, { cache: "no-store" }),
   types: () => request<PaginatedResponse<SchoolTypeListItem>>("/schools/school-types/"),
   boards: () => request<PaginatedResponse<BoardListItem>>("/schools/boards/"),
   facilities: () => request<PaginatedResponse<FacilityListItem>>("/schools/facilities/"),
@@ -779,13 +782,18 @@ export const schools = {
     const query = params.toString();
     return request<SchoolFAQListItem[]>(`/schools/faqs/${query ? `?${query}` : ""}`);
   },
-  retrieve: (uuid: string) => request<SchoolDetail>(`/schools/schools/${uuid}/`),
+  retrieve: (uuid: string) =>
+    request<SchoolDetail>(`/schools/schools/${uuid}/`, { cache: "no-store" }),
   /**
    * Direct slug lookup via the dedicated backend by-slug endpoint.
    * One DB hit, one HTTP round-trip (no more list+search+loop).
    * Returns the full SchoolDetail with nested facilities and grades.
    */
-  bySlug: (slug: string) => request<SchoolDetail>(`/schools/schools/by-slug/${encodeURIComponent(slug)}/`),
+  bySlug: (slug: string) =>
+    request<SchoolDetail>(
+      `/schools/schools/by-slug/${encodeURIComponent(slug)}/`,
+      { cache: "no-store" },
+    ),
   mine: () => authRequest<SchoolPortalData>("/schools/schools/mine/"),
   updateMine: (payload: SchoolPortalUpdate) =>
     authRequest<SchoolPortalData>("/schools/schools/mine/", {
@@ -1227,7 +1235,7 @@ export const parentChildren = {
 };
 
 // ---------- Reviews & Ratings ----------
-export type ReviewStatus = "PENDING" | "APPROVED" | "REJECTED";
+export type ReviewStatus = "PENDING" | "APPROVED" | "REJECTED" | "REMOVED";
 
 export type ReviewListItem = {
   review_id: string;
@@ -1269,6 +1277,9 @@ export type SchoolRatingSummary = {
   display_rating: number | null;
   rating_admin_managed: boolean;
   review_count: number;
+  actual_review_count: number;
+  display_review_count: number;
+  review_count_admin_managed: boolean;
   distribution: Record<string, number>;
   category_ratings: Record<
     "academics_rating" | "facilities_rating" | "safety_rating" | "communication_rating",
@@ -1281,6 +1292,9 @@ export type PublicRatingSummary = {
   display_rating?: number | null;
   rating_admin_managed?: boolean;
   review_count: number;
+  actual_review_count?: number;
+  display_review_count?: number;
+  review_count_admin_managed?: boolean;
   distribution: Record<string, number>;
 };
 
@@ -1310,6 +1324,7 @@ export const reviews = {
   forSchool: (schoolId: string) =>
     request<PaginatedResponse<ReviewListItem>>(
       `/reviews/?school=${encodeURIComponent(schoolId)}&ordering=-created_at`,
+      { cache: "no-store" },
     ),
   /** Most recent published reviews across the whole directory (public). */
   latest: (schoolTypes: string[] = [], filters: ReviewFilters = {}) => {
@@ -1337,6 +1352,13 @@ export const reviews = {
   summary: (schoolId: string) =>
     request<SchoolRatingSummary>(
       `/reviews/summary/?school=${encodeURIComponent(schoolId)}`,
+      { cache: "no-store" },
+    ),
+  /** Current parent's submission state for one school; does not expose review content. */
+  mySubmission: (schoolId: string) =>
+    authRequest<{ has_reviewed: boolean; status: ReviewStatus | null }>(
+      `/reviews/mine/?school=${encodeURIComponent(schoolId)}`,
+      { cache: "no-store" },
     ),
   /** Aggregate rating across all published directory reviews (public). */
   publicSummary: (schoolTypes: string[] = [], filters: ReviewFilters = {}) => {
@@ -1350,6 +1372,7 @@ export const reviews = {
     const query = params.toString();
     return request<PublicRatingSummary>(
       `/reviews/public-summary/${query ? `?${query}` : ""}`,
+      { cache: "no-store" },
     );
   },
   /** Submit a review. Requires authentication. */
@@ -1779,7 +1802,7 @@ export type SchoolReviewRecord = {
   rating: number;
   title: string;
   body: string;
-  status: "PENDING" | "APPROVED" | "REJECTED";
+  status: ReviewStatus;
   is_verified: boolean;
   created_at: string;
 };

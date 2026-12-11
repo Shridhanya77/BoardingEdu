@@ -1,4 +1,5 @@
 import type { PublicRatingSummary } from "@/lib/api";
+import { reviewSummaryCountLabels } from "@/lib/school-counts";
 import { Star } from "lucide-react";
 
 export default function ReviewSummaryPanel({
@@ -8,10 +9,14 @@ export default function ReviewSummaryPanel({
 }) {
   const rating = summary.display_rating ?? summary.average_rating;
   const isAdminManaged = summary.rating_admin_managed === true;
+  const reviewCountLabels = reviewSummaryCountLabels(summary);
   return (
     <aside
       className="review-summary-panel"
-      aria-label={isAdminManaged ? "School rating with admin-managed display value" : "Published parent review rating"}
+      aria-label={[
+        isAdminManaged ? "School rating with admin-managed display value" : "Published parent review rating",
+        reviewCountLabels.reviewCountAdminManaged ? "review count with admin-managed display value" : "",
+      ].filter(Boolean).join(" and ")}
     >
       <div className="review-summary-panel__score">
         <strong>{rating == null ? "—" : rating.toFixed(1)}</strong>
@@ -34,17 +39,18 @@ export default function ReviewSummaryPanel({
               Actual approved-review average:{" "}
               {summary.average_rating == null ? "not available" : `${summary.average_rating.toFixed(1)} / 5`}
             </span>
-            <span>
-              {summary.review_count
-                ? `${summary.review_count} published review${summary.review_count === 1 ? "" : "s"}`
-                : "No published reviews yet"}
-            </span>
+          </>
+        ) : null}
+        {reviewCountLabels.reviewCountAdminManaged ? (
+          <>
+            <span>{reviewCountLabels.displayLabel}</span>
+            <span>Actual: {reviewCountLabels.actualLabel}</span>
           </>
         ) : (
           <span>
-            {summary.review_count
-              ? `Based on ${summary.review_count} published review${summary.review_count === 1 ? "" : "s"}`
-              : "No published reviews yet"}
+            {reviewCountLabels.actualReviewCount
+              ? `Based on ${reviewCountLabels.actualLabel}`
+              : reviewCountLabels.actualLabel}
           </span>
         )}
       </div>

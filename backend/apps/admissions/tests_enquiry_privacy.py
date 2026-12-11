@@ -207,6 +207,9 @@ class EnquiryPrivacyTests(TestCase):
             "https://backend.boardingedu.test"
             + reverse("admin:admissions_admissionenquiry_change", args=[enquiry.pk])
         )
+        expected_school_dashboard_url = (
+            "https://boardingedu.test/dashboard/school/enquiries/"
+        )
         self.assertNotIn("secret-parent@private.test", school_body)
         self.assertNotIn("919000111222", school_body)
         self.assertIn(enquiry.enquiry_code, school_body)
@@ -219,9 +222,9 @@ class EnquiryPrivacyTests(TestCase):
         self.assertNotIn("subscription", parent_body.lower())
         self.assertEqual(
             school_email["action_url"],
-            expected_admin_url,
+            expected_school_dashboard_url,
         )
-        self.assertIn(expected_admin_url, school_email["body"])
+        self.assertIn(expected_school_dashboard_url, school_email["body"])
         self.assertEqual(platform_email["action_url"], expected_admin_url)
         self.assertEqual(
             parent_email["action_url"],

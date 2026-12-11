@@ -142,6 +142,16 @@ class ReviewApiTests(TestCase):
 
     def test_authenticated_parent_can_create_review(self):
         self.client.force_authenticate(self.parent)
+        before = self.client.get(
+            "/api/reviews/mine/",
+            {"school": str(self.school.school_id)},
+        )
+        self.assertEqual(before.status_code, 200, before.data)
+        self.assertEqual(
+            before.data,
+            {"has_reviewed": False, "status": None},
+        )
+
         response = self.client.post(
             "/api/reviews/",
             {
@@ -162,6 +172,55 @@ class ReviewApiTests(TestCase):
         self.assertEqual(review.author_name, "parent2")
         self.assertEqual(review.academics_rating, 4)
         self.assertEqual(review.facilities_rating, 5)
+
+        after = self.client.get(
+            "/api/reviews/mine/",
+            {"school": str(self.school.school_id)},
+        )
+        self.assertEqual(after.status_code, 200, after.data)
+        self.assertEqual(
+            after.data,
+            {"has_reviewed": True, "status": Review.STATUS_PENDING},
+        )
+
+    def test_my_submission_status_is_parent_only_and_scoped_to_user(self):
+        Review.objects.create(
+            school=self.school,
+            user=self.parent,
+            rating=4,
+            status=Review.STATUS_PENDING,
+        )
+        Review.objects.create(
+            school=self.school,
+            user=self.other_parent,
+            rating=5,
+            status=Review.STATUS_APPROVED,
+        )
+        school_admin = User.objects.create_user(
+            username="review-status-school-admin",
+            password="testpass123",
+            role=User.ROLE_SCHOOL_ADMIN,
+        )
+        self.client.force_authenticate(school_admin)
+        forbidden = self.client.get(
+            "/api/reviews/mine/",
+            {"school": str(self.school.school_id)},
+        )
+        self.assertEqual(forbidden.status_code, 403)
+
+        self.client.force_authenticate(self.parent)
+        response = self.client.get(
+            "/api/reviews/mine/",
+            {"school": str(self.school.school_id)},
+        )
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(
+            response.data,
+            {"has_reviewed": True, "status": Review.STATUS_PENDING},
+        )
+
+        missing_school = self.client.get("/api/reviews/mine/")
+        self.assertEqual(missing_school.status_code, 400)
 
     def test_duplicate_review_for_same_school_is_rejected(self):
         Review.objects.create(
@@ -200,6 +259,11 @@ class ReviewApiTests(TestCase):
             rating=4,
             status=Review.STATUS_PENDING,
         )
+        pending_summary = self.client.get(
+            "/api/reviews/summary/",
+            {"school": str(self.school.school_id)},
+        )
+        self.assertEqual(pending_summary.data["actual_review_count"], 0)
         self.client.force_authenticate(self.parent)
         denied = self.client.post(f"/api/reviews/{review.review_id}/approve/")
         self.assertEqual(denied.status_code, 403)
@@ -216,6 +280,16 @@ class ReviewApiTests(TestCase):
         self.assertEqual(review.status, Review.STATUS_APPROVED)
         self.assertEqual(review.moderated_by, super_admin)
         self.assertIsNotNone(review.moderated_at)
+        published_summary = self.client.get(
+            "/api/reviews/summary/",
+            {"school": str(self.school.school_id)},
+        )
+        self.assertEqual(published_summary.data["actual_review_count"], 1)
+        school_profile = self.client.get(
+            f"/api/schools/schools/by-slug/{self.school.slug}/"
+        )
+        self.assertEqual(school_profile.status_code, 200, school_profile.data)
+        self.assertEqual(school_profile.data["actual_review_count"], 1)
         self.assertEqual(
             self.client.post(f"/api/reviews/{review.review_id}/reject/").status_code,
             409,
@@ -618,6 +692,9 @@ class ReviewApiTests(TestCase):
         )
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data["review_count"], 2)
+        self.assertEqual(response.data["actual_review_count"], 2)
+        self.assertEqual(response.data["display_review_count"], 2)
+        self.assertFalse(response.data["review_count_admin_managed"])
         self.assertEqual(response.data["average_rating"], 4.0)
         self.assertEqual(response.data["distribution"]["5"], 1)
         self.assertEqual(response.data["category_ratings"]["academics_rating"], {
@@ -632,6 +709,33 @@ class ReviewApiTests(TestCase):
             "average": 4.0,
             "count": 1,
         })
+
+    def test_summary_returns_admin_display_count_separately_from_actual_reviews(self):
+        Review.objects.create(
+            school=self.school,
+            user=self.parent,
+            rating=5,
+            status=Review.STATUS_PUBLISHED,
+        )
+        self.school.admin_managed_review_count_enabled = True
+        self.school.admin_display_review_count = 28
+        self.school.save(
+            update_fields=[
+                "admin_managed_review_count_enabled",
+                "admin_display_review_count",
+            ]
+        )
+
+        response = self.client.get(
+            "/api/reviews/summary/", {"school": str(self.school.school_id)}
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["review_count"], 1)
+        self.assertEqual(response.data["actual_review_count"], 1)
+        self.assertEqual(response.data["display_review_count"], 28)
+        self.assertTrue(response.data["review_count_admin_managed"])
+        self.assertEqual(response.data["distribution"]["5"], 1)
 
     def test_summary_requires_school_param(self):
         response = self.client.get("/api/reviews/summary/")

@@ -76,6 +76,7 @@ Comparison data is client-side until a backend action is explicitly made.
 3. The API writes an application status event where application-status changes are used.
 4. Parent notifications and email may be generated, according to notification logic.
 5. The parent sees the status in `/dashboard/parent/applications/{enquiryId}/`.
+6. Email links are audience-specific: the school enquiry notice opens `/dashboard/school/enquiries/`, the parent acknowledgement opens `/dashboard/parent/`, and the platform-admin notice opens the backend enquiry record.
 
 ## 9. School admin updates school details
 
@@ -132,12 +133,12 @@ Comparison data is client-side until a backend action is explicitly made.
 
 ## 15. Admin moderates reviews
 
-1. Review is created with status `PENDING`.
-2. Public review endpoint does not expose pending/rejected rows.
+1. An authenticated parent can submit one review per school. The review form checks the parent's existing submission and stays hidden after any submission; the API and database also reject duplicates.
+2. A new review is created with status `PENDING`. It appears in the platform and assigned school-admin review queues, but pending/rejected rows are not public and do not increase published review counts.
 3. Staff opens `ReviewAdmin`.
 4. Only a Super Admin sets `APPROVED` or `REJECTED`; the operation records moderator and time. Submitted content is immutable.
-5. Verified published reviews contribute to popularity quality calculation.
-6. The next hourly recalculation updates the school score. Only approved reviews are public; school admins can view only their own school's reviews and have no moderation actions.
+5. Approved reviews update the public profile and review summary counts. School admins see published and pending counts for their own school; only approved reviews contribute to the public rating and popularity quality calculation.
+6. The next hourly recalculation updates the school score. School admins can view their own school's reviews and have no moderation actions.
 
 ## 16. Popularity and featured workflow
 

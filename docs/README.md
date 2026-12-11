@@ -17,6 +17,7 @@ The notes below are based on the repository. They are not a specification of fea
 | [05 School admin](05_SCHOOL_ADMIN_DOCUMENTATION.md) | School administrator console and approval workflow |
 | [06 Staff admin](06_STAFF_ADMIN_DOCUMENTATION.md) | Staff queues and the limits of that role |
 | [07 Main admin](07_MAIN_ADMIN_DOCUMENTATION.md) | Super Admin, Django Admin, and platform dashboard |
+| [Admin backend user guide](ADMIN_BACKEND_USER_GUIDE.md) | Practical Django Admin navigation, section descriptions, and common tasks |
 | [08 Frontend technical](08_FRONTEND_TECHNICAL_DOCUMENTATION.md) | Next.js routes, components, and client behaviour |
 | [09 Backend technical](09_BACKEND_TECHNICAL_DOCUMENTATION.md) | Django apps, permissions, jobs, storage, and search |
 | [10 Database](10_DATABASE_DOCUMENTATION.md) | Tables, relationships, and an entity diagram |
