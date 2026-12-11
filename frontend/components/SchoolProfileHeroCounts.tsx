@@ -6,6 +6,7 @@ import {
   incrementSchoolViewCounts,
   subscribeToSchoolViewRecorded,
 } from "@/lib/school-view-count";
+import { formatCompactNumber } from "@/lib/number-format";
 
 type Props = {
   schoolId: string;
@@ -56,9 +57,7 @@ export default function SchoolProfileHeroCounts({
         role="img"
       >
         <Eye size={14} aria-hidden="true" />
-        <strong>
-          {(views.adminManaged ? views.displayed : views.actual).toLocaleString("en-IN")}
-        </strong>
+        <strong>{formatCompactNumber(views.adminManaged ? views.displayed : views.actual)}</strong>
       </span>
       <span
         className="school-chip school-chip--count"

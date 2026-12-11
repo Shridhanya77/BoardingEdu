@@ -226,6 +226,21 @@ class SchoolEngagementManagementView(APIView):
                     "view_count_admin_managed": (
                         school.admin_managed_view_count_enabled
                     ),
+                    "actual_average_rating": (
+                        round(reviews["average_rating"], 2)
+                        if reviews.get("average_rating") is not None
+                        else None
+                    ),
+                    "display_rating": (
+                        float(school.admin_display_rating)
+                        if school.admin_managed_rating_enabled
+                        else (
+                            round(reviews["average_rating"], 2)
+                            if reviews.get("average_rating") is not None
+                            else None
+                        )
+                    ),
+                    "rating_admin_managed": school.admin_managed_rating_enabled,
                     "count_display_updated_by": (
                         school.count_display_updated_by.get_username()
                         if school.count_display_updated_by

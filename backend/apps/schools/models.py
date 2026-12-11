@@ -233,6 +233,19 @@ class School(models.Model):
         verbose_name="Admin-managed view display count",
         help_text="Used on the public site only while the admin-managed view count is enabled.",
     )
+    admin_managed_rating_enabled = models.BooleanField(
+        default=False,
+        verbose_name="Enable admin-managed display rating",
+        help_text="Where ratings are shown, this value is labeled as an admin-managed display rating.",
+    )
+    admin_display_rating = models.DecimalField(
+        max_digits=2,
+        decimal_places=1,
+        default=0,
+        validators=[MinValueValidator(0), MaxValueValidator(5)],
+        verbose_name="Admin-managed display rating",
+        help_text="Used only where a school rating is displayed while admin management is enabled.",
+    )
     count_display_updated_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.SET_NULL,
@@ -252,6 +265,13 @@ class School(models.Model):
         indexes = [
             models.Index(fields=['country', 'state', 'city', 'status']),
             models.Index(fields=['city', 'location', 'status', 'verification_status']),
+        ]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(admin_display_rating__gte=0)
+                & Q(admin_display_rating__lte=5),
+                name="school_admin_display_rating_range",
+            ),
         ]
 
     def clean(self):
@@ -664,6 +684,10 @@ class SchoolCountDisplayAudit(models.Model):
     previous_view_count = models.PositiveBigIntegerField()
     new_view_count_enabled = models.BooleanField()
     new_view_count = models.PositiveBigIntegerField()
+    previous_rating_enabled = models.BooleanField(default=False)
+    previous_rating = models.DecimalField(max_digits=2, decimal_places=1, default=0)
+    new_rating_enabled = models.BooleanField(default=False)
+    new_rating = models.DecimalField(max_digits=2, decimal_places=1, default=0)
     reason = models.TextField()
     documentation = models.TextField()
     administrator = models.ForeignKey(

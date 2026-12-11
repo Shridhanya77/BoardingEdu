@@ -2108,6 +2108,13 @@ def engagement_management_page(request):
                     if school.admin_managed_view_count_enabled
                     else actual_view_count
                 ),
+                "actual_average_rating": reviews.get("average"),
+                "display_rating": (
+                    school.admin_display_rating
+                    if school.admin_managed_rating_enabled
+                    else reviews.get("average")
+                ),
+                "rating_admin_managed": school.admin_managed_rating_enabled,
                 "tracked": tracked,
                 "imported": imported,
                 "total": actual_view_count,

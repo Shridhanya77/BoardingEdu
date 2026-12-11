@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
-import { Building2, ExternalLink, MapPin, Search, Star } from "lucide-react";
+import { Building2, ExternalLink, MapPin, Search } from "lucide-react";
 import { DashboardPanel } from "@/components/dashboard/DashboardShell";
 import { PanelRowsSkeleton } from "@/components/ui/ContentSkeleton";
 import EmptyState from "@/components/ui/EmptyState";
@@ -87,28 +87,27 @@ export default function ParentSchoolFinder() {
       {results.length > 0 && (
         <div className="pd-finder">
           <ul className="pd-finder__results" aria-label="School search results">
-            {results.map((school) => (
-              <li key={school.school_id}>
-                <button
-                  type="button"
-                  className={selectedId === school.school_id ? "is-selected" : ""}
-                  onClick={() => setSelectedId(school.school_id)}
-                  aria-pressed={selectedId === school.school_id}
-                >
-                  <span className="pd-finder__icon" aria-hidden><Building2 size={18} /></span>
-                  <span className="pd-finder__school">
-                    <strong>{school.school_name}</strong>
-                    <span><MapPin size={13} aria-hidden /> {[school.city_name, school.state_name].filter(Boolean).join(", ")}</span>
-                    {school.boards_detail.length > 0 && (
-                      <small>{school.boards_detail.map((board) => board.board_name).join(" · ")}</small>
-                    )}
-                  </span>
-                  {school.average_rating != null && (
-                    <span className="pd-finder__rating"><Star size={13} aria-hidden /> {school.average_rating.toFixed(1)}</span>
-                  )}
-                </button>
-              </li>
-            ))}
+            {results.map((school) => {
+              return (
+                <li key={school.school_id}>
+                  <button
+                    type="button"
+                    className={selectedId === school.school_id ? "is-selected" : ""}
+                    onClick={() => setSelectedId(school.school_id)}
+                    aria-pressed={selectedId === school.school_id}
+                  >
+                    <span className="pd-finder__icon" aria-hidden><Building2 size={18} /></span>
+                    <span className="pd-finder__school">
+                      <strong>{school.school_name}</strong>
+                      <span><MapPin size={13} aria-hidden /> {[school.city_name, school.state_name].filter(Boolean).join(", ")}</span>
+                      {school.boards_detail.length > 0 && (
+                        <small>{school.boards_detail.map((board) => board.board_name).join(" · ")}</small>
+                      )}
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
           </ul>
 
           <div className="pd-finder__map">

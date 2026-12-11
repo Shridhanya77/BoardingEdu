@@ -6,6 +6,7 @@ import {
   incrementSchoolViewCounts,
   subscribeToSchoolViewRecorded,
 } from "@/lib/school-view-count";
+import { formatCompactNumber } from "@/lib/number-format";
 
 type Props = {
   schoolId: string;
@@ -49,7 +50,7 @@ export default function SchoolProfileViewCount({
         <span className="school-quick-stat__icon">
           <Eye size={16} aria-hidden="true" />
         </span>
-        {counts.displayed.toLocaleString("en-IN")}
+        {formatCompactNumber(counts.displayed)}
       </dd>
     </div>
   );

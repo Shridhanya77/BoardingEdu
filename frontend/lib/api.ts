@@ -401,6 +401,9 @@ export type SchoolListItem = {
   student_teacher_ratio: number | null;
   annual_fee: string | null;
   average_rating: number | null;
+  actual_average_rating?: number | null;
+  display_rating?: number | null;
+  rating_admin_managed?: boolean;
   review_count: number;
   verified_view_count: number;
   actual_review_count: number;
@@ -448,6 +451,9 @@ export type SchoolEngagementManagementRecord = {
   monthly_views: number;
   last_viewed: string | null;
   average_rating: number | null;
+  actual_average_rating?: number | null;
+  display_rating?: number | null;
+  rating_admin_managed?: boolean;
   published_reviews: number;
   verified_reviews: number;
   pending_reviews: number;
@@ -1260,6 +1266,8 @@ export type SchoolRatingSummary = {
   school_id: string;
   school_name: string;
   average_rating: number | null;
+  display_rating: number | null;
+  rating_admin_managed: boolean;
   review_count: number;
   distribution: Record<string, number>;
   category_ratings: Record<
@@ -1270,6 +1278,8 @@ export type SchoolRatingSummary = {
 
 export type PublicRatingSummary = {
   average_rating: number | null;
+  display_rating?: number | null;
+  rating_admin_managed?: boolean;
   review_count: number;
   distribution: Record<string, number>;
 };

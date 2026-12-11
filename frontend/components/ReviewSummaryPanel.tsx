@@ -6,9 +6,13 @@ export default function ReviewSummaryPanel({
 }: {
   summary: PublicRatingSummary;
 }) {
-  const rating = summary.average_rating;
+  const rating = summary.display_rating ?? summary.average_rating;
+  const isAdminManaged = summary.rating_admin_managed === true;
   return (
-    <aside className="review-summary-panel" aria-label="Published parent review rating">
+    <aside
+      className="review-summary-panel"
+      aria-label={isAdminManaged ? "School rating with admin-managed display value" : "Published parent review rating"}
+    >
       <div className="review-summary-panel__score">
         <strong>{rating == null ? "—" : rating.toFixed(1)}</strong>
         {rating != null && (
@@ -23,11 +27,26 @@ export default function ReviewSummaryPanel({
             ))}
           </span>
         )}
-        <span>
-          {summary.review_count
-            ? `Based on ${summary.review_count} published review${summary.review_count === 1 ? "" : "s"}`
-            : "No published reviews yet"}
-        </span>
+        {isAdminManaged ? (
+          <>
+            <span>Admin-managed display rating</span>
+            <span>
+              Actual approved-review average:{" "}
+              {summary.average_rating == null ? "not available" : `${summary.average_rating.toFixed(1)} / 5`}
+            </span>
+            <span>
+              {summary.review_count
+                ? `${summary.review_count} published review${summary.review_count === 1 ? "" : "s"}`
+                : "No published reviews yet"}
+            </span>
+          </>
+        ) : (
+          <span>
+            {summary.review_count
+              ? `Based on ${summary.review_count} published review${summary.review_count === 1 ? "" : "s"}`
+              : "No published reviews yet"}
+          </span>
+        )}
       </div>
       {summary.review_count > 0 && (
         <ul className="review-summary-panel__distribution">

@@ -785,8 +785,8 @@ export default async function SchoolProfile({
                 <div className="school-detail-recommendations__list">
                   {recommendedSchools.map((item) => {
                     const image = publicSchoolImageUrl(item.school_image_url || item.school_logo_url);
-                    const rating = Number(item.average_rating);
-                    const hasReviews = item.review_count > 0 && Number.isFinite(rating) && rating > 0;
+                    const rating = item.display_rating ?? item.average_rating;
+                    const hasRating = rating != null && Number.isFinite(rating);
                     return (
                       <Link
                         className="school-detail-recommendation"
@@ -818,15 +818,20 @@ export default async function SchoolProfile({
                             <Eye size={12} aria-hidden="true" />
                             {viewCountDisplayText(item)}
                           </span>
-                          {hasReviews ? (
+                          {hasRating ? (
                             <span className="school-detail-recommendation__rating">
                               <Star size={13} aria-hidden="true" /> {rating.toFixed(1)} ·
-                              <span
-                                className="school-detail-recommendation__review-count"
-                                aria-label={`${reviewCountDisplayText(item)} reviews`}
-                              >
-                                <Star size={11} aria-hidden="true" /> {reviewCountDisplayText(item)}
-                              </span>
+                              {item.rating_admin_managed && (
+                                <small>Admin-managed display rating · </small>
+                              )}
+                              {item.review_count > 0 || item.review_count_admin_managed ? (
+                                <span
+                                  className="school-detail-recommendation__review-count"
+                                  aria-label={`${reviewCountDisplayText(item)} reviews`}
+                                >
+                                  <Star size={11} aria-hidden="true" /> {reviewCountDisplayText(item)}
+                                </span>
+                              ) : null}
                             </span>
                           ) : (
                             item.review_count_admin_managed ? (

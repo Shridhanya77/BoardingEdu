@@ -66,6 +66,9 @@
           <th>Actual views</th>
           <th>Display view count</th>
           <th>Manual view count</th>
+          <th>Actual average rating</th>
+          <th>Display rating</th>
+          <th>Manual rating</th>
           <th>Last updated by</th>
           <th>Last updated</th>
           <th>Average rating</th>
@@ -102,6 +105,12 @@
               {% if row.school.admin_managed_view_count_enabled %}<small>Admin-managed display figure</small>{% endif %}
             </td>
             <td>{% if row.school.admin_managed_view_count_enabled %}Enabled{% else %}Disabled{% endif %}</td>
+            <td>{% if row.actual_average_rating != None %}{{ row.actual_average_rating|floatformat:1 }}{% else %}—{% endif %}</td>
+            <td>
+              {% if row.display_rating != None %}{{ row.display_rating|floatformat:1 }}{% else %}—{% endif %}
+              {% if row.rating_admin_managed %}<small>Admin-managed display rating</small>{% endif %}
+            </td>
+            <td>{% if row.rating_admin_managed %}Enabled{% else %}Disabled{% endif %}</td>
             <td>{{ row.count_display_updated_by|default:"—" }}</td>
             <td>{% if row.count_display_updated_at %}{{ row.count_display_updated_at|date:"Y-m-d H:i" }}{% else %}—{% endif %}</td>
             <td>{% if row.average != None %}{{ row.average|floatformat:2 }}{% else %}—{% endif %}</td>

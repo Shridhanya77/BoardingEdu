@@ -130,6 +130,8 @@ class SchoolRatingSummarySerializer(serializers.Serializer):
     school_id = serializers.UUIDField()
     school_name = serializers.CharField()
     average_rating = serializers.FloatField(allow_null=True)
+    display_rating = serializers.FloatField(allow_null=True)
+    rating_admin_managed = serializers.BooleanField()
     review_count = serializers.IntegerField()
     distribution = serializers.DictField(
         child=serializers.IntegerField(),

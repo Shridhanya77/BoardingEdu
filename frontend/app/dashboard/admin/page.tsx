@@ -36,6 +36,7 @@ export default function AdminDashboardPage() {
   const [engagementPage, setEngagementPage] = useState(1);
   const [engagementHasNext, setEngagementHasNext] = useState(false);
   const [engagementCount, setEngagementCount] = useState(0);
+  const [engagementUpdatedAt, setEngagementUpdatedAt] = useState<Date | null>(null);
 
   async function loadPendingReviews() {
     setReviewError(null);
@@ -53,21 +54,39 @@ export default function AdminDashboardPage() {
 
   useEffect(() => {
     if (user?.role !== "SUPER_ADMIN") return;
-    setEngagementLoaded(false);
-    dashboards.engagementManagement(engagementPage)
-      .then((page) => {
+    let active = true;
+    let isFetching = false;
+    const loadEngagement = async (showLoading = false) => {
+      if (isFetching) return;
+      isFetching = true;
+      if (showLoading) setEngagementLoaded(false);
+      try {
+        const page = await dashboards.engagementManagement(engagementPage);
+        if (!active) return;
         setEngagementRows(page.results);
         setEngagementHasNext(Boolean(page.next));
         setEngagementCount(page.count ?? 0);
-      })
-      .catch((reason: unknown) => {
+        setEngagementUpdatedAt(new Date());
+        setEngagementError(null);
+      } catch (reason: unknown) {
+        if (!active) return;
         setEngagementError(
           reason instanceof Error ? reason.message : "Engagement statistics could not be loaded.",
         );
-      })
-      .finally(() => {
-        setEngagementLoaded(true);
-      });
+      } finally {
+        isFetching = false;
+        if (active) setEngagementLoaded(true);
+      }
+    };
+
+    void loadEngagement(true);
+    const refreshInterval = window.setInterval(() => {
+      void loadEngagement();
+    }, 30_000);
+    return () => {
+      active = false;
+      window.clearInterval(refreshInterval);
+    };
   }, [engagementPage, user?.role]);
 
   async function decideReview(reviewId: string, decision: "approve" | "reject") {
@@ -165,8 +184,7 @@ export default function AdminDashboardPage() {
 
       {user?.role === "SUPER_ADMIN" && (
         <DashboardPanel
-          title="Engagement & Reputation Management"
-          subtitle="Actual reviews and views stay separate from sponsored campaign reach and targets."
+          title="Popularity & Engagement Management"
         >
           <div className="dash-pills">
             {[
@@ -195,6 +213,11 @@ export default function AdminDashboardPage() {
           {!engagementError && !engagementLoaded && (
             <p className="dash-state">Loading school engagement statistics…</p>
           )}
+          {engagementUpdatedAt && (
+            <p className="dash-state" aria-live="polite">
+              Live counts · updated {engagementUpdatedAt.toLocaleTimeString()}
+            </p>
+          )}
           {engagementLoaded && engagementRows.length === 0 && (
             <p className="dash-state">No school engagement statistics are available.</p>
           )}
@@ -207,7 +230,7 @@ export default function AdminDashboardPage() {
                       <th>School</th>
                       <th>Actual / display views</th>
                       <th>Actual / display reviews</th>
-                      <th>Rating</th>
+                      <th>Actual / display rating</th>
                       <th>Pending / rejected / reported</th>
                       <th>Daily / weekly / monthly views</th>
                       <th>Last viewed</th>
@@ -236,18 +259,15 @@ export default function AdminDashboardPage() {
                         <td>
                           {school.actual_view_count.toLocaleString()} /{" "}
                           {school.display_view_count.toLocaleString()}
-                          {school.view_count_admin_managed && (
-                            <small>Admin-managed display figure</small>
-                          )}
                         </td>
                         <td>
                           {school.actual_review_count.toLocaleString()} /{" "}
                           {school.display_review_count.toLocaleString()}
-                          {school.review_count_admin_managed && (
-                            <small>Admin-managed display figure</small>
-                          )}
                         </td>
-                        <td>{school.average_rating?.toFixed(2) ?? "—"}</td>
+                        <td>
+                          {school.actual_average_rating?.toFixed(2) ?? "—"} /{" "}
+                          {school.display_rating?.toFixed(2) ?? "—"}
+                        </td>
                         <td>{school.pending_reviews} / {school.rejected_reviews} / {school.reported_reviews}</td>
                         <td>{school.daily_views} / {school.weekly_views} / {school.monthly_views}</td>
                         <td>

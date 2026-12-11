@@ -11,9 +11,9 @@ const counts = {
 };
 
 describe("school count display text", () => {
-  it("shows exact public review and view totals", () => {
+  it("keeps review totals exact and compacts public view totals", () => {
     expect(reviewCountDisplayText(counts)).toBe("12");
-    expect(viewCountDisplayText(counts)).toBe("20,001");
+    expect(viewCountDisplayText(counts)).toBe("20K");
   });
 
   it("shows only the configured display values when overrides are enabled", () => {
@@ -29,6 +29,11 @@ describe("school count display text", () => {
         view_count_admin_managed: true,
         display_view_count: 25_000,
       }),
-    ).toBe("25,000");
+    ).toBe("25K");
+  });
+
+  it("keeps smaller view counts readable and compacts at the thousand threshold", () => {
+    expect(viewCountDisplayText({ ...counts, actual_view_count: 999 })).toBe("999");
+    expect(viewCountDisplayText({ ...counts, actual_view_count: 1_000 })).toBe("1K");
   });
 });

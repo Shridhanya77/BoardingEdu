@@ -135,6 +135,18 @@ class SchoolCountDisplaySerializerMixin:
 
     def get_verified_view_count(self, obj):
         return self.get_actual_view_count(obj)
+
+    def get_actual_average_rating(self, obj):
+        return self.get_average_rating(obj)
+
+    def get_display_rating(self, obj):
+        if obj.admin_managed_rating_enabled:
+            return float(obj.admin_display_rating)
+        return self.get_actual_average_rating(obj)
+
+    def get_rating_admin_managed(self, obj):
+        return bool(obj.admin_managed_rating_enabled)
+
 # ======================================================================
 # BOARD
 # ======================================================================
@@ -388,6 +400,9 @@ class SchoolListSerializer(
     school_photos = serializers.SerializerMethodField()
     videos_count = serializers.SerializerMethodField()
     average_rating = serializers.SerializerMethodField()
+    actual_average_rating = serializers.SerializerMethodField()
+    display_rating = serializers.SerializerMethodField()
+    rating_admin_managed = serializers.SerializerMethodField()
     review_count = serializers.SerializerMethodField()
     verified_view_count = serializers.SerializerMethodField()
     actual_review_count = serializers.SerializerMethodField()
@@ -416,6 +431,9 @@ class SchoolListSerializer(
             'videos_count',
             'slug',
             'average_rating',
+            'actual_average_rating',
+            'display_rating',
+            'rating_admin_managed',
             'review_count',
             'verified_view_count',
             'actual_review_count',
@@ -538,6 +556,8 @@ class SchoolListSerializer(
 
     def get_average_rating(self, obj):
         value = getattr(obj, 'average_rating', None)
+        if value is None:
+            value = getattr(obj, 'actual_average_rating', None)
         return round(float(value), 1) if value is not None else None
 
     def get_grades_range(self, obj):
@@ -658,6 +678,9 @@ class SchoolDetailSerializer(
     actual_view_count = serializers.SerializerMethodField()
     display_view_count = serializers.SerializerMethodField()
     view_count_admin_managed = serializers.SerializerMethodField()
+    actual_average_rating = serializers.SerializerMethodField()
+    display_rating = serializers.SerializerMethodField()
+    rating_admin_managed = serializers.SerializerMethodField()
     seo_keywords = serializers.SerializerMethodField()
     cms_seo = serializers.SerializerMethodField()
     promotion = serializers.SerializerMethodField()
@@ -673,6 +696,9 @@ class SchoolDetailSerializer(
             'school_image_url',
             'slug',
             'average_rating',
+            'actual_average_rating',
+            'display_rating',
+            'rating_admin_managed',
             'review_count',
             'verified_view_count',
             'actual_review_count',
@@ -938,6 +964,8 @@ class SchoolDetailSerializer(
 
     def get_average_rating(self, obj):
         value = getattr(obj, 'average_rating', None)
+        if value is None:
+            value = getattr(obj, 'actual_average_rating', None)
         return round(float(value), 1) if value is not None else None
 
 # ======================================================================

@@ -119,6 +119,8 @@ export default function SchoolReviews({
           <ReviewSummaryPanel
             summary={{
               average_rating: summary.average_rating,
+              display_rating: summary.display_rating,
+              rating_admin_managed: summary.rating_admin_managed,
               review_count: summary.review_count,
               distribution: summary.distribution,
             }}

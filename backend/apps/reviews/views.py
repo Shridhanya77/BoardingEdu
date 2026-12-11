@@ -384,6 +384,12 @@ class ReviewViewSet(viewsets.ModelViewSet):
             "school_id": school.school_id,
             "school_name": school.school_name,
             "average_rating": average,
+            "display_rating": (
+                float(school.admin_display_rating)
+                if school.admin_managed_rating_enabled
+                else average
+            ),
+            "rating_admin_managed": school.admin_managed_rating_enabled,
             "review_count": aggregate["review_count"],
             "distribution": distribution,
             "category_ratings": {

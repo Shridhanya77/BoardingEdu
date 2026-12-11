@@ -303,7 +303,6 @@ const orderingOptions: Record<
   NonNullable<SchoolFilters["ordering"]>
 > = {
   "-is_featured": "-is_featured",
-  "-average_rating": "-average_rating",
   "-review_count": "-review_count",
   annual_fee: "annual_fee",
   "-annual_fee": "-annual_fee",
@@ -316,7 +315,6 @@ const orderingOptions: Record<
 /** Human labels for the sort dropdown — one source for the list and the chips. */
 const orderingFallbacks: Partial<Record<NonNullable<SchoolFilters["ordering"]>, string>> = {
   "-is_featured": "Recommended",
-  "-average_rating": "Highest rated",
   "-review_count": "Most popular",
   annual_fee: "Annual fees: low to high",
   "-annual_fee": "Annual fees: high to low",
@@ -328,7 +326,6 @@ const orderingFallbacks: Partial<Record<NonNullable<SchoolFilters["ordering"]>, 
 
 const orderingTokenKeys: Partial<Record<NonNullable<SchoolFilters["ordering"]>, string>> = {
   "-is_featured": "listing.sort.featured",
-  "-average_rating": "listing.sort.rating",
   "-review_count": "listing.sort.reviews",
   annual_fee: "listing.sort.fee_low",
   "-annual_fee": "listing.sort.fee_high",
@@ -635,12 +632,6 @@ function SchoolCard({
             <Eye size={14} aria-hidden="true" />
             {viewCountDisplayText(school)}
           </span>
-          {school.average_rating != null && (
-            <span>
-              <Star size={13} aria-hidden />
-              {school.average_rating.toFixed(1)}
-            </span>
-          )}
           <span
             className="school-card__review-count"
             aria-label={`${reviewCountDisplayText(school)} reviews`}
@@ -737,7 +728,7 @@ function RankedSchoolsTable({
                 <th scope="col">Rank</th>
                 <th scope="col">School</th>
                 <th scope="col">Location</th>
-                <th scope="col">Rating</th>
+                <th scope="col">Reviews</th>
                 {showAnnualFee && <th scope="col">Annual fee</th>}
               </tr>
             </thead>
@@ -767,26 +758,7 @@ function RankedSchoolsTable({
                     </Link>
                   </th>
                   <td>{[school.city_name, school.state_name].filter(Boolean).join(", ") || "Location not listed"}</td>
-                  <td className="top-boarding-schools__rating">
-                    {school.average_rating == null ? (
-                      <span>
-                        Not rated
-                        {school.review_count_admin_managed && (
-                          <small>{reviewCountDisplayText(school)}</small>
-                        )}
-                      </span>
-                    ) : (
-                      <span aria-label={`${school.average_rating.toFixed(1)} out of 5; ${reviewCountDisplayText(school)} reviews`}>
-                        <Star size={12} fill="currentColor" aria-hidden="true" />
-                        {school.average_rating.toFixed(1)}
-                        <small>
-                          {school.review_count_admin_managed
-                            ? <><Star size={11} aria-hidden="true" /> {reviewCountDisplayText(school)}</>
-                            : `(${school.actual_review_count})`}
-                        </small>
-                      </span>
-                    )}
-                  </td>
+                  <td>{reviewCountDisplayText(school)}</td>
                   {showAnnualFee && <td>{listingFeeLabel(school.annual_fee) || "Not listed"}</td>}
                 </tr>
               ))}

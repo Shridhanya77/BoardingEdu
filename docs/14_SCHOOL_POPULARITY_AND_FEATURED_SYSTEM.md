@@ -90,13 +90,13 @@ Only reviews that satisfy all of the following contribute:
 - review status is `APPROVED`
 - `is_verified=True`
 
-The average 1–5 rating is divided by 5. Review confidence is `min(review_count / review_saturation_count, 1)`. Quality score is:
+The actual average 1–5 rating from approved reviews is divided by 5. Review confidence is `min(review_count / review_saturation_count, 1)`. Quality score is:
 
 ```text
 quality_weight * (average_rating / 5) * review_confidence
 ```
 
-Review count and average come from the `Review` table.
+Review count and average come from the `Review` table. Admin-managed display ratings are separate presentation overrides: they do not affect this score, review distributions, or genuine review records.
 
 ## Stored popularity
 

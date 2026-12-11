@@ -323,13 +323,14 @@ export default function ComparePage({
         },
         {
           label: "Parent rating",
-          value: (school) =>
-            school.average_rating == null
-              ? school.review_count_admin_managed
-                ? reviewCountDisplayText(school)
-                : "No parent ratings yet"
-              : `${school.average_rating.toFixed(1)} / 5 · ${reviewCountDisplayText(school)}`,
-          score: (school) => school.average_rating,
+          value: (school) => {
+            const rating = school.display_rating ?? school.average_rating;
+            if (rating == null) return "No parent ratings yet";
+            return `${rating.toFixed(1)} / 5 · ${reviewCountDisplayText(school)}${
+              school.rating_admin_managed ? " · Admin-managed display rating" : ""
+            }`;
+          },
+          score: (school) => school.display_rating ?? school.average_rating,
           prefer: "high",
         },
       ],
@@ -636,6 +637,7 @@ export default function ComparePage({
               );
             }
 
+            const rating = school.display_rating ?? school.average_rating;
             return (
               <article
                 className={`compare-school-card${isActive ? " is-active" : ""}`}
@@ -658,23 +660,22 @@ export default function ComparePage({
                   <strong>{school.school_name}</strong>
                   <small>{[school.city_name, school.state_name].filter(Boolean).join(", ")}</small>
                   <span className="compare-school-card__rating">
-                    <b>{school.average_rating == null ? "—" : school.average_rating.toFixed(1)}</b>
-                    <span aria-label={school.average_rating == null ? "No ratings yet" : `${school.average_rating.toFixed(1)} out of 5`}>
+                    <b>{rating == null ? "—" : rating.toFixed(1)}</b>
+                    <span aria-label={rating == null ? "No ratings yet" : `${rating.toFixed(1)} out of 5`}>
                       {Array.from({ length: 5 }, (_, star) => (
                         <Star
                           key={star}
                           size={15}
-                          fill={school.average_rating != null && star < Math.round(school.average_rating) ? "currentColor" : "none"}
+                          fill={rating != null && star < Math.round(rating) ? "currentColor" : "none"}
                           aria-hidden
                         />
                       ))}
                     </span>
                     <small>
-                      {school.review_count_admin_managed
+                      {school.rating_admin_managed && "Admin-managed display rating · "}
+                      {school.review_count > 0 || school.review_count_admin_managed
                         ? reviewCountDisplayText(school)
-                        : school.actual_review_count
-                          ? `${school.actual_review_count} reviews`
-                          : "No ratings yet"}
+                        : "No published reviews"}
                     </small>
                   </span>
                   <span className="compare-slot__change">

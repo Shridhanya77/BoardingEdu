@@ -75,7 +75,7 @@ def _is_count_display_admin(user):
 class SchoolAdminForm(forms.ModelForm):
     count_change_reason = forms.CharField(
         required=False,
-        label="Count display change reason",
+        label="Count/rating display change reason",
         widget=forms.Textarea(attrs={"rows": 2}),
     )
     count_change_documentation = forms.CharField(
@@ -107,6 +107,8 @@ class SchoolAdminForm(forms.ModelForm):
             "admin_display_review_count",
             "admin_managed_view_count_enabled",
             "admin_display_view_count",
+            "admin_managed_rating_enabled",
+            "admin_display_rating",
         )
         if any(field in self.changed_data for field in count_fields):
             if not (cleaned_data.get("count_change_reason") or "").strip():
@@ -117,6 +119,12 @@ class SchoolAdminForm(forms.ModelForm):
                     "Supporting documentation is required for count display changes.",
                 )
         return cleaned_data
+
+    def clean_admin_display_rating(self):
+        value = self.cleaned_data.get("admin_display_rating")
+        if value is not None and not 0 <= value <= 5:
+            raise forms.ValidationError("Display rating must be between 0 and 5.")
+        return value
 
     def clean_school_code(self):
         return (self.cleaned_data.get("school_code") or "").strip()
@@ -500,6 +508,9 @@ class SchoolAdmin(AssignedSchoolAdminMixin, admin.ModelAdmin):
         "display_review_count_admin",
         "actual_view_count_admin",
         "display_view_count_admin",
+        "actual_rating_admin",
+        "display_rating_admin",
+        "admin_managed_rating_enabled",
         "admin_managed_review_count_enabled",
         "admin_managed_view_count_enabled",
         "verification_status",
@@ -514,6 +525,7 @@ class SchoolAdmin(AssignedSchoolAdminMixin, admin.ModelAdmin):
         "gender",
         "admin_managed_review_count_enabled",
         "admin_managed_view_count_enabled",
+        "admin_managed_rating_enabled",
         "school_types",
         "boards",
         "country",
@@ -578,6 +590,8 @@ class SchoolAdmin(AssignedSchoolAdminMixin, admin.ModelAdmin):
         "profile_review_status",
         "actual_review_count_admin",
         "actual_view_count_admin",
+        "actual_rating_admin",
+        "display_rating_admin",
         "count_display_updated_by",
         "count_display_updated_at",
     )
@@ -672,6 +686,10 @@ class SchoolAdmin(AssignedSchoolAdminMixin, admin.ModelAdmin):
                     "actual_view_count_admin",
                     "admin_display_view_count",
                     "admin_managed_view_count_enabled",
+                    "actual_rating_admin",
+                    "admin_display_rating",
+                    "admin_managed_rating_enabled",
+                    "display_rating_admin",
                     "count_display_updated_by",
                     "count_display_updated_at",
                     "count_change_reason",
@@ -680,7 +698,9 @@ class SchoolAdmin(AssignedSchoolAdminMixin, admin.ModelAdmin):
                 "description": (
                     "Actual counts remain based on approved reviews and recorded views. "
                     "When an admin-managed count is enabled, the public site labels it "
-                    "as an admin-managed display figure, not verified activity."
+                    "as an admin-managed display figure, not verified activity. "
+                    "Actual ratings remain averages of approved parent reviews; any "
+                    "admin-managed display rating is explicitly labeled where shown."
                 ),
             },
         ),
@@ -950,16 +970,29 @@ class SchoolAdmin(AssignedSchoolAdminMixin, admin.ModelAdmin):
     def display_view_count_admin(self, obj):
         return getattr(obj, "display_view_count", 0)
 
+    @admin.display(description="Actual rating", ordering="actual_average_rating")
+    def actual_rating_admin(self, obj):
+        value = getattr(obj, "actual_average_rating", None)
+        return round(float(value), 1) if value is not None else "—"
+
+    @admin.display(description="Display rating")
+    def display_rating_admin(self, obj):
+        if obj.admin_managed_rating_enabled:
+            return obj.admin_display_rating
+        return self.actual_rating_admin(obj)
+
     def get_readonly_fields(self, request, obj=None):
         fields = list(super().get_readonly_fields(request, obj))
-        count_fields = (
+        display_fields = (
             "admin_managed_review_count_enabled",
             "admin_display_review_count",
             "admin_managed_view_count_enabled",
             "admin_display_view_count",
+            "admin_managed_rating_enabled",
+            "admin_display_rating",
         )
         if not _is_count_display_admin(request.user):
-            fields.extend(name for name in count_fields if name not in fields)
+            fields.extend(name for name in display_fields if name not in fields)
         if obj is not None:
             for name in ("school_code",):
                 if name not in fields:
@@ -1060,28 +1093,32 @@ class SchoolAdmin(AssignedSchoolAdminMixin, admin.ModelAdmin):
                 messages.info(request, "There are no profile changes awaiting review.")
             return
         with transaction.atomic():
-            count_fields = (
+            display_fields = (
                 "admin_managed_review_count_enabled",
                 "admin_display_review_count",
                 "admin_managed_view_count_enabled",
                 "admin_display_view_count",
+                "admin_managed_rating_enabled",
+                "admin_display_rating",
             )
             previous = (
-                School.objects.filter(pk=obj.pk).values(*count_fields).first()
+                School.objects.filter(pk=obj.pk).values(*display_fields).first()
                 if change
                 else {
                     "admin_managed_review_count_enabled": False,
                     "admin_display_review_count": 0,
                     "admin_managed_view_count_enabled": False,
                     "admin_display_view_count": 0,
+                    "admin_managed_rating_enabled": False,
+                    "admin_display_rating": 0,
                 }
             )
             super().save_model(request, obj, form, change)
-            current = {name: getattr(obj, name) for name in count_fields}
+            current = {name: getattr(obj, name) for name in display_fields}
             if (
                 _is_count_display_admin(request.user)
                 and previous is not None
-                and any(previous[name] != current[name] for name in count_fields)
+                and any(previous[name] != current[name] for name in display_fields)
             ):
                 obj.count_display_updated_by = request.user
                 obj.count_display_updated_at = timezone.now()
@@ -1102,6 +1139,10 @@ class SchoolAdmin(AssignedSchoolAdminMixin, admin.ModelAdmin):
                     previous_view_count=previous["admin_display_view_count"],
                     new_view_count_enabled=current["admin_managed_view_count_enabled"],
                     new_view_count=current["admin_display_view_count"],
+                    previous_rating_enabled=previous["admin_managed_rating_enabled"],
+                    previous_rating=previous["admin_display_rating"],
+                    new_rating_enabled=current["admin_managed_rating_enabled"],
+                    new_rating=current["admin_display_rating"],
                     reason=form.cleaned_data["count_change_reason"].strip(),
                     documentation=form.cleaned_data["count_change_documentation"].strip(),
                     administrator=request.user,
@@ -1845,6 +1886,9 @@ class SchoolCountDisplayAuditAdmin(admin.ModelAdmin):
         "new_review_count",
         "previous_view_count",
         "new_view_count",
+        "previous_rating",
+        "new_rating",
+        "new_rating_enabled",
         "administrator",
         "created_at",
     )
@@ -1854,6 +1898,8 @@ class SchoolCountDisplayAuditAdmin(admin.ModelAdmin):
         "new_review_count_enabled",
         "previous_view_count_enabled",
         "new_view_count_enabled",
+        "previous_rating_enabled",
+        "new_rating_enabled",
     )
     search_fields = (
         "school__school_name",

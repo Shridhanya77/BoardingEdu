@@ -431,6 +431,8 @@ class SchoolEngagementTests(TestCase):
         self.school_a.admin_display_review_count = 45
         self.school_a.admin_managed_view_count_enabled = True
         self.school_a.admin_display_view_count = 900
+        self.school_a.admin_managed_rating_enabled = True
+        self.school_a.admin_display_rating = 4.4
         model_admin.save_model(
             request,
             self.school_a,
@@ -457,6 +459,10 @@ class SchoolEngagementTests(TestCase):
         self.assertEqual(row["verified_view_count"], 1)
         self.assertEqual(row["display_view_count"], 900)
         self.assertTrue(row["view_count_admin_managed"])
+        self.assertEqual(row["average_rating"], 5.0)
+        self.assertEqual(row["actual_average_rating"], 5.0)
+        self.assertEqual(row["display_rating"], 4.4)
+        self.assertTrue(row["rating_admin_managed"])
         self.assertEqual(Review.objects.filter(pk=review.pk).count(), 1)
         self.assertEqual(
             SchoolEngagement.objects.filter(
@@ -469,6 +475,18 @@ class SchoolEngagementTests(TestCase):
         self.assertEqual(audit.administrator, admin_user)
         self.assertEqual(audit.new_review_count, 45)
         self.assertEqual(audit.new_view_count, 900)
+        self.assertEqual(float(audit.new_rating), 4.4)
+        self.assertTrue(audit.new_rating_enabled)
+
+        rating_summary = APIClient().get(
+            "/api/reviews/summary/",
+            {"school": str(self.school_a.school_id)},
+        )
+        self.assertEqual(rating_summary.status_code, 200)
+        self.assertEqual(rating_summary.data["average_rating"], 5.0)
+        self.assertEqual(rating_summary.data["display_rating"], 4.4)
+        self.assertTrue(rating_summary.data["rating_admin_managed"])
+        self.assertEqual(rating_summary.data["review_count"], 1)
         self.client.force_login(admin_user)
         management_page = self.client.get(
             reverse("admin:engagement_management"),
@@ -488,6 +506,7 @@ class SchoolEngagementTests(TestCase):
         self.school_a.refresh_from_db()
         self.school_a.admin_managed_review_count_enabled = False
         self.school_a.admin_managed_view_count_enabled = False
+        self.school_a.admin_managed_rating_enabled = False
         model_admin.save_model(
             request,
             self.school_a,
@@ -511,6 +530,8 @@ class SchoolEngagementTests(TestCase):
         self.assertEqual(row["actual_view_count"], 2)
         self.assertEqual(row["display_view_count"], 2)
         self.assertFalse(row["view_count_admin_managed"])
+        self.assertEqual(row["display_rating"], 5.0)
+        self.assertFalse(row["rating_admin_managed"])
         self.assertEqual(
             SchoolCountDisplayAudit.objects.filter(school=self.school_a).count(),
             2,
@@ -532,9 +553,12 @@ class SchoolEngagementTests(TestCase):
             self.assertIn("admin_managed_review_count_enabled", readonly)
             self.assertIn("admin_display_view_count", readonly)
             self.assertIn("admin_managed_view_count_enabled", readonly)
+            self.assertIn("admin_display_rating", readonly)
+            self.assertIn("admin_managed_rating_enabled", readonly)
             form_class = model_admin.get_form(request, self.school_a)
             self.assertNotIn("admin_display_review_count", form_class.base_fields)
             self.assertNotIn("admin_display_view_count", form_class.base_fields)
+            self.assertNotIn("admin_display_rating", form_class.base_fields)
             self.assertNotIn("count_change_reason", form_class.base_fields)
 
         form = SchoolAdminForm()
@@ -542,6 +566,10 @@ class SchoolEngagementTests(TestCase):
             form.fields["admin_display_review_count"].clean(-1)
         with self.assertRaises(ValidationError):
             form.fields["admin_display_view_count"].clean(-1)
+        for invalid_rating in ("-0.1", "5.1"):
+            invalid_form = SchoolAdminForm(data={"admin_display_rating": invalid_rating})
+            invalid_form.is_valid()
+            self.assertIn("admin_display_rating", invalid_form.errors)
 
     def test_management_api_is_super_admin_only_and_exposes_real_counts(self):
         admin_user = User.objects.create_user(

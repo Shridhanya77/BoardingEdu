@@ -13,6 +13,7 @@ from django.db.models import (
     Case,
     Count,
     F,
+    FloatField,
     IntegerField,
     Max,
     OuterRef,
@@ -136,6 +137,17 @@ def annotate_school_count_metrics(queryset):
         Value(0),
         output_field=IntegerField(),
     )
+    actual_average_rating = Subquery(
+        Review.objects.filter(
+            school_id=OuterRef("pk"),
+            status=Review.STATUS_APPROVED,
+        )
+        .order_by()
+        .values("school_id")
+        .annotate(average=Avg("rating"))
+        .values("average")[:1],
+        output_field=FloatField(),
+    )
     actual_view_count = (
         Coalesce(
             Subquery(
@@ -165,6 +177,7 @@ def annotate_school_count_metrics(queryset):
     )
     return queryset.annotate(
         actual_review_count=actual_review_count,
+        actual_average_rating=actual_average_rating,
         actual_view_count=actual_view_count,
     ).annotate(
         display_review_count=Case(

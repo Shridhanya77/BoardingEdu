@@ -1,4 +1,5 @@
 import type { SchoolListItem } from "@/lib/api";
+import { formatCompactNumber } from "./number-format";
 
 const countFormatter = new Intl.NumberFormat("en-IN");
 
@@ -23,5 +24,5 @@ export function viewCountDisplayText(school: SchoolCountValues) {
   const count = school.view_count_admin_managed
     ? school.display_view_count
     : school.actual_view_count;
-  return countFormatter.format(count);
+  return formatCompactNumber(count);
 }
