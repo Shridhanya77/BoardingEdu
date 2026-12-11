@@ -18,6 +18,7 @@ from apps.geography.models import City, Country, Location, State
 from apps.reviews.models import Review
 from config.pagination import SchoolDirectoryPagination
 from apps.users.permissions import IsPlatformAdmin, IsStaffAdmin, IsVerifiedSchoolAdmin
+from .engagement import annotate_school_count_metrics
 from .models import (
     Board,
     SchoolType,
@@ -30,8 +31,6 @@ from .models import (
     SchoolGrade,
     SchoolFAQ,
     SchoolPopularity,
-    SchoolEngagement,
-    SchoolViewCountBaseline,
     FeaturedPromotion,
 )
 from .slug_utils import seo_slug
@@ -337,7 +336,7 @@ class FacilityViewSet(ReadWriteModelViewSet):
 
 # ---------- School ----------
 class SchoolViewSet(ReadWriteModelViewSet):
-    queryset = (
+    queryset = annotate_school_count_metrics(
         School.objects.select_related(
             'country', 'state', 'city', 'location', 'featured_promotion'
         )
@@ -365,31 +364,6 @@ class SchoolViewSet(ReadWriteModelViewSet):
         )
         .annotate(
             annual_fee=SchoolFilter.annual_fee_subquery(),
-            verified_view_count=(
-                Coalesce(
-                    Subquery(
-                        SchoolEngagement.objects.filter(
-                            school_id=OuterRef("pk"),
-                            event_type=SchoolEngagement.EVENT_SCHOOL_VIEW,
-                        )
-                        .order_by()
-                        .values("school_id")
-                        .annotate(total=Count("event_id"))
-                        .values("total")[:1],
-                        output_field=BigIntegerField(),
-                    ),
-                    0,
-                )
-                + Coalesce(
-                    Subquery(
-                        SchoolViewCountBaseline.objects.filter(
-                            school_id=OuterRef("pk"),
-                        ).values("baseline_count")[:1],
-                        output_field=IntegerField(),
-                    ),
-                    0,
-                )
-            ),
             average_rating=Subquery(
                 Review.objects.filter(
                     school=OuterRef('pk'),
@@ -448,20 +422,6 @@ class SchoolViewSet(ReadWriteModelViewSet):
                 .annotate(rating_avg=Avg("communication_rating"))
                 .values("rating_avg")[:1],
                 output_field=FloatField(),
-            ),
-            review_count=Coalesce(
-                Subquery(
-                    Review.objects.filter(
-                        school=OuterRef('pk'),
-                        status=Review.STATUS_PUBLISHED,
-                    )
-                    .order_by()
-                    .values('school')
-                    .annotate(total=Count('review_id'))
-                    .values('total')[:1],
-                    output_field=IntegerField(),
-                ),
-                0,
             ),
         )
         .all()

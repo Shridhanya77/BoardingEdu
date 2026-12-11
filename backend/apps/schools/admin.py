@@ -15,8 +15,10 @@ from django.db.models import Count, Q
 from django.http import HttpResponseForbidden
 from django.shortcuts import redirect, render
 from django.urls import path, reverse
+from django.utils import timezone
 from django.utils.html import format_html, format_html_join
 
+from apps.geography.models import City, State
 from apps.users.models import User
 from apps.users.school_admin_scope import (
     AssignedSchoolAdminMixin,
@@ -27,6 +29,7 @@ from apps.users.school_admin_scope import (
 from config.school_media import rewrite_school_media_url
 from apps.contact_validation import normalize_phone_number
 from .services import SchoolVerificationError, set_school_verification_status
+from .engagement import annotate_school_count_metrics
 from .models import (
     Board,
     SchoolType,
@@ -50,12 +53,30 @@ from .models import (
     FeaturedPromotionHistory,
     SchoolViewCountBaseline,
     SchoolViewCountAudit,
+    SchoolCountDisplayAudit,
 )
 
 from .utils import next_school_code
 
 
+def _is_count_display_admin(user):
+    return bool(
+        user.is_superuser
+        or getattr(user, "role", None) == User.ROLE_SUPER_ADMIN
+    )
+
+
 class SchoolAdminForm(forms.ModelForm):
+    count_change_reason = forms.CharField(
+        required=False,
+        label="Count display change reason",
+        widget=forms.Textarea(attrs={"rows": 2}),
+    )
+    count_change_documentation = forms.CharField(
+        required=False,
+        label="Supporting documentation",
+        widget=forms.Textarea(attrs={"rows": 2}),
+    )
     school_code = forms.CharField(
         required=False,
         label="School code",
@@ -72,6 +93,24 @@ class SchoolAdminForm(forms.ModelForm):
             "Profile URL segment ({slug} in the school detail template). "
             "Changing it creates a redirect from the old public URL."
         )
+
+    def clean(self):
+        cleaned_data = super().clean()
+        count_fields = (
+            "admin_managed_review_count_enabled",
+            "admin_display_review_count",
+            "admin_managed_view_count_enabled",
+            "admin_display_view_count",
+        )
+        if any(field in self.changed_data for field in count_fields):
+            if not (cleaned_data.get("count_change_reason") or "").strip():
+                self.add_error("count_change_reason", "A reason is required for count display changes.")
+            if not (cleaned_data.get("count_change_documentation") or "").strip():
+                self.add_error(
+                    "count_change_documentation",
+                    "Supporting documentation is required for count display changes.",
+                )
+        return cleaned_data
 
     def clean_school_code(self):
         return (self.cleaned_data.get("school_code") or "").strip()
@@ -429,6 +468,11 @@ class ProfileGapFilter(admin.SimpleListFilter):
         return queryset
 
 
+class SchoolAdminReadOnlyCountsForm(SchoolAdminForm):
+    count_change_reason = None
+    count_change_documentation = None
+
+
 @admin.register(School)
 class SchoolAdmin(AssignedSchoolAdminMixin, admin.ModelAdmin):
     form = SchoolAdminForm
@@ -446,6 +490,12 @@ class SchoolAdmin(AssignedSchoolAdminMixin, admin.ModelAdmin):
         "board_names",
         "school_type_names",
         "gender",
+        "actual_review_count_admin",
+        "display_review_count_admin",
+        "actual_view_count_admin",
+        "display_view_count_admin",
+        "admin_managed_review_count_enabled",
+        "admin_managed_view_count_enabled",
         "verification_status",
         "is_featured",
         "status",
@@ -456,6 +506,8 @@ class SchoolAdmin(AssignedSchoolAdminMixin, admin.ModelAdmin):
         "verification_status",
         "is_featured",
         "gender",
+        "admin_managed_review_count_enabled",
+        "admin_managed_view_count_enabled",
         "school_types",
         "boards",
         "country",
@@ -518,6 +570,10 @@ class SchoolAdmin(AssignedSchoolAdminMixin, admin.ModelAdmin):
         "school_logo_preview",
         "school_image_preview",
         "profile_review_status",
+        "actual_review_count_admin",
+        "actual_view_count_admin",
+        "count_display_updated_by",
+        "count_display_updated_at",
     )
 
     fieldsets = (
@@ -601,6 +657,28 @@ class SchoolAdmin(AssignedSchoolAdminMixin, admin.ModelAdmin):
             },
         ),
         (
+            "Popularity & Engagement Management",
+            {
+                "fields": (
+                    "actual_review_count_admin",
+                    "admin_display_review_count",
+                    "admin_managed_review_count_enabled",
+                    "actual_view_count_admin",
+                    "admin_display_view_count",
+                    "admin_managed_view_count_enabled",
+                    "count_display_updated_by",
+                    "count_display_updated_at",
+                    "count_change_reason",
+                    "count_change_documentation",
+                ),
+                "description": (
+                    "Actual counts remain based on approved reviews and recorded views. "
+                    "When an admin-managed count is enabled, the public site labels it "
+                    "as an admin-managed display figure, not verified activity."
+                ),
+            },
+        ),
+        (
             "SEO",
             {
                 "fields": (
@@ -661,7 +739,9 @@ class SchoolAdmin(AssignedSchoolAdminMixin, admin.ModelAdmin):
     )
 
     def get_queryset(self, request):
-        return super().get_queryset(request).prefetch_related("school_types")
+        return annotate_school_count_metrics(
+            super().get_queryset(request).prefetch_related("school_types")
+        )
 
     def get_urls(self):
         custom_urls = [
@@ -848,8 +928,32 @@ class SchoolAdmin(AssignedSchoolAdminMixin, admin.ModelAdmin):
     def school_type_names(self, obj):
         return ", ".join(obj.school_types.values_list("type_name", flat=True))
 
+    @admin.display(description="Actual reviews", ordering="actual_review_count")
+    def actual_review_count_admin(self, obj):
+        return getattr(obj, "actual_review_count", 0)
+
+    @admin.display(description="Display reviews", ordering="display_review_count")
+    def display_review_count_admin(self, obj):
+        return getattr(obj, "display_review_count", 0)
+
+    @admin.display(description="Actual views", ordering="actual_view_count")
+    def actual_view_count_admin(self, obj):
+        return getattr(obj, "actual_view_count", 0)
+
+    @admin.display(description="Display views", ordering="display_view_count")
+    def display_view_count_admin(self, obj):
+        return getattr(obj, "display_view_count", 0)
+
     def get_readonly_fields(self, request, obj=None):
         fields = list(super().get_readonly_fields(request, obj))
+        count_fields = (
+            "admin_managed_review_count_enabled",
+            "admin_display_review_count",
+            "admin_managed_view_count_enabled",
+            "admin_display_view_count",
+        )
+        if not _is_count_display_admin(request.user):
+            fields.extend(name for name in count_fields if name not in fields)
         if obj is not None:
             for name in ("school_code",):
                 if name not in fields:
@@ -869,6 +973,11 @@ class SchoolAdmin(AssignedSchoolAdminMixin, admin.ModelAdmin):
                     fields.append(name)
         return fields
 
+    def get_form(self, request, obj=None, **kwargs):
+        if not _is_count_display_admin(request.user):
+            kwargs["form"] = SchoolAdminReadOnlyCountsForm
+        return super().get_form(request, obj, **kwargs)
+
     def get_prepopulated_fields(self, request, obj=None):
         if obj is not None or manages_own_school(request.user):
             return {}
@@ -876,15 +985,19 @@ class SchoolAdmin(AssignedSchoolAdminMixin, admin.ModelAdmin):
 
     def get_fieldsets(self, request, obj=None):
         fieldsets = super().get_fieldsets(request, obj)
-        if not manages_own_school(request.user):
-            return fieldsets
-        school_admin_fieldsets = []
+        filtered_fieldsets = []
         for title, options in fieldsets:
             options = dict(options)
-            if title == "Fees":
+            if title == "Popularity & Engagement Management" and not _is_count_display_admin(request.user):
+                options["fields"] = tuple(
+                    field
+                    for field in options["fields"]
+                    if field not in ("count_change_reason", "count_change_documentation")
+                )
+            if manages_own_school(request.user) and title == "Fees":
                 options["fields"] = ("school_admin_fee_workspace_link",)
-            school_admin_fieldsets.append((title, options))
-        return school_admin_fieldsets
+            filtered_fieldsets.append((title, options))
+        return filtered_fieldsets
 
     @admin.display(description="Profile review")
     def profile_review_status(self, obj):
@@ -940,7 +1053,53 @@ class SchoolAdmin(AssignedSchoolAdminMixin, admin.ModelAdmin):
             elif values:
                 messages.info(request, "There are no profile changes awaiting review.")
             return
-        super().save_model(request, obj, form, change)
+        with transaction.atomic():
+            count_fields = (
+                "admin_managed_review_count_enabled",
+                "admin_display_review_count",
+                "admin_managed_view_count_enabled",
+                "admin_display_view_count",
+            )
+            previous = (
+                School.objects.filter(pk=obj.pk).values(*count_fields).first()
+                if change
+                else {
+                    "admin_managed_review_count_enabled": False,
+                    "admin_display_review_count": 0,
+                    "admin_managed_view_count_enabled": False,
+                    "admin_display_view_count": 0,
+                }
+            )
+            super().save_model(request, obj, form, change)
+            current = {name: getattr(obj, name) for name in count_fields}
+            if (
+                _is_count_display_admin(request.user)
+                and previous is not None
+                and any(previous[name] != current[name] for name in count_fields)
+            ):
+                obj.count_display_updated_by = request.user
+                obj.count_display_updated_at = timezone.now()
+                obj.save(
+                    update_fields=[
+                        "count_display_updated_by",
+                        "count_display_updated_at",
+                        "updated_at",
+                    ]
+                )
+                SchoolCountDisplayAudit.objects.create(
+                    school=obj,
+                    previous_review_count_enabled=previous["admin_managed_review_count_enabled"],
+                    previous_review_count=previous["admin_display_review_count"],
+                    new_review_count_enabled=current["admin_managed_review_count_enabled"],
+                    new_review_count=current["admin_display_review_count"],
+                    previous_view_count_enabled=previous["admin_managed_view_count_enabled"],
+                    previous_view_count=previous["admin_display_view_count"],
+                    new_view_count_enabled=current["admin_managed_view_count_enabled"],
+                    new_view_count=current["admin_display_view_count"],
+                    reason=form.cleaned_data["count_change_reason"].strip(),
+                    documentation=form.cleaned_data["count_change_documentation"].strip(),
+                    administrator=request.user,
+                )
 
     def save_related(self, request, form, formsets, change):
         if manages_own_school(request.user):
@@ -1311,6 +1470,150 @@ class BulkSchoolViewCountBaselineForm(forms.Form):
         return documentation
 
 
+class SchoolViewCountFilterForm(forms.Form):
+    school_type = forms.ModelChoiceField(
+        queryset=SchoolType.objects.order_by("type_name"),
+        required=False,
+        label="Category / school type",
+    )
+    board = forms.ModelChoiceField(
+        queryset=Board.objects.order_by("board_name"),
+        required=False,
+    )
+    state = forms.ModelChoiceField(
+        queryset=State.objects.order_by("state_name"),
+        required=False,
+    )
+    city = forms.ModelChoiceField(
+        queryset=City.objects.order_by("city_name"),
+        required=False,
+    )
+    gender = forms.ChoiceField(
+        choices=(("", "All genders"), *School.GENDER_CHOICES),
+        required=False,
+    )
+
+    def filter_queryset(self):
+        schools = School.objects.all().order_by("school_name")
+        if self.cleaned_data["school_type"]:
+            schools = schools.filter(school_types=self.cleaned_data["school_type"])
+        if self.cleaned_data["board"]:
+            schools = schools.filter(boards=self.cleaned_data["board"])
+        if self.cleaned_data["state"]:
+            schools = schools.filter(state=self.cleaned_data["state"])
+        if self.cleaned_data["city"]:
+            schools = schools.filter(city=self.cleaned_data["city"])
+        if self.cleaned_data["gender"]:
+            schools = schools.filter(gender=self.cleaned_data["gender"])
+        return schools.distinct()
+
+
+class BulkSchoolViewCountSelectionForm(forms.Form):
+    MAX_BASELINE_COUNT = 9_223_372_036_854_775_807
+    COUNT_MODES = (
+        ("shared", "Use one baseline count for all selected schools"),
+        ("individual", "Enter a separate baseline count for each school"),
+    )
+
+    selected_school_ids = forms.ModelMultipleChoiceField(
+        queryset=School.objects.none(),
+        required=False,
+        label="Schools",
+        help_text="Use Ctrl/Command to select multiple schools, or select all filtered schools.",
+        widget=forms.SelectMultiple(attrs={"size": 20}),
+    )
+    select_all_filtered = forms.BooleanField(
+        required=False,
+        label="Select all schools matching the filters",
+    )
+    count_mode = forms.ChoiceField(choices=COUNT_MODES, initial="shared")
+    shared_baseline_count = forms.IntegerField(
+        required=False,
+        min_value=0,
+        max_value=MAX_BASELINE_COUNT,
+        label="Baseline count",
+    )
+    correction_reason = forms.CharField(
+        required=True,
+        widget=forms.Textarea(attrs={"rows": 3}),
+    )
+    documentation = forms.CharField(
+        required=True,
+        widget=forms.Textarea(attrs={"rows": 3}),
+    )
+
+    def __init__(self, *args, school_queryset=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.school_queryset = (
+            school_queryset if school_queryset is not None else School.objects.none()
+        )
+        self.fields["selected_school_ids"].queryset = self.school_queryset
+
+    def clean_correction_reason(self):
+        reason = self.cleaned_data["correction_reason"].strip()
+        if not reason:
+            raise forms.ValidationError("A correction reason is required.")
+        return reason
+
+    def clean_documentation(self):
+        documentation = self.cleaned_data["documentation"].strip()
+        if not documentation:
+            raise forms.ValidationError("Supporting documentation is required.")
+        return documentation
+
+    def clean(self):
+        cleaned_data = super().clean()
+        if any(name in self.errors for name in (
+            "selected_school_ids",
+            "select_all_filtered",
+            "count_mode",
+            "shared_baseline_count",
+        )):
+            return cleaned_data
+
+        if cleaned_data.get("select_all_filtered"):
+            schools = list(self.school_queryset)
+        else:
+            schools = list(cleaned_data.get("selected_school_ids", ()))
+        if not schools:
+            raise forms.ValidationError("Select at least one school.")
+
+        count_mode = cleaned_data["count_mode"]
+        if count_mode == "shared":
+            baseline_count = cleaned_data.get("shared_baseline_count")
+            if baseline_count is None:
+                self.add_error(
+                    "shared_baseline_count",
+                    "Enter a baseline count for the selected schools.",
+                )
+                return cleaned_data
+            cleaned_data["baseline_rows"] = [
+                (school, baseline_count) for school in schools
+            ]
+            return cleaned_data
+
+        count_field = forms.IntegerField(
+            min_value=0,
+            max_value=self.MAX_BASELINE_COUNT,
+        )
+        rows = []
+        errors = []
+        for school in schools:
+            field_name = f"baseline_count_{school.pk}"
+            try:
+                baseline_count = count_field.clean(self.data.get(field_name))
+            except ValidationError as error:
+                errors.extend(
+                    f"{school.school_name}: {message}" for message in error.messages
+                )
+                continue
+            rows.append((school, baseline_count))
+        if errors:
+            raise forms.ValidationError(errors)
+        cleaned_data["baseline_rows"] = rows
+        return cleaned_data
+
+
 @admin.register(SchoolViewCountBaseline)
 class SchoolViewCountBaselineAdmin(admin.ModelAdmin):
     form = SchoolViewCountBaselineForm
@@ -1356,18 +1659,45 @@ class SchoolViewCountBaselineAdmin(admin.ModelAdmin):
         if not self._allowed(request):
             return HttpResponseForbidden()
 
-        form = BulkSchoolViewCountBaselineForm(request.POST or None)
-        if request.method == "POST" and form.is_valid():
+        filter_form = SchoolViewCountFilterForm(
+            request.POST if request.method == "POST" else request.GET,
+        )
+        filters_valid = filter_form.is_valid()
+        school_queryset = (
+            filter_form.filter_queryset()
+            if filters_valid
+            else School.objects.none()
+        )
+        form = BulkSchoolViewCountSelectionForm(
+            request.POST if request.method == "POST" and request.POST.get("input_mode") != "csv" else None,
+            school_queryset=school_queryset,
+        )
+        csv_form = BulkSchoolViewCountBaselineForm(
+            request.POST if request.method == "POST" and (
+                request.POST.get("input_mode") == "csv"
+                or "source_rows" in request.POST
+            ) else None,
+        )
+        is_csv_submission = request.method == "POST" and (
+            request.POST.get("input_mode") == "csv"
+            or "source_rows" in request.POST
+        )
+        submitted_form = csv_form if is_csv_submission else form
+        if request.method == "POST" and filters_valid and submitted_form.is_valid():
             from .engagement import correct_historical_view_baseline
 
-            rows = form.cleaned_data["source_rows"]
+            rows = (
+                csv_form.cleaned_data["source_rows"]
+                if is_csv_submission
+                else form.cleaned_data["baseline_rows"]
+            )
             with transaction.atomic():
                 for school, baseline_count in rows:
                     correct_historical_view_baseline(
                         school,
                         baseline_count,
-                        form.cleaned_data["correction_reason"],
-                        form.cleaned_data["documentation"],
+                        submitted_form.cleaned_data["correction_reason"],
+                        submitted_form.cleaned_data["documentation"],
                         request.user,
                     )
             self.message_user(
@@ -1383,6 +1713,12 @@ class SchoolViewCountBaselineAdmin(admin.ModelAdmin):
             **self.admin_site.each_context(request),
             "opts": self.model._meta,
             "form": form,
+            "csv_form": csv_form,
+            "filter_form": filter_form,
+            "initial_counts": {
+                str(school.pk): request.POST.get(f"baseline_count_{school.pk}", "")
+                for school in school_queryset
+            },
             "title": "Bulk set verified historical view baselines",
         }
         return render(
@@ -1438,6 +1774,50 @@ class SchoolViewCountAuditAdmin(admin.ModelAdmin):
             request.user.is_superuser
             or getattr(request.user, "role", None) == User.ROLE_SUPER_ADMIN
         )
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(SchoolCountDisplayAudit)
+class SchoolCountDisplayAuditAdmin(admin.ModelAdmin):
+    list_display = (
+        "school",
+        "previous_review_count",
+        "new_review_count",
+        "previous_view_count",
+        "new_view_count",
+        "administrator",
+        "created_at",
+    )
+    list_filter = (
+        "created_at",
+        "previous_review_count_enabled",
+        "new_review_count_enabled",
+        "previous_view_count_enabled",
+        "new_view_count_enabled",
+    )
+    search_fields = (
+        "school__school_name",
+        "school__school_code",
+        "reason",
+        "documentation",
+    )
+    readonly_fields = tuple(
+        field.name for field in SchoolCountDisplayAudit._meta.fields
+    )
+
+    def has_module_permission(self, request):
+        return _is_count_display_admin(request.user)
+
+    def has_view_permission(self, request, obj=None):
+        return _is_count_display_admin(request.user)
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
 
     def has_delete_permission(self, request, obj=None):
         return False

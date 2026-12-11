@@ -31,6 +31,7 @@ import { schoolTypeLabel } from "@/lib/seo-slugs";
 import { publicSchoolImageUrl } from "@/lib/school-media";
 import { boardsAffiliatedLabel } from "@/lib/board-labels";
 import { cmsStyleVariables, cmsText, useWebsiteConfig } from "@/lib/website-config";
+import { reviewCountDisplayText } from "@/lib/school-counts";
 
 const FACILITY_CATEGORY_ORDER = [
   "ACADEMIC",
@@ -323,7 +324,11 @@ export default function ComparePage({
         {
           label: "Parent rating",
           value: (school) =>
-            school.average_rating == null ? "No parent ratings yet" : `${school.average_rating.toFixed(1)} / 5 · ${school.review_count} reviews`,
+            school.average_rating == null
+              ? school.review_count_admin_managed
+                ? reviewCountDisplayText(school)
+                : "No parent ratings yet"
+              : `${school.average_rating.toFixed(1)} / 5 · ${reviewCountDisplayText(school)}`,
           score: (school) => school.average_rating,
           prefer: "high",
         },
@@ -664,7 +669,13 @@ export default function ComparePage({
                         />
                       ))}
                     </span>
-                    <small>{school.review_count ? `${school.review_count} reviews` : "No ratings yet"}</small>
+                    <small>
+                      {school.review_count_admin_managed
+                        ? reviewCountDisplayText(school)
+                        : school.actual_review_count
+                          ? `${school.actual_review_count} reviews`
+                          : "No ratings yet"}
+                    </small>
                   </span>
                   <span className="compare-slot__change">
                     {shortlistOnly ? "Change from shortlist" : "Change school"}

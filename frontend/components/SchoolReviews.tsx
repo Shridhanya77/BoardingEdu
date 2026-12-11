@@ -12,6 +12,9 @@ type Props = {
   schoolName: string;
   initialReviews: ReviewListItem[];
   initialSummary: SchoolRatingSummary | null;
+  displayReviewCount: number;
+  actualReviewCount: number;
+  reviewCountAdminManaged: boolean;
 };
 
 type RatingCategory =
@@ -42,7 +45,15 @@ function formatDate(value: string) {
   return date.toLocaleDateString("en-IN", { year: "numeric", month: "short", day: "numeric" });
 }
 
-export default function SchoolReviews({ schoolId, schoolName, initialReviews, initialSummary }: Props) {
+export default function SchoolReviews({
+  schoolId,
+  schoolName,
+  initialReviews,
+  initialSummary,
+  displayReviewCount,
+  actualReviewCount,
+  reviewCountAdminManaged,
+}: Props) {
   const { status: authStatus } = useAuth();
   const [summary] = useState<SchoolRatingSummary | null>(initialSummary);
   const [list, setList] = useState<ReviewListItem[]>(initialReviews);
@@ -117,6 +128,9 @@ export default function SchoolReviews({ schoolId, schoolName, initialReviews, in
               review_count: summary.review_count,
               distribution: summary.distribution,
             }}
+            displayReviewCount={displayReviewCount}
+            actualReviewCount={actualReviewCount}
+            reviewCountAdminManaged={reviewCountAdminManaged}
           />
         )}
 

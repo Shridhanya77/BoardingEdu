@@ -51,6 +51,7 @@ There is no Next.js screen for creating users, boards, or cities. That work is D
 | `SchoolEngagementAdmin` | `SchoolEngagement` | Raw events. Hashes, not raw visitor ids |
 | `SchoolPopularityAdmin` | `SchoolPopularity` | Calculated scores |
 | `SchoolEngagementWeightAdmin`, `SchoolPopularityConfigAdmin` | Weights and config | Scoring settings |
+| `SchoolViewCountBaselineAdmin`, `SchoolViewCountAuditAdmin`, `SchoolCountDisplayAuditAdmin` | Historical and display counts | Bulk set view baselines; inspect immutable baseline and display-count audit history |
 | `AcademicYearAdmin`, `FeeTermAdmin`, `FeeStructureAdmin`, `FeeItemAdmin` | Fees | Master data and per-school fees |
 | `ChildAdmin`, `AdmissionEnquiryAdmin` | Admissions | Children and the CRM pipeline |
 | `CounsellingRequestAdmin` | `CounsellingRequest` | Counselling queue |
@@ -62,6 +63,10 @@ There is no Next.js screen for creating users, boards, or cities. That work is D
 | `SubscriptionPlanAdmin`, `SchoolSubscriptionAdmin`, `SubscriptionPaymentAdmin` | Subscriptions | Prices and payments |
 
 `AssignedSchoolAdminMixin` limits a school-admin Django user to their own school’s rows when they are allowed into admin. Platform staff are not limited to one school.
+
+Super Admins can bulk set historical view baselines from the baseline changelist. Schools can be selected directly or filtered by school type, board, state, city, and gender; filters combine together, and selecting all includes every matching school record. A bulk update can use one shared count or an individual count per school, and the CSV import remains available. Updates replace the existing baseline and require a correction reason and supporting documentation; each school update is audited.
+
+The **Popularity & Engagement Management** section shows actual and displayed review/view counts side by side and links to each school record. Only Super Admins can change the admin-managed display values. Each change requires a reason and supporting documentation and is recorded in `SchoolCountDisplayAudit`; the latest editor and timestamp are shown on the school record. Actual approved reviews and tracked views plus historical baselines remain separate and unchanged. When an override is active, public pages label the displayed value as admin-managed and also disclose the actual count. Disabling an override returns the displayed count to the actual total. No college records or college detail/listing APIs currently exist; these controls apply to the existing `School` model.
 
 ## User management
 

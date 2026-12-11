@@ -7,7 +7,20 @@ from decimal import Decimal
 from django.conf import settings
 from django.core import signing
 from django.db import transaction
-from django.db.models import Avg, Count, F, Max
+from django.db.models import (
+    Avg,
+    BigIntegerField,
+    Case,
+    Count,
+    F,
+    IntegerField,
+    Max,
+    OuterRef,
+    Subquery,
+    Value,
+    When,
+)
+from django.db.models.functions import Coalesce
 from django.utils import timezone
 from django.utils.crypto import salted_hmac
 
@@ -105,6 +118,76 @@ def attach_visitor_cookie(response, token):
             path="/",
         )
     return response
+
+
+def annotate_school_count_metrics(queryset):
+    actual_review_count = Coalesce(
+        Subquery(
+            Review.objects.filter(
+                school_id=OuterRef("pk"),
+                status=Review.STATUS_APPROVED,
+            )
+            .order_by()
+            .values("school_id")
+            .annotate(total=Count("review_id"))
+            .values("total")[:1],
+            output_field=IntegerField(),
+        ),
+        Value(0),
+        output_field=IntegerField(),
+    )
+    actual_view_count = (
+        Coalesce(
+            Subquery(
+                SchoolEngagement.objects.filter(
+                    school_id=OuterRef("pk"),
+                    event_type=SchoolEngagement.EVENT_SCHOOL_VIEW,
+                )
+                .order_by()
+                .values("school_id")
+                .annotate(total=Count("event_id"))
+                .values("total")[:1],
+                output_field=BigIntegerField(),
+            ),
+            Value(0),
+            output_field=BigIntegerField(),
+        )
+        + Coalesce(
+            Subquery(
+                SchoolViewCountBaseline.objects.filter(
+                    school_id=OuterRef("pk"),
+                ).values("baseline_count")[:1],
+                output_field=BigIntegerField(),
+            ),
+            Value(0),
+            output_field=BigIntegerField(),
+        )
+    )
+    return queryset.annotate(
+        actual_review_count=actual_review_count,
+        actual_view_count=actual_view_count,
+    ).annotate(
+        display_review_count=Case(
+            When(
+                admin_managed_review_count_enabled=True,
+                then=F("admin_display_review_count"),
+            ),
+            default=F("actual_review_count"),
+            output_field=IntegerField(),
+        ),
+        display_view_count=Case(
+            When(
+                admin_managed_view_count_enabled=True,
+                then=F("admin_display_view_count"),
+            ),
+            default=F("actual_view_count"),
+            output_field=BigIntegerField(),
+        ),
+        review_count_admin_managed=F("admin_managed_review_count_enabled"),
+        view_count_admin_managed=F("admin_managed_view_count_enabled"),
+        review_count=F("actual_review_count"),
+        verified_view_count=F("actual_view_count"),
+    )
 
 
 def record_school_engagement(

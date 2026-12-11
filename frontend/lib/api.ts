@@ -403,6 +403,12 @@ export type SchoolListItem = {
   average_rating: number | null;
   review_count: number;
   verified_view_count: number;
+  actual_review_count: number;
+  display_review_count: number;
+  review_count_admin_managed: boolean;
+  actual_view_count: number;
+  display_view_count: number;
+  view_count_admin_managed: boolean;
   academics_rating?: number | null;
   facilities_rating?: number | null;
   safety_rating?: number | null;
@@ -429,6 +435,14 @@ export type SchoolEngagementManagementRecord = {
   actual_tracked_views: number;
   historical_imported_views: number;
   total_verified_views: number;
+  actual_review_count: number;
+  display_review_count: number;
+  review_count_admin_managed: boolean;
+  actual_view_count: number;
+  display_view_count: number;
+  view_count_admin_managed: boolean;
+  count_display_updated_by: string | null;
+  count_display_updated_at: string | null;
   daily_views: number;
   weekly_views: number;
   monthly_views: number;
@@ -1380,6 +1394,12 @@ export function schoolDetailToListItem(school: SchoolDetail): SchoolListItem {
     average_rating: null,
     review_count: 0,
     verified_view_count: school.verified_view_count,
+    actual_review_count: school.actual_review_count,
+    display_review_count: school.display_review_count,
+    review_count_admin_managed: school.review_count_admin_managed,
+    actual_view_count: school.actual_view_count,
+    display_view_count: school.display_view_count,
+    view_count_admin_managed: school.view_count_admin_managed,
     grades_range: null,
     boarding_required: school.boarding_required,
     is_featured: school.is_featured,

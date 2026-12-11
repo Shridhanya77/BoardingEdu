@@ -1,13 +1,146 @@
 {% extends "admin/base_site.html" %}
 
 {% block content %}
-  <p>Enter one exact school code and its baseline count per line. All valid entries are audited and applied together.</p>
-  <form method="post" novalidate>
+  <p>Select schools directly or filter the list by school type, board, state, city, and gender. Filters combine together. An unfiltered selection includes every school record.</p>
+
+  <form method="get">
+    <fieldset class="module aligned">
+      <h2>Filter schools</h2>
+      {{ filter_form.as_p }}
+    </fieldset>
+    <div class="submit-row">
+      <input type="submit" value="Apply filters">
+      <a href="{% url 'admin:schools_schoolviewcountbaseline_bulk_update' %}">Clear filters</a>
+    </div>
+  </form>
+
+  <form method="post" id="baseline-selection-form">
     {% csrf_token %}
-    {{ form.as_p }}
+    <input type="hidden" name="input_mode" value="selection">
+    {% for field in filter_form %}
+      <input type="hidden" name="{{ field.name }}" value="{{ field.value|default_if_none:'' }}">
+    {% endfor %}
+
+    {% if form.non_field_errors %}
+      <ul class="errorlist">{{ form.non_field_errors }}</ul>
+    {% endif %}
+    {% for error in filter_form.non_field_errors %}
+      <p class="errornote">{{ error }}</p>
+    {% endfor %}
+
+    <fieldset class="module aligned">
+      <h2>Select schools and baseline values</h2>
+      <div class="form-row">
+        {{ form.selected_school_ids.errors }}
+        {{ form.selected_school_ids.label_tag }}
+        {{ form.selected_school_ids }}
+        {% if form.selected_school_ids.help_text %}<div class="help">{{ form.selected_school_ids.help_text }}</div>{% endif %}
+      </div>
+      <div class="form-row">
+        {{ form.select_all_filtered.errors }}
+        {{ form.select_all_filtered }}
+        {{ form.select_all_filtered.label_tag }}
+      </div>
+      <div class="form-row">
+        {{ form.count_mode.errors }}
+        {{ form.count_mode.label_tag }}
+        {{ form.count_mode }}
+      </div>
+      <div class="form-row" id="shared-baseline-row">
+        {{ form.shared_baseline_count.errors }}
+        {{ form.shared_baseline_count.label_tag }}
+        {{ form.shared_baseline_count }}
+      </div>
+      <div class="form-row" id="individual-baseline-rows" hidden>
+        <h3>Individual baseline counts</h3>
+        <p>Enter a non-negative count for each selected school.</p>
+        <table>
+          <tbody id="individual-baseline-body"></tbody>
+        </table>
+      </div>
+      <div class="form-row">
+        {{ form.correction_reason.errors }}
+        {{ form.correction_reason.label_tag }}
+        {{ form.correction_reason }}
+      </div>
+      <div class="form-row">
+        {{ form.documentation.errors }}
+        {{ form.documentation.label_tag }}
+        {{ form.documentation }}
+      </div>
+    </fieldset>
     <div class="submit-row">
       <input type="submit" value="Apply baselines" class="default">
       <a href="{% url 'admin:schools_schoolviewcountbaseline_changelist' %}">Cancel</a>
     </div>
   </form>
+  {{ initial_counts|json_script:"baseline-initial-counts" }}
+
+  <details>
+    <summary>Or import individual counts from CSV</summary>
+    <p>Enter one exact school code and baseline count per line. All valid entries are audited and applied together.</p>
+    <form method="post">
+      {% csrf_token %}
+      <input type="hidden" name="input_mode" value="csv">
+      {{ csv_form.as_p }}
+      <div class="submit-row">
+        <input type="submit" value="Import CSV baselines" class="default">
+        <a href="{% url 'admin:schools_schoolviewcountbaseline_changelist' %}">Cancel</a>
+      </div>
+    </form>
+  </details>
+
+  <script>
+    (function () {
+      const schoolSelect = document.getElementById("id_selected_school_ids");
+      const selectAll = document.getElementById("id_select_all_filtered");
+      const countMode = document.getElementById("id_count_mode");
+      const sharedRow = document.getElementById("shared-baseline-row");
+      const individualRows = document.getElementById("individual-baseline-rows");
+      const individualBody = document.getElementById("individual-baseline-body");
+      const initialCounts = JSON.parse(
+        document.getElementById("baseline-initial-counts").textContent
+      );
+
+      function renderCountInputs() {
+        const individual = countMode.value === "individual";
+        sharedRow.hidden = individual;
+        individualRows.hidden = !individual;
+        individualBody.replaceChildren();
+        if (!individual) return;
+
+        const options = Array.from(schoolSelect.options).filter(
+          (option) => selectAll.checked || option.selected
+        );
+        options.forEach((option) => {
+          const row = document.createElement("tr");
+          const labelCell = document.createElement("th");
+          const inputCell = document.createElement("td");
+          const label = document.createElement("label");
+          const input = document.createElement("input");
+          const id = `baseline-count-${option.value}`;
+
+          label.htmlFor = id;
+          label.textContent = option.textContent;
+          input.id = id;
+          input.name = `baseline_count_${option.value}`;
+          input.type = "number";
+          input.min = "0";
+          input.step = "1";
+          input.required = true;
+          input.value = initialCounts[option.value] || "";
+          labelCell.appendChild(label);
+          inputCell.appendChild(input);
+          row.appendChild(labelCell);
+          row.appendChild(inputCell);
+          individualBody.appendChild(row);
+        });
+      }
+
+      schoolSelect.addEventListener("change", renderCountInputs);
+      selectAll.addEventListener("change", renderCountInputs);
+      countMode.addEventListener("change", renderCountInputs);
+      renderCountInputs();
+    })();
+  </script>
 {% endblock %}

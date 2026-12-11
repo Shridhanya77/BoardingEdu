@@ -107,7 +107,7 @@ import EmptyState, { type EmptyStateLink, type EmptyStateLinkGroup } from "@/com
 import SchoolShortlistButton from "@/components/SchoolShortlistButton";
 import { FeaturedSchoolsSkeleton, PanelRowsSkeleton } from "@/components/ui/ContentSkeleton";
 import { itemListJsonLd } from "@/lib/structured-data";
-import { formatCompactNumber } from "@/lib/number-format";
+import { reviewCountDisplayText, viewCountDisplayText } from "@/lib/school-counts";
 
 // Leaflet is loaded only when the map view is opened, so the default
 // grid/list experience keeps its original bundle size.
@@ -604,13 +604,22 @@ function SchoolCard({
           {fee && <span>{fee}</span>}
           <span className="school-card__view-count">
             <Eye size={14} aria-hidden="true" />
-            {formatCompactNumber(school.verified_view_count)} views
+            {viewCountDisplayText(school)}
           </span>
           {school.average_rating != null && (
             <span>
               <Star size={13} aria-hidden />
               {school.average_rating.toFixed(1)}
-              {school.review_count > 0 ? ` · ${school.review_count} reviews` : ""}
+              {school.review_count_admin_managed
+                ? ` · ${reviewCountDisplayText(school)}`
+                : school.actual_review_count > 0
+                  ? ` · ${school.actual_review_count} reviews`
+                  : ""}
+            </span>
+          )}
+          {school.review_count_admin_managed && school.average_rating == null && (
+            <span className="school-card__managed-count">
+              {reviewCountDisplayText(school)}
             </span>
           )}
         </p>
@@ -734,12 +743,21 @@ function RankedSchoolsTable({
                   <td>{[school.city_name, school.state_name].filter(Boolean).join(", ") || "Location not listed"}</td>
                   <td className="top-boarding-schools__rating">
                     {school.average_rating == null ? (
-                      <span>Not rated</span>
+                      <span>
+                        Not rated
+                        {school.review_count_admin_managed && (
+                          <small>{reviewCountDisplayText(school)}</small>
+                        )}
+                      </span>
                     ) : (
-                      <span aria-label={`${school.average_rating.toFixed(1)} out of 5 from ${school.review_count} published reviews`}>
+                      <span aria-label={`${school.average_rating.toFixed(1)} out of 5; ${reviewCountDisplayText(school)}`}>
                         <Star size={12} fill="currentColor" aria-hidden="true" />
                         {school.average_rating.toFixed(1)}
-                        <small>({school.review_count})</small>
+                        <small>
+                          {school.review_count_admin_managed
+                            ? reviewCountDisplayText(school)
+                            : `(${school.actual_review_count})`}
+                        </small>
                       </span>
                     )}
                   </td>

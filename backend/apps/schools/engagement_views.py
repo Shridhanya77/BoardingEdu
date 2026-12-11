@@ -123,7 +123,9 @@ class SchoolEngagementManagementView(APIView):
         month_start = now - timedelta(days=30)
         paginator = self.pagination_class()
         schools_page = paginator.paginate_queryset(
-            School.objects.order_by("school_name"),
+            School.objects.select_related("count_display_updated_by").order_by(
+                "school_name"
+            ),
             request,
             view=self,
         )
@@ -196,6 +198,8 @@ class SchoolEngagementManagementView(APIView):
             promotion = promotions.get(school.pk)
             historical = baselines.get(school.pk, 0)
             tracked = views.get("actual_tracked_views", 0)
+            actual_reviews = reviews.get("published_reviews", 0)
+            actual_views = tracked + historical
             results.append(
                 {
                     "school_id": school.pk,
@@ -203,7 +207,31 @@ class SchoolEngagementManagementView(APIView):
                     "school_logo_url": school.school_logo_url,
                     "actual_tracked_views": tracked,
                     "historical_imported_views": historical,
-                    "total_verified_views": tracked + historical,
+                    "total_verified_views": actual_views,
+                    "actual_review_count": actual_reviews,
+                    "display_review_count": (
+                        school.admin_display_review_count
+                        if school.admin_managed_review_count_enabled
+                        else actual_reviews
+                    ),
+                    "review_count_admin_managed": (
+                        school.admin_managed_review_count_enabled
+                    ),
+                    "actual_view_count": actual_views,
+                    "display_view_count": (
+                        school.admin_display_view_count
+                        if school.admin_managed_view_count_enabled
+                        else actual_views
+                    ),
+                    "view_count_admin_managed": (
+                        school.admin_managed_view_count_enabled
+                    ),
+                    "count_display_updated_by": (
+                        school.count_display_updated_by.get_username()
+                        if school.count_display_updated_by
+                        else None
+                    ),
+                    "count_display_updated_at": school.count_display_updated_at,
                     "daily_views": views.get("daily_views", 0),
                     "weekly_views": views.get("weekly_views", 0),
                     "monthly_views": views.get("monthly_views", 0),

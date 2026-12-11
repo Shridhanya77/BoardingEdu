@@ -1,10 +1,10 @@
 {% extends "admin/platform_base.html" %}
 
 {% block content %}
-<section class="be-directory be-home-section" aria-label="Engagement and reputation management">
+<section class="be-directory be-home-section" aria-label="Popularity and engagement management">
   <header>
-    <h2>Engagement &amp; Reputation Management</h2>
-    <span>Counts use approved review records and deduplicated organic school-view events.</span>
+    <h2>Popularity &amp; Engagement Management</h2>
+    <span>Actual counts remain separate from admin-managed display figures. Publicly displayed overrides are labeled as admin-managed.</span>
   </header>
 
   <div class="be-home-stats">
@@ -19,20 +19,61 @@
     <a href="{{ promotion_history_url }}"><span>Campaign history</span><strong>{{ promotion_change_count }}</strong></a>
   </div>
 
-  <h3>School reviews and verified views</h3>
+  <form method="get" class="be-home-filters">
+    <label>
+      Search institutions
+      <input type="search" name="q" value="{{ search_query }}" placeholder="Name or school code">
+    </label>
+    <label>
+      Institution type
+      <select name="school_type">
+        <option value="">All types</option>
+        {% for school_type in school_types %}
+          <option value="{{ school_type.pk }}" {% if selected_school_type == school_type.pk|stringformat:"s" %}selected{% endif %}>{{ school_type.type_name }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>
+      Manual review count
+      <select name="review_manual">
+        <option value="">All</option>
+        <option value="enabled" {% if review_manual == "enabled" %}selected{% endif %}>Enabled</option>
+        <option value="disabled" {% if review_manual == "disabled" %}selected{% endif %}>Disabled</option>
+      </select>
+    </label>
+    <label>
+      Manual view count
+      <select name="view_manual">
+        <option value="">All</option>
+        <option value="enabled" {% if view_manual == "enabled" %}selected{% endif %}>Enabled</option>
+        <option value="disabled" {% if view_manual == "disabled" %}selected{% endif %}>Disabled</option>
+      </select>
+    </label>
+    <button type="submit">Filter</button>
+    <a href="{{ request.path }}">Clear filters</a>
+  </form>
+
+  <h3>Institution counts and engagement</h3>
   <div class="be-home-table-wrap">
     <table class="be-home-table">
       <thead>
         <tr>
-          <th>School</th>
-          <th>Verified reviews</th>
+          <th>Institution</th>
+          <th>Institution type</th>
+          <th>Actual approved reviews</th>
+          <th>Display review count</th>
+          <th>Manual review count</th>
+          <th>Actual views</th>
+          <th>Display view count</th>
+          <th>Manual view count</th>
+          <th>Last updated by</th>
+          <th>Last updated</th>
           <th>Average rating</th>
-          <th>Published</th>
+          <th>Verified reviews</th>
           <th>Pending</th>
           <th>Reported</th>
           <th>Tracked views</th>
           <th>Imported baseline</th>
-          <th>Total verified views</th>
           <th>Daily</th>
           <th>Weekly</th>
           <th>Monthly</th>
@@ -46,32 +87,45 @@
               {% if row.school.school_logo_url %}
                 <img src="{{ row.school.school_logo_url }}" alt="" width="32" height="32" loading="lazy">
               {% endif %}
-              <strong>{{ row.school.school_name }}</strong>
+              <a href="{{ row.school_edit_url }}"><strong>{{ row.school.school_name }}</strong></a>
             </td>
-            <td>{{ row.verified }}</td>
+            <td>{{ row.institution_type|default:"—" }}</td>
+            <td>{{ row.actual_review_count }}</td>
+            <td>
+              {{ row.display_review_count }}
+              {% if row.school.admin_managed_review_count_enabled %}<small>Admin-managed display figure</small>{% endif %}
+            </td>
+            <td>{% if row.school.admin_managed_review_count_enabled %}Enabled{% else %}Disabled{% endif %}</td>
+            <td>{{ row.actual_view_count }}</td>
+            <td>
+              {{ row.display_view_count }}
+              {% if row.school.admin_managed_view_count_enabled %}<small>Admin-managed display figure</small>{% endif %}
+            </td>
+            <td>{% if row.school.admin_managed_view_count_enabled %}Enabled{% else %}Disabled{% endif %}</td>
+            <td>{{ row.count_display_updated_by|default:"—" }}</td>
+            <td>{% if row.count_display_updated_at %}{{ row.count_display_updated_at|date:"Y-m-d H:i" }}{% else %}—{% endif %}</td>
             <td>{% if row.average != None %}{{ row.average|floatformat:2 }}{% else %}—{% endif %}</td>
-            <td>{{ row.published }}</td>
+            <td>{{ row.verified }}</td>
             <td>{{ row.pending }}</td>
             <td>{{ row.reported }}</td>
             <td>{{ row.tracked }}</td>
             <td>{{ row.imported }}</td>
-            <td>{{ row.total }}</td>
             <td>{{ row.daily }}</td>
             <td>{{ row.weekly }}</td>
             <td>{{ row.monthly }}</td>
             <td>{% if row.last_viewed %}{{ row.last_viewed|date:"Y-m-d H:i" }}{% else %}—{% endif %}</td>
           </tr>
         {% empty %}
-          <tr><td colspan="13">No schools found.</td></tr>
+          <tr><td colspan="19">No institutions found.</td></tr>
         {% endfor %}
       </tbody>
     </table>
   </div>
 
   <nav aria-label="School engagement pages">
-    {% if page.has_previous %}<a href="?page={{ page.previous_page_number }}">Previous</a>{% endif %}
+    {% if page.has_previous %}<a href="?{% if filter_query %}{{ filter_query }}&amp;{% endif %}page={{ page.previous_page_number }}">Previous</a>{% endif %}
     <span>Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
-    {% if page.has_next %}<a href="?page={{ page.next_page_number }}">Next</a>{% endif %}
+    {% if page.has_next %}<a href="?{% if filter_query %}{{ filter_query }}&amp;{% endif %}page={{ page.next_page_number }}">Next</a>{% endif %}
   </nav>
 </section>
 {% endblock %}

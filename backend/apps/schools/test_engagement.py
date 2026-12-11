@@ -8,6 +8,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.contrib.auth.models import AnonymousUser
 from django.test import RequestFactory
+from django.core.exceptions import ValidationError
 from rest_framework.test import APIClient
 
 from apps.geography.models import City, Country, State
@@ -19,17 +20,20 @@ from .engagement import (
     record_promotional_reach,
 )
 from .models import (
+    Board,
     FeaturedPromotion,
     FeaturedPromotionHistory,
     FeaturedPromotionReachIdentity,
     School,
+    SchoolCountDisplayAudit,
+    SchoolType,
     SchoolEngagement,
     SchoolPopularity,
     SchoolPopularityConfig,
     SchoolViewCountBaseline,
     SchoolViewCountAudit,
 )
-from .admin import FeaturedPromotionAdmin
+from .admin import FeaturedPromotionAdmin, SchoolAdmin, SchoolAdminForm
 from .tasks import deactivate_expired_promotions
 
 
@@ -187,6 +191,26 @@ class SchoolEngagementTests(TestCase):
             2,
         )
 
+    def test_baseline_admin_bulk_page_renders_school_filters_and_count_modes(self):
+        admin_user = User.objects.create_user(
+            username="view-count-page-admin",
+            password="secret",
+            role=User.ROLE_SUPER_ADMIN,
+            is_staff=True,
+        )
+        self.client.force_login(admin_user)
+
+        response = self.client.get(
+            reverse("admin:schools_schoolviewcountbaseline_bulk_update"),
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Category / school type")
+        self.assertContains(response, "Select all schools matching the filters")
+        self.assertContains(response, "Use one baseline count for all selected schools")
+        self.assertContains(response, "Enter a separate baseline count for each school")
+        self.assertContains(response, "Or import individual counts from CSV")
+
     def test_baseline_admin_bulk_rejects_unknown_schools_without_partial_updates(self):
         admin_user = User.objects.create_user(
             username="bulk-view-count-invalid-admin",
@@ -209,6 +233,259 @@ class SchoolEngagementTests(TestCase):
         self.assertContains(response, "Unknown school code")
         self.assertFalse(SchoolViewCountBaseline.objects.filter(school=self.school_a).exists())
         self.assertEqual(SchoolViewCountAudit.objects.count(), 0)
+
+    def test_baseline_admin_shared_count_uses_all_selected_filters(self):
+        admin_user = User.objects.create_user(
+            username="filtered-view-count-admin",
+            password="secret",
+            role=User.ROLE_SUPER_ADMIN,
+            is_staff=True,
+        )
+        self.client.force_login(admin_user)
+        school_type, _ = SchoolType.objects.get_or_create(
+            type_code="DAY",
+            defaults={"type_name": "Day", "slug": "engagement-day"},
+        )
+        board, _ = Board.objects.get_or_create(
+            board_code="CBSE",
+            defaults={"board_name": "CBSE", "slug": "engagement-cbse"},
+        )
+        self.school_a.school_types.add(school_type)
+        self.school_a.boards.add(board)
+
+        response = self.client.post(
+            reverse("admin:schools_schoolviewcountbaseline_bulk_update"),
+            {
+                "input_mode": "selection",
+                "school_type": str(school_type.pk),
+                "board": str(board.pk),
+                "state": str(self.school_a.state_id),
+                "city": str(self.school_a.city_id),
+                "gender": self.school_a.gender,
+                "selected_school_ids": [str(self.school_a.pk)],
+                "count_mode": "shared",
+                "shared_baseline_count": "75",
+                "correction_reason": "Importing verified opening counts",
+                "documentation": "Reviewed legacy analytics export.",
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(
+            SchoolViewCountBaseline.objects.get(school=self.school_a).baseline_count,
+            75,
+        )
+        self.assertFalse(
+            SchoolViewCountBaseline.objects.filter(school=self.school_b).exists()
+        )
+        self.assertEqual(SchoolViewCountAudit.objects.count(), 1)
+
+    def test_baseline_admin_select_all_applies_shared_count_to_all_schools(self):
+        admin_user = User.objects.create_user(
+            username="all-view-count-admin",
+            password="secret",
+            role=User.ROLE_SUPER_ADMIN,
+            is_staff=True,
+        )
+        self.client.force_login(admin_user)
+
+        response = self.client.post(
+            reverse("admin:schools_schoolviewcountbaseline_bulk_update"),
+            {
+                "input_mode": "selection",
+                "select_all_filtered": "on",
+                "count_mode": "shared",
+                "shared_baseline_count": "35",
+                "correction_reason": "Importing verified opening counts",
+                "documentation": "Reviewed legacy analytics export.",
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(
+            SchoolViewCountBaseline.objects.get(school=self.school_a).baseline_count,
+            35,
+        )
+        self.assertEqual(
+            SchoolViewCountBaseline.objects.get(school=self.school_b).baseline_count,
+            35,
+        )
+        self.assertEqual(SchoolViewCountAudit.objects.count(), 2)
+
+    def test_baseline_admin_accepts_individual_counts_for_selected_schools(self):
+        admin_user = User.objects.create_user(
+            username="individual-view-count-admin",
+            password="secret",
+            role=User.ROLE_SUPER_ADMIN,
+            is_staff=True,
+        )
+        self.client.force_login(admin_user)
+
+        response = self.client.post(
+            reverse("admin:schools_schoolviewcountbaseline_bulk_update"),
+            {
+                "input_mode": "selection",
+                "selected_school_ids": [
+                    str(self.school_a.pk),
+                    str(self.school_b.pk),
+                ],
+                "count_mode": "individual",
+                f"baseline_count_{self.school_a.pk}": "12",
+                f"baseline_count_{self.school_b.pk}": "84",
+                "correction_reason": "Importing verified opening counts",
+                "documentation": "Reviewed legacy analytics export.",
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(
+            SchoolViewCountBaseline.objects.get(school=self.school_a).baseline_count,
+            12,
+        )
+        self.assertEqual(
+            SchoolViewCountBaseline.objects.get(school=self.school_b).baseline_count,
+            84,
+        )
+        self.assertEqual(SchoolViewCountAudit.objects.count(), 2)
+
+    def test_admin_managed_counts_are_audited_and_actual_records_remain_independent(self):
+        admin_user = User.objects.create_user(
+            username="count-display-admin",
+            password="secret",
+            role=User.ROLE_SUPER_ADMIN,
+            is_staff=True,
+        )
+        review = Review.objects.create(
+            school=self.school_a,
+            rating=5,
+            status=Review.STATUS_APPROVED,
+            is_verified=True,
+        )
+        self._create_event(
+            self.school_a,
+            SchoolEngagement.EVENT_SCHOOL_VIEW,
+            "actual-view-one",
+            timezone.now(),
+        )
+
+        model_admin = SchoolAdmin(School, admin.site)
+        request = RequestFactory().post("/")
+        request.user = admin_user
+        self.school_a.admin_managed_review_count_enabled = True
+        self.school_a.admin_display_review_count = 45
+        self.school_a.admin_managed_view_count_enabled = True
+        self.school_a.admin_display_view_count = 900
+        model_admin.save_model(
+            request,
+            self.school_a,
+            SimpleNamespace(
+                cleaned_data={
+                    "count_change_reason": "Correcting a display setting",
+                    "count_change_documentation": "Reviewed source documentation.",
+                },
+            ),
+            change=True,
+        )
+
+        listing = APIClient().get(
+            "/api/schools/schools/",
+            {"search": self.school_a.school_name},
+        )
+        self.assertEqual(listing.status_code, 200)
+        row = listing.data["results"][0]
+        self.assertEqual(row["actual_review_count"], 1)
+        self.assertEqual(row["review_count"], 1)
+        self.assertEqual(row["display_review_count"], 45)
+        self.assertTrue(row["review_count_admin_managed"])
+        self.assertEqual(row["actual_view_count"], 1)
+        self.assertEqual(row["verified_view_count"], 1)
+        self.assertEqual(row["display_view_count"], 900)
+        self.assertTrue(row["view_count_admin_managed"])
+        self.assertEqual(Review.objects.filter(pk=review.pk).count(), 1)
+        self.assertEqual(
+            SchoolEngagement.objects.filter(
+                school=self.school_a,
+                event_type=SchoolEngagement.EVENT_SCHOOL_VIEW,
+            ).count(),
+            1,
+        )
+        audit = SchoolCountDisplayAudit.objects.get(school=self.school_a)
+        self.assertEqual(audit.administrator, admin_user)
+        self.assertEqual(audit.new_review_count, 45)
+        self.assertEqual(audit.new_view_count, 900)
+        self.client.force_login(admin_user)
+        management_page = self.client.get(
+            reverse("admin:engagement_management"),
+            {"q": self.school_a.school_name},
+        )
+        self.assertEqual(management_page.status_code, 200)
+        self.assertContains(management_page, "Popularity &amp; Engagement Management")
+        self.assertContains(management_page, "Admin-managed display figure")
+        self.assertContains(management_page, "45")
+
+        self._create_event(
+            self.school_a,
+            SchoolEngagement.EVENT_SCHOOL_VIEW,
+            "actual-view-two",
+            timezone.now(),
+        )
+        self.school_a.refresh_from_db()
+        self.school_a.admin_managed_review_count_enabled = False
+        self.school_a.admin_managed_view_count_enabled = False
+        model_admin.save_model(
+            request,
+            self.school_a,
+            SimpleNamespace(
+                cleaned_data={
+                    "count_change_reason": "Restoring actual counts",
+                    "count_change_documentation": "Override no longer required.",
+                },
+            ),
+            change=True,
+        )
+
+        listing = APIClient().get(
+            "/api/schools/schools/",
+            {"search": self.school_a.school_name},
+        )
+        row = listing.data["results"][0]
+        self.assertEqual(row["actual_review_count"], 1)
+        self.assertEqual(row["display_review_count"], 1)
+        self.assertFalse(row["review_count_admin_managed"])
+        self.assertEqual(row["actual_view_count"], 2)
+        self.assertEqual(row["display_view_count"], 2)
+        self.assertFalse(row["view_count_admin_managed"])
+        self.assertEqual(
+            SchoolCountDisplayAudit.objects.filter(school=self.school_a).count(),
+            2,
+        )
+
+    def test_non_super_admin_school_forms_cannot_edit_display_counts(self):
+        model_admin = SchoolAdmin(School, admin.site)
+        for role in (User.ROLE_STAFF_ADMIN, User.ROLE_SCHOOL_ADMIN):
+            user = User.objects.create_user(
+                username=f"count-display-{role.lower()}",
+                password="secret",
+                role=role,
+                is_staff=True,
+            )
+            request = RequestFactory().get("/")
+            request.user = user
+            readonly = model_admin.get_readonly_fields(request, self.school_a)
+            self.assertIn("admin_display_review_count", readonly)
+            self.assertIn("admin_managed_review_count_enabled", readonly)
+            self.assertIn("admin_display_view_count", readonly)
+            self.assertIn("admin_managed_view_count_enabled", readonly)
+            form_class = model_admin.get_form(request, self.school_a)
+            self.assertNotIn("admin_display_review_count", form_class.base_fields)
+            self.assertNotIn("admin_display_view_count", form_class.base_fields)
+            self.assertNotIn("count_change_reason", form_class.base_fields)
+
+        form = SchoolAdminForm()
+        with self.assertRaises(ValidationError):
+            form.fields["admin_display_review_count"].clean(-1)
+        with self.assertRaises(ValidationError):
+            form.fields["admin_display_view_count"].clean(-1)
 
     def test_management_api_is_super_admin_only_and_exposes_real_counts(self):
         admin_user = User.objects.create_user(
@@ -265,6 +542,12 @@ class SchoolEngagementTests(TestCase):
         self.assertEqual(school_stats["rejected_reviews"], 1)
         self.assertEqual(school_stats["actual_tracked_views"], 1)
         self.assertEqual(school_stats["total_verified_views"], 1)
+        self.assertEqual(school_stats["actual_review_count"], 1)
+        self.assertEqual(school_stats["display_review_count"], 1)
+        self.assertFalse(school_stats["review_count_admin_managed"])
+        self.assertEqual(school_stats["actual_view_count"], 1)
+        self.assertEqual(school_stats["display_view_count"], 1)
+        self.assertFalse(school_stats["view_count_admin_managed"])
 
         listing = client.get(
             "/api/schools/schools/",

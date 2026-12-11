@@ -1994,6 +1994,7 @@ def engagement_management_page(request):
         FeaturedPromotionHistory,
         School,
         SchoolEngagement,
+        SchoolType,
         SchoolViewCountAudit,
         SchoolViewCountBaseline,
     )
@@ -2003,7 +2004,36 @@ def engagement_management_page(request):
     day_start = local_now.replace(hour=0, minute=0, second=0, microsecond=0)
     week_start = now - timedelta(days=7)
     month_start = now - timedelta(days=30)
-    page = Paginator(School.objects.order_by("school_name"), 50).get_page(
+    school_queryset = School.objects.prefetch_related("school_types").order_by(
+        "school_name"
+    )
+    search_query = request.GET.get("q", "").strip()
+    if search_query:
+        school_queryset = school_queryset.filter(
+            Q(school_name__icontains=search_query)
+            | Q(school_code__icontains=search_query)
+        )
+    school_type_id = request.GET.get("school_type", "").strip()
+    if school_type_id:
+        try:
+            school_type_id = uuid.UUID(school_type_id)
+        except ValueError:
+            school_type_id = None
+        if school_type_id:
+            school_queryset = school_queryset.filter(
+                school_types__school_type_id=school_type_id
+            )
+    review_manual = request.GET.get("review_manual", "")
+    if review_manual in ("enabled", "disabled"):
+        school_queryset = school_queryset.filter(
+            admin_managed_review_count_enabled=(review_manual == "enabled")
+        )
+    view_manual = request.GET.get("view_manual", "")
+    if view_manual in ("enabled", "disabled"):
+        school_queryset = school_queryset.filter(
+            admin_managed_view_count_enabled=(view_manual == "enabled")
+        )
+    page = Paginator(school_queryset.distinct(), 50).get_page(
         request.GET.get("page")
     )
     school_ids = [school.pk for school in page.object_list]
@@ -2055,16 +2085,39 @@ def engagement_management_page(request):
         reviews = review_stats.get(school.pk, {})
         imported = baselines.get(school.pk, 0)
         tracked = views.get("tracked", 0)
+        actual_review_count = reviews.get("published", 0)
+        actual_view_count = tracked + imported
         rows.append(
             {
                 "school": school,
+                "school_edit_url": reverse(
+                    "admin:schools_school_change",
+                    args=[school.pk],
+                ),
+                "institution_type": ", ".join(
+                    school_type.type_name for school_type in school.school_types.all()
+                ),
+                "actual_review_count": actual_review_count,
+                "display_review_count": (
+                    school.admin_display_review_count
+                    if school.admin_managed_review_count_enabled
+                    else actual_review_count
+                ),
+                "actual_view_count": actual_view_count,
+                "display_view_count": (
+                    school.admin_display_view_count
+                    if school.admin_managed_view_count_enabled
+                    else actual_view_count
+                ),
                 "tracked": tracked,
                 "imported": imported,
-                "total": tracked + imported,
+                "total": actual_view_count,
                 "daily": views.get("daily", 0),
                 "weekly": views.get("weekly", 0),
                 "monthly": views.get("monthly", 0),
                 "last_viewed": views.get("last_viewed"),
+                "count_display_updated_by": school.count_display_updated_by,
+                "count_display_updated_at": school.count_display_updated_at,
                 "average": reviews.get("average"),
                 "published": reviews.get("published", 0),
                 "verified": reviews.get("verified", 0),
@@ -2075,9 +2128,19 @@ def engagement_management_page(request):
 
     context = {
         **admin.site.each_context(request),
-        "title": "Engagement & Reputation Management",
+        "title": "Popularity & Engagement Management",
         "rows": rows,
         "page": page,
+        "search_query": search_query,
+        "school_types": SchoolType.objects.order_by("type_name"),
+        "selected_school_type": str(school_type_id or ""),
+        "review_manual": review_manual,
+        "view_manual": view_manual,
+        "filter_query": urlencode({
+            key: value
+            for key, value in request.GET.items()
+            if key != "page"
+        }),
         "review_admin_url": reverse("admin:reviews_review_changelist"),
         "review_audit_url": reverse("admin:reviews_reviewmoderationevent_changelist"),
         "review_count_history_url": reverse("admin:reviews_reviewcountaudit_changelist"),

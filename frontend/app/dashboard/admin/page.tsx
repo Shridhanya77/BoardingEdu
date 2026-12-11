@@ -205,12 +205,13 @@ export default function AdminDashboardPage() {
                   <thead>
                     <tr>
                       <th>School</th>
-                      <th>Tracked / imported / total verified views</th>
-                      <th>Approved / verified reviews</th>
+                      <th>Actual / display views</th>
+                      <th>Actual / display reviews</th>
                       <th>Rating</th>
                       <th>Pending / rejected / reported</th>
                       <th>Daily / weekly / monthly views</th>
                       <th>Last viewed</th>
+                      <th>Count settings last updated</th>
                       <th>Campaign reach / target</th>
                     </tr>
                   </thead>
@@ -233,11 +234,19 @@ export default function AdminDashboardPage() {
                           </span>
                         </td>
                         <td>
-                          {school.actual_tracked_views.toLocaleString()} /{" "}
-                          {school.historical_imported_views.toLocaleString()} /{" "}
-                          {school.total_verified_views.toLocaleString()}
+                          {school.actual_view_count.toLocaleString()} /{" "}
+                          {school.display_view_count.toLocaleString()}
+                          {school.view_count_admin_managed && (
+                            <small>Admin-managed display figure</small>
+                          )}
                         </td>
-                        <td>{school.published_reviews} / {school.verified_reviews}</td>
+                        <td>
+                          {school.actual_review_count.toLocaleString()} /{" "}
+                          {school.display_review_count.toLocaleString()}
+                          {school.review_count_admin_managed && (
+                            <small>Admin-managed display figure</small>
+                          )}
+                        </td>
                         <td>{school.average_rating?.toFixed(2) ?? "—"}</td>
                         <td>{school.pending_reviews} / {school.rejected_reviews} / {school.reported_reviews}</td>
                         <td>{school.daily_views} / {school.weekly_views} / {school.monthly_views}</td>
@@ -245,6 +254,17 @@ export default function AdminDashboardPage() {
                           {school.last_viewed
                             ? new Date(school.last_viewed).toLocaleDateString()
                             : "—"}
+                        </td>
+                        <td>
+                          {(school.count_display_updated_by || school.count_display_updated_at) && (
+                            <small>
+                              Count settings: {school.count_display_updated_by ?? "—"} ·{" "}
+                              {school.count_display_updated_at
+                                ? new Date(school.count_display_updated_at).toLocaleString()
+                                : "—"}
+                            </small>
+                          )}
+                          {!school.count_display_updated_by && !school.count_display_updated_at && "—"}
                         </td>
                         <td>
                           {school.promotion

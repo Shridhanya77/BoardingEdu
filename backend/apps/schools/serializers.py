@@ -3,6 +3,7 @@ from django.db import transaction
 from rest_framework import serializers
 
 from apps.contact_validation import normalize_phone_number
+from apps.reviews.models import Review
 from apps.turnstile import verify_turnstile
 from apps.geography.models import City
 from apps.geography.serializers import (
@@ -14,6 +15,7 @@ from apps.geography.serializers import (
 
 from config.school_media import SchoolMediaUrlMixin, cover_image_url_for_school, rewrite_school_media_url
 
+from .seo import school_seo_keywords
 from .models import (
     Board,
     SchoolType,
@@ -26,6 +28,8 @@ from .models import (
     SchoolGrade,
     SchoolFAQ,
     FeaturedPromotion,
+    SchoolEngagement,
+    SchoolViewCountBaseline,
 )
 
 
@@ -72,9 +76,65 @@ def featured_promotion_payload(school, request):
         "sponsored_section_enabled": promotion.sponsored_section_enabled,
         "search_results_enabled": promotion.search_results_enabled,
     }
-from .seo import school_seo_keywords
 
 
+class SchoolCountDisplaySerializerMixin:
+    def get_actual_review_count(self, obj):
+        value = getattr(obj, "actual_review_count", None)
+        if value is None:
+            value = getattr(obj, "review_count", None)
+        if value is None:
+            value = Review.objects.filter(
+                school_id=obj.pk,
+                status=Review.STATUS_APPROVED,
+            ).count()
+        return int(value or 0)
+
+    def get_display_review_count(self, obj):
+        value = getattr(obj, "display_review_count", None)
+        if value is not None:
+            return int(value)
+        if obj.admin_managed_review_count_enabled:
+            return int(obj.admin_display_review_count)
+        return self.get_actual_review_count(obj)
+
+    def get_review_count(self, obj):
+        return self.get_actual_review_count(obj)
+
+    def get_review_count_admin_managed(self, obj):
+        return bool(obj.admin_managed_review_count_enabled)
+
+    def get_actual_view_count(self, obj):
+        value = getattr(obj, "actual_view_count", None)
+        if value is None:
+            value = getattr(obj, "verified_view_count", None)
+        if value is not None:
+            return int(value)
+        tracked = SchoolEngagement.objects.filter(
+            school_id=obj.pk,
+            event_type=SchoolEngagement.EVENT_SCHOOL_VIEW,
+        ).count()
+        baseline = (
+            SchoolViewCountBaseline.objects.filter(school_id=obj.pk)
+            .values_list("baseline_count", flat=True)
+            .first()
+            or 0
+        )
+        return tracked + baseline
+
+    def get_display_view_count(self, obj):
+        value = getattr(obj, "display_view_count", None)
+        if value is not None:
+            return int(value)
+        if obj.admin_managed_view_count_enabled:
+            return int(obj.admin_display_view_count)
+        return self.get_actual_view_count(obj)
+
+    def get_view_count_admin_managed(self, obj):
+        return bool(obj.admin_managed_view_count_enabled)
+
+    def get_verified_view_count(self, obj):
+        return self.get_actual_view_count(obj)
 # ======================================================================
 # BOARD
 # ======================================================================
@@ -244,7 +304,11 @@ class FacilityDetailSerializer(serializers.ModelSerializer):
 # SCHOOL — LIST
 # ======================================================================
 
-class SchoolListSerializer(SchoolMediaUrlMixin, serializers.ModelSerializer):
+class SchoolListSerializer(
+    SchoolCountDisplaySerializerMixin,
+    SchoolMediaUrlMixin,
+    serializers.ModelSerializer,
+):
     country_id = serializers.UUIDField(
         source='country.country_id',
         read_only=True,
@@ -326,6 +390,12 @@ class SchoolListSerializer(SchoolMediaUrlMixin, serializers.ModelSerializer):
     average_rating = serializers.SerializerMethodField()
     review_count = serializers.SerializerMethodField()
     verified_view_count = serializers.SerializerMethodField()
+    actual_review_count = serializers.SerializerMethodField()
+    display_review_count = serializers.SerializerMethodField()
+    review_count_admin_managed = serializers.SerializerMethodField()
+    actual_view_count = serializers.SerializerMethodField()
+    display_view_count = serializers.SerializerMethodField()
+    view_count_admin_managed = serializers.SerializerMethodField()
     academics_rating = serializers.FloatField(read_only=True, allow_null=True)
     facilities_rating = serializers.FloatField(read_only=True, allow_null=True)
     safety_rating = serializers.FloatField(read_only=True, allow_null=True)
@@ -348,6 +418,12 @@ class SchoolListSerializer(SchoolMediaUrlMixin, serializers.ModelSerializer):
             'average_rating',
             'review_count',
             'verified_view_count',
+            'actual_review_count',
+            'display_review_count',
+            'review_count_admin_managed',
+            'actual_view_count',
+            'display_view_count',
+            'view_count_admin_managed',
             'academics_rating',
             'facilities_rating',
             'safety_rating',
@@ -464,13 +540,6 @@ class SchoolListSerializer(SchoolMediaUrlMixin, serializers.ModelSerializer):
         value = getattr(obj, 'average_rating', None)
         return round(float(value), 1) if value is not None else None
 
-    def get_review_count(self, obj):
-        value = getattr(obj, 'review_count', None)
-        return int(value) if value is not None else 0
-
-    def get_verified_view_count(self, obj):
-        return int(getattr(obj, "verified_view_count", 0) or 0)
-
     def get_grades_range(self, obj):
         """Human readable class range, e.g. "Nursery - Class 12"."""
         from .display import format_grade_label, grade_sort_value
@@ -527,7 +596,11 @@ class SchoolVideoListSerializer(SchoolMediaUrlMixin, serializers.ModelSerializer
 # SCHOOL — DETAIL
 # ======================================================================
 
-class SchoolDetailSerializer(SchoolMediaUrlMixin, serializers.ModelSerializer):
+class SchoolDetailSerializer(
+    SchoolCountDisplaySerializerMixin,
+    SchoolMediaUrlMixin,
+    serializers.ModelSerializer,
+):
     is_featured = serializers.BooleanField(read_only=True)
 
     country_detail = CountryListSerializer(
@@ -579,6 +652,12 @@ class SchoolDetailSerializer(SchoolMediaUrlMixin, serializers.ModelSerializer):
     average_rating = serializers.SerializerMethodField()
     review_count = serializers.SerializerMethodField()
     verified_view_count = serializers.SerializerMethodField()
+    actual_review_count = serializers.SerializerMethodField()
+    display_review_count = serializers.SerializerMethodField()
+    review_count_admin_managed = serializers.SerializerMethodField()
+    actual_view_count = serializers.SerializerMethodField()
+    display_view_count = serializers.SerializerMethodField()
+    view_count_admin_managed = serializers.SerializerMethodField()
     seo_keywords = serializers.SerializerMethodField()
     cms_seo = serializers.SerializerMethodField()
     promotion = serializers.SerializerMethodField()
@@ -596,6 +675,12 @@ class SchoolDetailSerializer(SchoolMediaUrlMixin, serializers.ModelSerializer):
             'average_rating',
             'review_count',
             'verified_view_count',
+            'actual_review_count',
+            'display_review_count',
+            'review_count_admin_managed',
+            'actual_view_count',
+            'display_view_count',
+            'view_count_admin_managed',
 
             'country',
             'country_detail',
@@ -854,14 +939,6 @@ class SchoolDetailSerializer(SchoolMediaUrlMixin, serializers.ModelSerializer):
     def get_average_rating(self, obj):
         value = getattr(obj, 'average_rating', None)
         return round(float(value), 1) if value is not None else None
-
-    def get_review_count(self, obj):
-        value = getattr(obj, 'review_count', None)
-        return int(value) if value is not None else 0
-
-    def get_verified_view_count(self, obj):
-        return int(getattr(obj, "verified_view_count", 0) or 0)
-
 
 # ======================================================================
 # SCHOOL FACILITY — LIST

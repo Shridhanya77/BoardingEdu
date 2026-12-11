@@ -213,6 +213,34 @@ class School(models.Model):
     status = models.BooleanField(default=True, null=False)
     verification_status = models.CharField(max_length=20, choices=VERIFICATION_CHOICES, default='UNVERIFIED', null=False)
     published_at = models.DateTimeField(null=True, blank=True)
+    admin_managed_review_count_enabled = models.BooleanField(
+        default=False,
+        verbose_name="Enable admin-managed review display count",
+        help_text="The public site labels this as an admin-managed figure, not an actual review total.",
+    )
+    admin_display_review_count = models.PositiveIntegerField(
+        default=0,
+        verbose_name="Admin-managed review display count",
+        help_text="Used on the public site only while the admin-managed review count is enabled.",
+    )
+    admin_managed_view_count_enabled = models.BooleanField(
+        default=False,
+        verbose_name="Enable admin-managed view display count",
+        help_text="The public site labels this as an admin-managed figure, not actual tracked activity.",
+    )
+    admin_display_view_count = models.PositiveBigIntegerField(
+        default=0,
+        verbose_name="Admin-managed view display count",
+        help_text="Used on the public site only while the admin-managed view count is enabled.",
+    )
+    count_display_updated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="school_count_display_updates",
+    )
+    count_display_updated_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -619,6 +647,35 @@ class SchoolViewCountAudit(models.Model):
 
     class Meta:
         db_table = "school_view_count_audits"
+        ordering = ["-created_at"]
+
+
+class SchoolCountDisplayAudit(models.Model):
+    school = models.ForeignKey(
+        School,
+        on_delete=models.PROTECT,
+        related_name="count_display_audits",
+    )
+    previous_review_count_enabled = models.BooleanField()
+    previous_review_count = models.PositiveIntegerField()
+    new_review_count_enabled = models.BooleanField()
+    new_review_count = models.PositiveIntegerField()
+    previous_view_count_enabled = models.BooleanField()
+    previous_view_count = models.PositiveBigIntegerField()
+    new_view_count_enabled = models.BooleanField()
+    new_view_count = models.PositiveBigIntegerField()
+    reason = models.TextField()
+    documentation = models.TextField()
+    administrator = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        related_name="school_count_display_audits",
+    )
+    created_at = models.DateTimeField(default=timezone.now, db_index=True)
+
+    class Meta:
+        db_table = "school_count_display_audits"
         ordering = ["-created_at"]
 
 

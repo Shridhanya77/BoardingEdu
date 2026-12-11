@@ -3,12 +3,26 @@ import { Star } from "lucide-react";
 
 export default function ReviewSummaryPanel({
   summary,
+  displayReviewCount,
+  actualReviewCount,
+  reviewCountAdminManaged = false,
 }: {
   summary: PublicRatingSummary;
+  displayReviewCount?: number;
+  actualReviewCount?: number;
+  reviewCountAdminManaged?: boolean;
 }) {
   const rating = summary.average_rating;
   return (
     <aside className="review-summary-panel" aria-label="Published parent review rating">
+      {reviewCountAdminManaged && (
+        <p className="review-summary-panel__managed-count" role="note">
+          <strong>Admin-managed display count: {displayReviewCount?.toLocaleString()}</strong>
+          <span>
+            Actual approved reviews: {actualReviewCount?.toLocaleString()}. The display figure is not a count of published reviews.
+          </span>
+        </p>
+      )}
       <div className="review-summary-panel__score">
         <strong>{rating == null ? "—" : rating.toFixed(1)}</strong>
         {rating != null && (
