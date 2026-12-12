@@ -84,6 +84,41 @@ def notify_admin_panel_of_counselling_request(counselling_request):
     )
 
 
+def notify_admin_panel_of_school_claim(claim):
+    """Notify only Super Admins about a new school ownership claim."""
+    from apps.users.models import User
+
+    url = reverse(
+        "admin:schools_schoolclaimrequest_review",
+        args=[claim.pk],
+    )
+    administrators = User.objects.filter(is_active=True).filter(
+        Q(is_superuser=True) | Q(role=User.ROLE_SUPER_ADMIN)
+    )
+    AdminPanelNotification.objects.bulk_create(
+        [
+            AdminPanelNotification(
+                recipient=user,
+                title="New school claim request",
+                body=f"{claim.applicant_name} submitted a claim for {claim.school.school_name}.",
+                url=url,
+            )
+            for user in administrators
+        ]
+    )
+    for user in administrators:
+        if user.email:
+            queue_email(
+                recipient=user.email,
+                subject=f"School claim request: {claim.school.school_name}",
+                notification_type="school_claim_admin_submitted",
+                heading="A new school claim needs review",
+                body=f"{claim.applicant_name} submitted a claim for {claim.school.school_name}. Review the application and supporting documents in the School Claim Requests queue.",
+                action_label="Review claim",
+                action_url=f"{settings.PUBLIC_BACKEND_URL.rstrip('/')}{url}",
+            )
+
+
 def _render_and_send(delivery, *, heading, body, action_label="", action_url="", unsubscribe_url=""):
     from apps.website.models import SiteSettings
 

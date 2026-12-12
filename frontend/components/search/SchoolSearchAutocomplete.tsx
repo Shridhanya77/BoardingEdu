@@ -11,6 +11,7 @@ import {
 import { publicSchoolImageUrl } from "@/lib/school-media";
 import { schoolProfilePathFromSlugs } from "@/lib/seo-slugs";
 import { placeListingPath, schoolSearchPath } from "@/lib/school-urls";
+import { useSchoolDetailUrlPattern } from "@/lib/listing-slug-context";
 
 type Option =
   | { kind: "school"; school: SearchSchoolSuggestion }
@@ -48,7 +49,7 @@ function Highlighted({ text, query }: { text: string; query: string }) {
   );
 }
 
-function schoolHref(school: SearchSchoolSuggestion): string {
+function schoolHref(school: SearchSchoolSuggestion, urlPattern: string): string {
   return schoolProfilePathFromSlugs({
     countrySlug: school.country_slug,
     stateSlug: school.state_slug,
@@ -58,6 +59,7 @@ function schoolHref(school: SearchSchoolSuggestion): string {
     schoolName: school.school_name,
     schoolTypeName: school.school_type_name,
     schoolTypeNames: school.school_type_names,
+    urlPattern,
   });
 }
 
@@ -70,9 +72,9 @@ function locationHref(location: SearchLocationSuggestion): string {
   });
 }
 
-function optionHref(option: Option): string {
+function optionHref(option: Option, urlPattern: string): string {
   return option.kind === "school"
-    ? schoolHref(option.school)
+    ? schoolHref(option.school, urlPattern)
     : locationHref(option.location);
 }
 
@@ -94,6 +96,7 @@ export default function SchoolSearchAutocomplete({
   onFreeTextSubmit,
 }: Props) {
   const router = useRouter();
+  const profileUrlPattern = useSchoolDetailUrlPattern();
   const listId = useId();
   const rootRef = useRef<HTMLDivElement>(null);
 
@@ -178,7 +181,7 @@ export default function SchoolSearchAutocomplete({
 
   function choose(index: number) {
     const option = options[index];
-    if (option) go(optionHref(option));
+    if (option) go(optionHref(option, profileUrlPattern));
   }
 
   function submitFreeText(normalized: string) {
@@ -317,7 +320,7 @@ export default function SchoolSearchAutocomplete({
                         key={school.school_id}
                         className={`search-ac__option${activeIndex === globalIndex ? " is-active" : ""}`}
                         onMouseEnter={() => setActiveIndex(globalIndex)}
-                        onClick={() => go(schoolHref(school))}
+                        onClick={() => go(schoolHref(school, profileUrlPattern))}
                       >
                         <span className="search-ac__thumb" aria-hidden>
                           {image ? (

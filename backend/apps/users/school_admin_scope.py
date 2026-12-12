@@ -33,7 +33,14 @@ def school_admin_is_approved(user):
     if getattr(user, "role", None) != User.ROLE_SCHOOL_ADMIN:
         return False
     try:
-        return user.school_admin_profile.school.verification_status == "VERIFIED"
+        school = user.school_admin_profile.school
+        if school.verification_status == "VERIFIED":
+            return True
+        return school.ownership_records.filter(
+            user=user,
+            status="ACTIVE",
+            approval_source="CLAIM",
+        ).exists()
     except ObjectDoesNotExist:
         return False
 
@@ -81,6 +88,7 @@ class BoardingEduAdminAuthenticationForm(AdminAuthenticationForm):
             )
         if (
             user.role == User.ROLE_STAFF_ADMIN
+            or user.role == User.ROLE_SUPER_ADMIN
             or user.is_staff
             or user.is_superuser
             or assigned_school_id(user) is not None

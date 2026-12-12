@@ -119,6 +119,15 @@ User and permission administration should be performed by a Super Admin. Review 
 
 Creating a school requires the model's add permission; the standard Staff Admin group can edit existing school records but does not have school-add permission. Ask a Super Admin if a new school record must be created.
 
+### Review school view activity
+
+1. Open **Schools → School view count audit**.
+2. The live summary lists each school once, with its accepted unique view count, most recent view time, and actual total including any historical baseline. The summary refreshes every 10 seconds.
+3. Select **History (count)** to view that school's recorded view timestamps, paginated in groups of 50. Visitor identities are intentionally not shown.
+4. Use **Historical baseline corrections** only to correct imported opening counts, with supporting documentation.
+
+Views are deduplicated per visitor, school, and UTC day. An admin-managed display value can differ from the actual total shown in the audit.
+
 For fee setup, create or confirm the academic year and its fee terms before adding the school's fee structure and items. See [Main Admin documentation](07_MAIN_ADMIN_DOCUMENTATION.md) for data rules and advanced school-management workflows.
 
 ## 5. Safe operating habits

@@ -3,9 +3,9 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { ArrowLeftRight, ArrowRight, Bookmark, Check, Share2 } from "lucide-react";
+import { ArrowLeftRight, ArrowRight, Bookmark, Check, Share2, ShieldCheck } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { apiErrorMessage, dashboards, schoolDetailToListItem, type SchoolDetail } from "@/lib/api";
+import { apiErrorMessage, dashboards, schoolClaims, schoolDetailToListItem, type SchoolDetail } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useSearchExperience } from "@/lib/search-experience";
 import { trackSearchEvent } from "@/lib/search-analytics";
@@ -34,7 +34,32 @@ export default function SchoolProfileActions({ school }: { school: SchoolDetail 
   const [message, setMessage] = useState("");
   const [saved, setSaved] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [claimAvailable, setClaimAvailable] = useState(false);
+  const [claimAvailabilityLoaded, setClaimAvailabilityLoaded] = useState(false);
+  const [claimAvailabilityError, setClaimAvailabilityError] = useState("");
   const compared = comparedSchools.some((item) => item.school_id === school.school_id);
+
+  useEffect(() => {
+    let cancelled = false;
+    schoolClaims.availability(school.school_id)
+      .then(({ is_claimed }) => {
+        if (!cancelled) {
+          setClaimAvailable(!is_claimed);
+          setClaimAvailabilityError("");
+          setClaimAvailabilityLoaded(true);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setClaimAvailable(false);
+          setClaimAvailabilityError("Claim options are temporarily unavailable.");
+          setClaimAvailabilityLoaded(true);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [school.school_id]);
 
   useEffect(() => {
     if (status !== "authenticated" || user?.role !== "PARENT") {
@@ -112,7 +137,21 @@ export default function SchoolProfileActions({ school }: { school: SchoolDetail 
     }
   }
 
+  function startSchoolClaim() {
+    const claimPath = `/claim-school/${encodeURIComponent(school.school_id)}/`;
+    if (status !== "authenticated") {
+      router.push(`/login/?next=${encodeURIComponent(claimPath)}`);
+      return;
+    }
+    if (user?.role !== "PARENT" && user?.role !== "SCHOOL_ADMIN") {
+      setMessage("Sign in with a parent account to submit a school claim.");
+      return;
+    }
+    router.push(claimPath);
+  }
+
   return (
+    <>
     <div className="school-detail__extra-actions">
       <button
         className="detail-button"
@@ -146,5 +185,22 @@ export default function SchoolProfileActions({ school }: { school: SchoolDetail 
         {message}
       </span>
     </div>
+    {claimAvailabilityLoaded && claimAvailable && (
+      <section className="school-claim-prompt" aria-label="Claim this school">
+        <div>
+          <strong>Are you an authorized representative of this school?</strong>
+          <span>Verify your affiliation and request school administrator access.</span>
+        </div>
+        <button className="detail-button detail-button--primary" type="button" onClick={startSchoolClaim}>
+          <ShieldCheck size={16} /> Claim This School
+        </button>
+      </section>
+    )}
+    {claimAvailabilityError && (
+      <span className="school-detail__action-status" role="status">
+        {claimAvailabilityError}
+      </span>
+    )}
+    </>
   );
 }

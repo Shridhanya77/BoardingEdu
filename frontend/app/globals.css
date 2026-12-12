@@ -9599,6 +9599,389 @@ select:focus-visible {
   clip-path: inset(50%);
 }
 
+.school-claim-prompt {
+  width: 100%;
+  margin-top: 12px;
+  padding: 14px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  color: #173b43;
+  background: linear-gradient(110deg, #f1f8f6, #f8fbff);
+  border: 1px solid #d5e7e2;
+  border-radius: 12px;
+}
+
+.school-claim-prompt > div {
+  display: grid;
+  gap: 4px;
+}
+
+.school-claim-prompt strong {
+  font-size: 13px;
+}
+
+.school-claim-prompt span {
+  color: #58716f;
+  font-size: 12px;
+}
+
+.claim-card .account-card__content {
+  align-self: stretch;
+}
+
+.claim-school-summary {
+  margin-bottom: 20px;
+  padding: 14px 16px;
+  display: grid;
+  gap: 4px;
+  background: #f4f8fa;
+  border: 1px solid #e1eaef;
+  border-radius: 12px;
+}
+
+.claim-school-summary > span,
+.claim-school-summary small {
+  color: #64778a;
+  font-size: 12px;
+}
+
+.claim-school-summary strong {
+  color: #17324d;
+  font-size: 18px;
+}
+
+.claim-file-input {
+  min-height: 48px;
+  padding: 10px 12px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: #496378;
+  background: #f9fbfc;
+  border: 1px dashed #b8cbd7;
+  border-radius: 10px;
+}
+
+.claim-file-input input {
+  width: 100%;
+  min-width: 0;
+  color: #38536a;
+  font-size: 12px;
+}
+
+.claim-security-note {
+  margin: 0;
+  padding: 12px;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  color: #315d50;
+  background: #eff8f3;
+  border: 1px solid #d4eadd;
+  border-radius: 10px;
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.claim-security-note svg {
+  flex: 0 0 auto;
+  margin-top: 1px;
+}
+
+.school-claim-list {
+  display: grid;
+  gap: 16px;
+}
+
+.school-claim-card {
+  min-width: 0;
+  padding: 18px;
+  display: grid;
+  gap: 16px;
+  border: 1px solid #dce7ed;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 7px 22px rgb(26 49 68 / 5%);
+}
+
+.school-claim-card__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.school-claim-card__header h3 {
+  margin: 8px 0 0;
+  color: #17324d;
+  font-size: 18px;
+}
+
+.school-claim-card__header time {
+  color: #6a7c8e;
+  font-size: 12px;
+}
+
+.claim-status {
+  width: fit-content;
+  padding: 5px 9px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: #76500c;
+  background: #fff7df;
+  border: 1px solid #f1dfaa;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.claim-status--approved {
+  color: #176345;
+  background: #edf8f2;
+  border-color: #cbe8d6;
+}
+
+.claim-status--rejected {
+  color: #9a342c;
+  background: #fff2f0;
+  border-color: #f0d0cc;
+}
+
+.claim-status--needs_info {
+  color: #8d4e09;
+  background: #fff4e8;
+  border-color: #f2d5b3;
+}
+
+.claim-summary-grid {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.claim-summary-grid > div {
+  min-width: 0;
+}
+
+.claim-summary-grid dt {
+  color: #6c7d8d;
+  font-size: 11px;
+}
+
+.claim-summary-grid dd {
+  margin: 3px 0 0;
+  color: #263f54;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.claim-conflict-note,
+.claim-rejected-note {
+  margin: 0;
+  padding: 11px 12px;
+  color: #794a09;
+  background: #fff8e9;
+  border: 1px solid #f1dfb8;
+  border-radius: 9px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.claim-verification-panel,
+.claim-documents,
+.claim-history,
+.claim-additional-document {
+  padding-top: 14px;
+  border-top: 1px solid #e7edf1;
+}
+
+.claim-verification-panel h4,
+.claim-documents h4,
+.claim-history h4 {
+  margin: 0 0 10px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #203d54;
+  font-size: 13px;
+}
+
+.claim-verification-row {
+  margin-top: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  color: #53687a;
+  font-size: 12px;
+}
+
+.claim-verification-row > span {
+  min-width: 110px;
+}
+
+.claim-verification-row > strong {
+  color: #244e3b;
+}
+
+.claim-verification-row .detail-button {
+  min-height: 34px;
+  padding: 6px 10px;
+  font-size: 11px;
+}
+
+.claim-code-entry input {
+  width: 125px;
+  min-height: 36px;
+  padding: 7px 9px;
+  border: 1px solid #cbd7df;
+  border-radius: 8px;
+  font-size: 12px;
+}
+
+.claim-otp-note,
+.claim-documents > p {
+  margin: 9px 0 0;
+  color: #6a7d8e;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.claim-documents ul {
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 7px;
+  list-style: none;
+}
+
+.claim-documents li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 5px 12px;
+  color: #607387;
+  font-size: 12px;
+}
+
+.claim-documents li strong {
+  color: #28465e;
+  overflow-wrap: anywhere;
+}
+
+.claim-additional-document {
+  display: grid;
+  gap: 10px;
+}
+
+.claim-inline-message {
+  margin: 0;
+  color: #275b48;
+  font-size: 12px;
+}
+
+.claim-history ol {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 8px;
+}
+
+.claim-history li {
+  padding-left: 3px;
+  color: #4b6175;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.claim-history li time {
+  margin-right: 7px;
+  color: #7a8a99;
+  font-size: 11px;
+}
+
+.claim-approved-actions {
+  padding: 13px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  background: #f0f8f3;
+  border: 1px solid #d6eadd;
+  border-radius: 10px;
+}
+
+.claim-approved-actions p,
+.claim-approved-actions small {
+  width: 100%;
+  margin: 0;
+  color: #315746;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.claim-approved-actions .primary-button,
+.claim-empty-state .primary-button {
+  width: fit-content;
+  min-height: 38px;
+  padding: 9px 12px;
+  text-decoration: none;
+}
+
+.claim-empty-state {
+  padding: 22px;
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  color: #4c6578;
+  background: #f7fafb;
+  border: 1px solid #e1eaef;
+  border-radius: 12px;
+}
+
+.claim-empty-state h3,
+.claim-empty-state p {
+  margin: 0;
+}
+
+.claim-empty-state h3 {
+  color: #17324d;
+  font-size: 16px;
+}
+
+.claim-empty-state p {
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+@media (max-width: 640px) {
+  .school-claim-prompt {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .school-claim-prompt .detail-button {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .claim-summary-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .school-claim-card {
+    padding: 14px;
+  }
+
+  .school-claim-card__header {
+    flex-direction: column;
+  }
+}
+
 .school-profile-nav {
   border-color: #e0e6ef;
   border-radius: 13px;

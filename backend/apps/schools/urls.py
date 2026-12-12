@@ -16,6 +16,18 @@ from .engagement_views import (
     SchoolViewCountBaselineCorrectionView,
     PromotionReachView,
 )
+from .claim_views import (
+    MySchoolClaimsView,
+    SchoolClaimAvailabilityView,
+    SchoolClaimCodeVerifyView,
+    SchoolClaimCreateView,
+    SchoolClaimDocumentDownloadView,
+    SchoolClaimDocumentUploadView,
+    SchoolClaimEmailCodeView,
+    SchoolClaimMobileCodeView,
+    SchoolClaimReviewView,
+    SchoolOwnershipRevokeView,
+)
 
 app_name = 'schools'
 
@@ -30,6 +42,52 @@ router.register(r'school-grades',   SchoolGradeViewSet,   basename='schoolgrade'
 router.register(r'faqs', SchoolFAQViewSet, basename='schoolfaq')
 
 urlpatterns = [
+    path(
+        'claims/schools/<uuid:school_id>/availability/',
+        SchoolClaimAvailabilityView.as_view(),
+        name='school-claim-availability',
+    ),
+    path(
+        'claims/schools/<uuid:school_id>/',
+        SchoolClaimCreateView.as_view(),
+        name='school-claim-create',
+    ),
+    path('claims/mine/', MySchoolClaimsView.as_view(), name='my-school-claims'),
+    path(
+        'claims/<uuid:claim_id>/documents/',
+        SchoolClaimDocumentUploadView.as_view(),
+        name='school-claim-document-upload',
+    ),
+    path(
+        'claims/<uuid:claim_id>/documents/<uuid:document_id>/file/',
+        SchoolClaimDocumentDownloadView.as_view(),
+        name='school-claim-document-download',
+    ),
+    path(
+        'claims/<uuid:claim_id>/verification/email/request/',
+        SchoolClaimEmailCodeView.as_view(),
+        name='school-claim-email-code',
+    ),
+    path(
+        'claims/<uuid:claim_id>/verification/mobile/request/',
+        SchoolClaimMobileCodeView.as_view(),
+        name='school-claim-mobile-code',
+    ),
+    path(
+        'claims/<uuid:claim_id>/verification/<str:method>/',
+        SchoolClaimCodeVerifyView.as_view(),
+        name='school-claim-code-verify',
+    ),
+    path(
+        'claims/<uuid:claim_id>/review/',
+        SchoolClaimReviewView.as_view(),
+        name='school-claim-review',
+    ),
+    path(
+        'claims/ownership/<uuid:ownership_id>/revoke/',
+        SchoolOwnershipRevokeView.as_view(),
+        name='school-ownership-revoke',
+    ),
     path(
         'engagement/management/',
         SchoolEngagementManagementView.as_view(),

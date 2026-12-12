@@ -5,13 +5,17 @@ import { useState } from "react";
 import { ArrowLeft, LogIn, UserRound, Lock } from "lucide-react";
 import { ApiError, apiErrorMessage } from "@/lib/api";
 import { dashboardPathForRole, useAuth } from "@/lib/auth";
+import { safeReturnPath } from "@/lib/safe-return-path";
 import TurnstileWidget from "@/components/TurnstileWidget";
 import { cmsStyleVariables, cmsText, useWebsiteConfig } from "@/lib/website-config";
 
 export default function LoginForm() {
   const router = useRouter();
   const params = useSearchParams();
-  const redirectTo = params.get("next") ?? "";
+  const redirectTo = safeReturnPath(params.get("next"));
+  const signupHref = redirectTo
+    ? `/signup/?next=${encodeURIComponent(redirectTo)}`
+    : "/signup";
 
   const websiteConfig = useWebsiteConfig();
   const authText = (key: string, fallback: string) => cmsText(websiteConfig, key, fallback);
@@ -37,7 +41,8 @@ export default function LoginForm() {
       const me = await login(username.trim(), password, turnstileToken);
       if ("otp_required" in me) {
         const email = me.email || (username.includes("@") ? username.trim() : "");
-        router.push(`/verify-otp/?purpose=${me.purpose}&email=${encodeURIComponent(email)}`);
+        const nextParam = redirectTo ? `&next=${encodeURIComponent(redirectTo)}` : "";
+        router.push(`/verify-otp/?purpose=${me.purpose}&email=${encodeURIComponent(email)}${nextParam}`);
         return;
       }
       const roleMatches = accountType === "parent"
@@ -177,7 +182,7 @@ export default function LoginForm() {
             )}
             <p className="account-card__hint">
               {accountType === "parent"
-                ? <>New to BoardingEdu? <Link href="/signup">Create a parent account</Link>.</>
+                  ? <>New to BoardingEdu? <Link href={signupHref}>Create a parent account</Link>.</>
                 : accountType === "school"
                   ? <>New school admin? <Link href="/signup/school">Register your school</Link>.</>
                   : "Staff and platform-admin accounts are created by the BoardingEdu team."}

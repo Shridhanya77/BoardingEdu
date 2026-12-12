@@ -2,64 +2,153 @@
 
 {% block extrahead %}
   {{ block.super }}
-  <script>
-    window.setTimeout(function () {
-      window.location.reload();
-    }, 10000);
-  </script>
+  {% if not history_school %}
+    <script>
+      window.setTimeout(function () {
+        window.location.reload();
+      }, 10000);
+    </script>
+  {% endif %}
+  <style>
+    .view-audit__intro { max-width: 900px; color: var(--body-quiet-color, #64748b); }
+    .view-audit__summary { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 20px 0; }
+    .view-audit__summary-card { min-width: 180px; padding: 14px 18px; background: var(--darkened-bg, #f8fafc); border: 1px solid var(--border-color, #dbe3eb); border-radius: 12px; }
+    .view-audit__summary-card span { display: block; color: var(--body-quiet-color, #64748b); font-size: 12px; }
+    .view-audit__summary-card strong { display: block; margin-top: 4px; color: var(--body-fg, #172b3a); font-size: 24px; }
+    .view-audit__table-wrap { overflow-x: auto; border: 1px solid var(--border-color, #dbe3eb); border-radius: 12px; }
+    #result_list.view-audit__table { width: 100%; margin: 0; border: 0; }
+    #result_list.view-audit__table th, #result_list.view-audit__table td { padding: 13px 16px; vertical-align: middle; }
+    #result_list.view-audit__table thead th { white-space: nowrap; }
+    #result_list.view-audit__table tbody tr:hover { background: var(--darkened-bg, #f8fafc); }
+    .view-audit__school { font-weight: 700; }
+    .view-audit__count { font-variant-numeric: tabular-nums; font-weight: 700; }
+    .view-audit__time { white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .view-audit__history-link { display: inline-flex; padding: 7px 11px; border: 1px solid var(--border-color, #dbe3eb); border-radius: 8px; font-weight: 600; text-decoration: none; white-space: nowrap; }
+    .view-audit__actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 18px 0; }
+    .view-audit__actions a { font-weight: 600; }
+    .view-audit__empty { padding: 24px !important; color: var(--body-quiet-color, #64748b); text-align: center; }
+    .view-audit__pagination { display: flex; align-items: center; justify-content: center; gap: 16px; margin: 18px 0; }
+    @media (max-width: 760px) {
+      #result_list.view-audit__table th, #result_list.view-audit__table td { padding: 11px 12px; }
+      .view-audit__summary-card { flex: 1 1 160px; }
+    }
+  </style>
 {% endblock %}
 
 {% block content %}
-  <div id="content-main">
-    <h1>Live school view audit</h1>
-    <p>
-      This list shows accepted, unique school-profile views. It refreshes automatically every 10 seconds.
-      A visitor is counted at most once per school per UTC day.
-    </p>
-    <p>
-      Tracked visitor view events: <strong>{{ tracked_view_count }}</strong>
-      &nbsp;·&nbsp;
-      <a href="{{ corrections_url }}">Historical baseline corrections</a>
-    </p>
-
-    <div class="results">
-      <table id="result_list">
-        <thead>
-          <tr>
-            <th scope="col">Institution</th>
-            <th scope="col">Recorded at</th>
-            <th scope="col">Actual views (including baseline)</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for row in events %}
-            <tr>
-              <th scope="row">
-                <a href="{% url 'admin:schools_school_change' row.event.school_id %}">
-                  {{ row.event.school.school_name }}
-                </a>
-              </th>
-              <td>{{ row.event.occurred_at|date:"Y-m-d H:i:s" }}</td>
-              <td>{{ row.actual_count }}</td>
-            </tr>
-          {% empty %}
-            <tr>
-              <td colspan="3">No accepted school-profile views have been recorded yet.</td>
-            </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
-    {% if page.has_other_pages %}
-      <p class="paginator">
-        {% if page.has_previous %}
-          <a href="?page={{ page.previous_page_number }}">Previous</a>
-        {% endif %}
-        Page {{ page.number }} of {{ page.paginator.num_pages }}
-        {% if page.has_next %}
-          <a href="?page={{ page.next_page_number }}">Next</a>
-        {% endif %}
+  <div id="content-main" class="view-audit">
+    {% if history_school %}
+      <h1>View history: {{ history_school.school_name }}</h1>
+      <p class="view-audit__intro">
+        Each row is an accepted unique school-profile view. Visitor identities are not shown.
+        The same visitor is counted at most once per school per UTC day.
       </p>
+      <div class="view-audit__actions">
+        <a href="{{ audit_url }}">← Back to school view summary</a>
+        <a href="?school={{ history_school.pk }}&amp;page={{ page.number }}">Refresh history</a>
+        <a href="{% url 'admin:schools_school_change' history_school.pk %}">Open school record</a>
+      </div>
+      <div class="view-audit__summary">
+        <div class="view-audit__summary-card">
+          <span>Accepted unique views</span>
+          <strong>{{ school_tracked_count }}</strong>
+        </div>
+        <div class="view-audit__summary-card">
+          <span>Actual views including baseline</span>
+          <strong>{{ school_actual_count }}</strong>
+        </div>
+      </div>
+      <div class="view-audit__table-wrap">
+        <table id="result_list" class="view-audit__table">
+          <thead>
+            <tr>
+              <th scope="col">Visit</th>
+              <th scope="col">Visitor view recorded at</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for event in history_events %}
+              <tr>
+                <td class="view-audit__count">{{ page.start_index|add:forloop.counter0 }}</td>
+                <td class="view-audit__time">{{ event.occurred_at|date:"M j, Y · H:i:s" }}</td>
+              </tr>
+            {% empty %}
+              <tr><td class="view-audit__empty" colspan="2">No accepted views have been recorded for this school yet.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% if page.has_other_pages %}
+        <nav class="view-audit__pagination" aria-label="View history pages">
+          {% if page.has_previous %}
+            <a href="?school={{ history_school.pk }}&amp;page={{ page.previous_page_number }}">← Newer</a>
+          {% endif %}
+          <span>Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
+          {% if page.has_next %}
+            <a href="?school={{ history_school.pk }}&amp;page={{ page.next_page_number }}">Older →</a>
+          {% endif %}
+        </nav>
+      {% endif %}
+    {% else %}
+      <h1>Live school view audit</h1>
+      <p class="view-audit__intro">
+        A live summary of accepted, unique school-profile views. This page refreshes automatically every 10 seconds.
+        A visitor is counted at most once per school per UTC day.
+      </p>
+      <div class="view-audit__actions">
+        <a href="{{ corrections_url }}">Historical baseline corrections</a>
+      </div>
+      <div class="view-audit__summary">
+        <div class="view-audit__summary-card">
+          <span>Accepted unique visitor views</span>
+          <strong>{{ tracked_view_count }}</strong>
+        </div>
+          <div class="view-audit__summary-card">
+          <span>Schools with recorded views</span>
+          <strong>{{ page.paginator.count }}</strong>
+        </div>
+      </div>
+      <div class="view-audit__table-wrap">
+        <table id="result_list" class="view-audit__table">
+          <thead>
+            <tr>
+              <th scope="col">School</th>
+              <th scope="col">Accepted views</th>
+              <th scope="col">Latest view</th>
+              <th scope="col">Actual views including baseline</th>
+              <th scope="col">History</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in rows %}
+              <tr>
+                <th scope="row" class="view-audit__school">
+                  <a href="{% url 'admin:schools_school_change' row.school_id %}">
+                    {{ row.school__school_name }}
+                  </a>
+                </th>
+                <td class="view-audit__count">{{ row.tracked_count }}</td>
+                <td class="view-audit__time">{{ row.latest_view|date:"M j, Y · H:i:s" }}</td>
+                <td class="view-audit__count">{{ row.actual_count }}</td>
+                <td><a class="view-audit__history-link" href="{{ row.history_url }}">History ({{ row.tracked_count }})</a></td>
+              </tr>
+            {% empty %}
+              <tr><td class="view-audit__empty" colspan="5">No accepted school-profile views have been recorded yet.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% if page.has_other_pages %}
+        <nav class="view-audit__pagination" aria-label="School summary pages">
+          {% if page.has_previous %}
+            <a href="?page={{ page.previous_page_number }}">← Previous</a>
+          {% endif %}
+          <span>Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
+          {% if page.has_next %}
+            <a href="?page={{ page.next_page_number }}">Next →</a>
+          {% endif %}
+        </nav>
+      {% endif %}
     {% endif %}
   </div>
 {% endblock %}

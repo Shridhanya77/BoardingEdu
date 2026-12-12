@@ -663,6 +663,7 @@ export default async function SchoolProfile({
               </div>
               <SchoolReviews
                 schoolId={school.school_id}
+                returnTo={`${schoolProfilePath(school)}#reviews`}
                 initialReviews={reviewData.reviews}
                 initialSummary={reviewData.summary}
               />

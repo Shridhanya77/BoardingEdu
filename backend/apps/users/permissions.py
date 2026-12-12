@@ -81,10 +81,18 @@ class IsVerifiedSchoolAdmin(BasePermission):
         if not _is_authenticated_role(request, User.ROLE_SCHOOL_ADMIN):
             return False
         try:
-            school = request.user.school_admin_profile.school
+            profile = request.user.school_admin_profile
         except ObjectDoesNotExist:
             return False
-        return school is not None and school.verification_status == "VERIFIED"
+        if profile.school is None:
+            return False
+        if profile.school.verification_status == "VERIFIED":
+            return True
+        return profile.school.ownership_records.filter(
+            user=request.user,
+            status="ACTIVE",
+            approval_source="CLAIM",
+        ).exists()
 
 
 class IsSchoolAdmin(BasePermission):

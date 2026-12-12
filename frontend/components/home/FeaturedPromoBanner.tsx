@@ -8,8 +8,9 @@ import { schools as schoolApi, type SchoolListItem } from "@/lib/api";
 import { boardsAffiliatedLabel } from "@/lib/board-labels";
 import { publicSchoolImageUrl, schoolCoverImageUrl } from "@/lib/school-media";
 import { schoolProfilePathFromSlugs, schoolTypeLabel } from "@/lib/seo-slugs";
+import { useSchoolDetailUrlPattern } from "@/lib/listing-slug-context";
 
-function schoolHref(school: SchoolListItem) {
+function schoolHref(school: SchoolListItem, urlPattern: string) {
   return schoolProfilePathFromSlugs({
     countrySlug: school.country_slug,
     stateSlug: school.state_slug,
@@ -18,6 +19,7 @@ function schoolHref(school: SchoolListItem) {
     schoolSlug: school.slug,
     schoolName: school.school_name,
     schoolTypes: school.school_types_detail,
+    urlPattern,
   });
 }
 
@@ -32,6 +34,7 @@ export default function FeaturedPromoBanner({
 }: {
   schools: SchoolListItem[];
 }) {
+  const profileUrlPattern = useSchoolDetailUrlPattern();
   const [index, setIndex] = useState(0);
   const [imageFailed, setImageFailed] = useState(false);
   const [isHovered, setIsHovered] = useState(false);
@@ -145,7 +148,7 @@ export default function FeaturedPromoBanner({
           <div className="promo-banner__actions">
             <Link
               className="promo-banner__cta"
-              href={schoolHref(school)}
+              href={schoolHref(school, profileUrlPattern)}
               onClick={() => {
                 schoolApi.trackEngagement(school.school_id, "LISTING_CLICK").catch((reason: unknown) => {
                   console.error("Could not record this school listing click.", reason);

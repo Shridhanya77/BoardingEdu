@@ -88,6 +88,8 @@ Provider-related settings include:
 
 The repository does not contain credentials or secret values.
 
+School claim email notifications and email OTPs use this existing provider configuration. Optional mobile OTP delivery uses the existing SMS integration and requires `SMS_API_URL` and `SMS_API_KEY`; when these are absent, mobile verification reports as unavailable and email verification remains available.
+
 ## Search
 
 Meilisearch variables:

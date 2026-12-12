@@ -15,6 +15,7 @@ import TurnstileWidget from "@/components/TurnstileWidget";
 
 type Props = {
   schoolId: string;
+  returnTo: string;
   initialReviews: ReviewListItem[];
   initialSummary: SchoolRatingSummary | null;
 };
@@ -62,6 +63,7 @@ function reviewStatusMessage(status: ReviewStatus) {
 
 export default function SchoolReviews({
   schoolId,
+  returnTo,
   initialReviews,
   initialSummary,
 }: Props) {
@@ -336,7 +338,7 @@ export default function SchoolReviews({
           </p>
         ) : authStatus === "guest" ? (
           <p className="review-form__signin">
-            <Link href="/login">Log in</Link> to share your experience with other parents.
+            <Link href={`/login/?next=${encodeURIComponent(returnTo)}`}>Log in</Link> to share your experience with other parents.
           </p>
         ) : (
           <p className="review-form__signin" role="status">Checking your account…</p>

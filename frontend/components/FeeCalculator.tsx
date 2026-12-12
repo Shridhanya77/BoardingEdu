@@ -22,7 +22,7 @@ import {
   isSeniorSecondaryGrade,
   type FeeStreamCode,
 } from "@/lib/fee-streams";
-import { cmsText, useWebsiteConfig } from "@/lib/website-config";
+import { cmsText, schoolDetailUrlPattern, useWebsiteConfig } from "@/lib/website-config";
 
 function formatCurrency(value: string | null) {
   if (value === null) return "Unavailable";
@@ -350,6 +350,7 @@ export default function FeeCalculator({ schoolSlug: initialSchoolSlug }: { schoo
                     localitySlug: result.location_slug,
                     schoolSlug: result.slug,
                     schoolName: result.school_name,
+                    urlPattern: schoolDetailUrlPattern(websiteConfig),
                   })}>
                     {result.school_name}
                   </Link>

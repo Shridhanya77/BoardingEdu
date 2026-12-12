@@ -504,6 +504,8 @@ REST_FRAMEWORK = {
         'review': '10/hour',
         'enquiry': '10/hour',
         'registration_email': '10/hour',
+        'school_claim_submission': '5/hour',
+        'school_claim_otp': '5/hour',
         'blog_subscribe': '5/hour',
         'school_engagement_visitor': '120/hour',
         'school_engagement_ip': '600/hour',

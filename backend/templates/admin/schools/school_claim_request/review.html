@@ -1,0 +1,91 @@
+{% extends "admin/base_site.html" %}
+{% load i18n %}
+
+{% block content %}
+<div id="content-main">
+  <h1>School claim request</h1>
+  <div class="module">
+    <table>
+      <tr><th>School</th><td>{{ claim.school.school_name }}</td></tr>
+      <tr><th>Category</th><td>{% for category in claim.school.school_types.all %}{{ category.type_name }}{% if not forloop.last %}, {% endif %}{% empty %}—{% endfor %}</td></tr>
+      <tr><th>Applicant</th><td>{{ claim.applicant_name }} ({{ claim.applicant.get_username }})</td></tr>
+      <tr><th>Designation</th><td>{{ claim.get_designation_display }}</td></tr>
+      <tr><th>Official email</th><td>{{ claim.official_email }}</td></tr>
+      <tr><th>Mobile</th><td>{{ claim.mobile_number }}</td></tr>
+      <tr><th>Relationship</th><td>{{ claim.relationship }}</td></tr>
+      <tr><th>Explanation</th><td>{{ claim.explanation|default:"—"|linebreaksbr }}</td></tr>
+      <tr><th>Status</th><td>{{ claim.get_status_display }}{% if claim.conflict_detected %} · Ownership conflict flagged{% endif %}</td></tr>
+      <tr><th>Submitted</th><td>{{ claim.submitted_at }}</td></tr>
+    </table>
+  </div>
+
+  <h2>Verification</h2>
+  <div class="module">
+    <table>
+      <thead><tr><th>Method</th><th>Target</th><th>Status</th><th>Verified at</th><th>Reviewed by</th></tr></thead>
+      <tbody>
+      {% for verification in verifications %}
+        <tr>
+          <td>{{ verification.get_method_display }}</td>
+          <td>{{ verification.target }}</td>
+          <td>{{ verification.get_status_display }}</td>
+          <td>{{ verification.verified_at|default:"—" }}</td>
+          <td>{{ verification.verified_by|default:"—" }}</td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="5">No verification checks recorded.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <h2>Submitted documents</h2>
+  <div class="module">
+    <table>
+      <thead><tr><th>Document</th><th>Type</th><th>Uploaded</th><th>Uploaded by</th></tr></thead>
+      <tbody>
+      {% for item in documents %}
+        <tr>
+          <td><a href="{{ item.url }}">{{ item.document.original_name }}</a></td>
+          <td>{{ item.document.get_kind_display }}</td>
+          <td>{{ item.document.uploaded_at }}</td>
+          <td>{{ item.document.uploaded_by }}</td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="4">No documents have been submitted.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <h2>Claim history</h2>
+  <div class="module">
+    <table>
+      <thead><tr><th>Date</th><th>Action</th><th>Actor</th><th>Status</th><th>Note</th></tr></thead>
+      <tbody>
+      {% for event in events %}
+        <tr>
+          <td>{{ event.created_at }}</td>
+          <td>{{ event.action }}</td>
+          <td>{{ event.actor|default:"System" }}</td>
+          <td>{{ event.previous_status }}{% if event.new_status %} -&gt; {{ event.new_status }}{% endif %}</td>
+          <td>{{ event.note|default:"—"|linebreaksbr }}</td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="5">No history is available.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <h2>Review decision or internal note</h2>
+  <form method="post" class="module aligned">
+    {% csrf_token %}
+    {{ review_form.as_p }}
+    <div class="submit-row">
+      <input type="submit" class="default" value="Save review decision">
+    </div>
+  </form>
+  <p><a href="{% url 'admin:schools_schoolclaimrequest_changelist' %}">Back to School Claim Requests</a></p>
+</div>
+{% endblock %}

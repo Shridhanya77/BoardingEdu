@@ -24,6 +24,14 @@ erDiagram
   schools ||--o| featured_promotions : promoted
   schools ||--o| school_popularity : ranked
   schools ||--o{ school_engagement_events : receives
+  schools ||--o{ school_claim_requests : claimed
+  schools ||--o{ school_ownerships : owned
+  users ||--o{ school_claim_requests : applies
+  users ||--o{ school_ownerships : represents
+  school_claim_requests ||--o{ school_claim_verifications : verified
+  school_claim_requests ||--o{ school_claim_documents : supports
+  school_claim_requests ||--o{ school_claim_audit_events : audited
+  school_ownerships ||--o{ school_ownership_audit_events : audited
   schools ||--o{ fee_structures : prices
   academic_years ||--o{ fee_structures : year
   fee_structures ||--o{ fee_items : contains
@@ -148,6 +156,19 @@ Implicit many-to-many tables link `schools` to `boards` and `school_types` (Djan
 
 Scoring is documented in [Popularity](14_SCHOOL_POPULARITY_AND_FEATURED_SYSTEM.md).
 
+## School ownership claims
+
+| Table | Model | Purpose | Key relationships and safeguards |
+| --- | --- | --- | --- |
+| `school_claim_requests` | `SchoolClaimRequest` | Applicant request to manage an existing school | Foreign keys to school and applicant; status, designation, contact details, conflict flag, reviewer and timestamp. A database constraint prevents duplicate unresolved requests from the same applicant for one school |
+| `school_ownerships` | `SchoolOwnership` | Active or revoked representative assignment | Links one user to one existing school; records whether assignment came from a claim or a legacy admin association, plus approving administrator and decision time |
+| `school_claim_verifications` | `SchoolClaimVerification` | Email, mobile, and domain-check state | Belongs to a claim; stores OTP digest/expiry/attempt count, not the plaintext code |
+| `school_claim_documents` | `SchoolClaimDocument` | Private authorization and supporting files | Belongs to a claim; stores private file key and metadata, not a public media URL |
+| `school_claim_audit_events` | `SchoolClaimAuditEvent` | Claim submission, verification, document, conflict, and review history | Belongs to a claim; internal notes are marked and are excluded from applicant status responses |
+| `school_ownership_audit_events` | `SchoolOwnershipAuditEvent` | Ownership approval and revocation history | Records school, affected user, actor, action, and reason |
+
+Existing school-admin assignments are backfilled as `LEGACY` ownership; this preserves access without making those existing schools appear unclaimed. Approving a claim creates an ownership association and the existing `SchoolAdminProfile` for the same school. Claims do not create or duplicate school rows, alter school content, or create subscriptions.
+
 ## Constraints that protect data
 
 - A parent cannot shortlist the same school twice.
@@ -157,6 +178,7 @@ Scoring is documented in [Popularity](14_SCHOOL_POPULARITY_AND_FEATURED_SYSTEM.m
 - A school cannot have two pending content changes with the same key.
 - A school cannot have two fee structures for one academic year.
 - A school cannot link the same facility or grade twice.
+- A user cannot submit two unresolved claims for the same school.
 - Review rating must be between 1 and 5.
 - Promotion end date cannot be before the start date.
 - Place codes and slugs are unique within their parent place.

@@ -28,6 +28,7 @@ import {
   type ParentApplication,
   type ParentProfileData,
 } from "@/lib/api";
+import { useSchoolDetailUrlPattern } from "@/lib/listing-slug-context";
 import { schoolProfilePathFromSlugs } from "@/lib/seo-slugs";
 
 const SECTIONS = [
@@ -347,6 +348,7 @@ function RecentSchoolsPanel({
   onError: (message: string | null) => void;
   onChanged: () => void;
 }) {
+  const profileUrlPattern = useSchoolDetailUrlPattern();
   if (!schools.length) {
     return (
       <EmptyState
@@ -375,6 +377,7 @@ function RecentSchoolsPanel({
               schoolSlug: school.slug,
               schoolName: school.school_name,
               schoolTypes: school.school_types_detail,
+              urlPattern: profileUrlPattern,
             })}
           >
             View profile
@@ -647,6 +650,7 @@ function Shortlist({
   data: NonNullable<Awaited<ReturnType<typeof dashboards.parent>>>;
   onError: (message: string) => void;
 }) {
+  const profileUrlPattern = useSchoolDetailUrlPattern();
   const [removed, setRemoved] = useState<Record<string, boolean>>({});
   const [removing, setRemoving] = useState<string | null>(null);
   const visibleShortlist = data.shortlist.filter((item) => !removed[item.school_id]);
@@ -686,6 +690,7 @@ function Shortlist({
                   localitySlug: item.location_slug,
                   schoolSlug: item.slug,
                   schoolTypes: item.school_types_detail,
+                  urlPattern: profileUrlPattern,
                 })}
                 >
                   {item.school_name}

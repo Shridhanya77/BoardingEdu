@@ -67,6 +67,29 @@ Catalogue writes require platform-administrator permission where the viewset exp
 
 List-query options include directory search text, board, type, state, city, locality, gender, tuition range, annual fee, featured, home category, and ordering. Public detail requests hide inactive schools.
 
+## School ownership claims
+
+Claiming an existing listing does not create a `School` or activate a subscription. Applicants must be authenticated; Super Admin approval is required even after contact verification. Claim uploads are private, limited to PDF/JPG/JPEG/PNG files up to 10 MB, and served through an access-checked download endpoint.
+
+| Method | Path | Access | Purpose |
+| --- | --- | --- | --- |
+| GET | `/api/schools/claims/schools/{school_id}/availability/` | Public | Check whether a listing already has an active owner/admin assignment |
+| POST | `/api/schools/claims/schools/{school_id}/` | Authenticated parent or school admin | Submit a claim for that existing school using multipart form data; requires an authorization document |
+| GET | `/api/schools/claims/mine/` | Authenticated | List the caller's claim status, verification state, submitted document metadata, and public history |
+| POST | `/api/schools/claims/{claim_id}/verification/email/request/` | Claim applicant | Send an email OTP to the submitted official email |
+| POST | `/api/schools/claims/{claim_id}/verification/mobile/request/` | Claim applicant; configured SMS provider | Optionally send an SMS OTP |
+| POST | `/api/schools/claims/{claim_id}/verification/{method}/` (`method=email` or `mobile`) | Claim applicant | Verify a six-digit OTP |
+| POST | `/api/schools/claims/{claim_id}/documents/` | Claim applicant | Upload supporting or requested documents while the claim is unresolved |
+| GET | `/api/schools/claims/{claim_id}/documents/{document_id}/file/` | Claim applicant or Super Admin | Download a private claim document |
+| POST | `/api/schools/claims/{claim_id}/review/` | Super Admin | Approve, reject, request documents, or add an internal note |
+| POST | `/api/schools/claims/ownership/{ownership_id}/revoke/` | Super Admin | Revoke an active school ownership assignment |
+
+Claim submission fields are `applicant_name`, `designation`, `official_email`, `mobile_number`, `relationship`, optional `explanation`, required `authorization_document`, and optional `affiliation_document`. The school ID comes from the route, not a client-submitted school field. Review requests use JSON `{ "action": "APPROVE|REJECT|REQUEST_DOCUMENTS|INTERNAL_NOTE", "note": "..." }`; all review actions require a note.
+
+Email OTPs expire after 10 minutes and allow at most five attempts; a 60-second resend cooldown and scoped API throttling apply. OTP or a matching email domain alone never grants ownership. Approval requires verified official email, an authorization document, and no other unresolved claim for that school. The ownership record, school-admin role/profile association, decision, and audit event are committed together. Existing school data and subscriptions are unchanged.
+
+The Super Admin dashboard's **School Management → School Claim Requests** link opens the protected Django Admin review queue. Applicant status and verification controls are at `/dashboard/school-claims/`.
+
 ## Fees
 
 | Method | Path | Access | Purpose |

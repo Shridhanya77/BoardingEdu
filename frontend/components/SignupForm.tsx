@@ -15,6 +15,7 @@ import {
 import { ApiError, apiErrorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { isValidEmailAddress, normalizePhoneNumber } from "@/lib/contact-validation";
+import { safeReturnPath } from "@/lib/safe-return-path";
 import TurnstileWidget from "@/components/TurnstileWidget";
 
 function fieldErrors(err: unknown, field: string): string[] | null {
@@ -88,7 +89,11 @@ export default function SignupForm() {
     setSubmitting(true);
     try {
       await register({ ...form, email: form.email.trim(), phone: normalizedPhone, cf_turnstile_token: turnstileToken });
-      router.push(`/verify-otp/?purpose=register&email=${encodeURIComponent(form.email.trim())}`);
+      const next = safeReturnPath(
+        new URLSearchParams(window.location.search).get("next"),
+      );
+      const nextParam = next ? `&next=${encodeURIComponent(next)}` : "";
+      router.push(`/verify-otp/?purpose=register&email=${encodeURIComponent(form.email.trim())}${nextParam}`);
     } catch (err) {
       if (err instanceof ApiError) setApiErr(err);
       setFormError(

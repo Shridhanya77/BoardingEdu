@@ -16,13 +16,14 @@ from django.core.files.base import ContentFile
 from django.core.files.storage import default_storage
 from django.core.paginator import Paginator
 from django.db import IntegrityError, transaction
-from django.db.models import Count, Q
-from django.http import HttpResponseForbidden
-from django.shortcuts import redirect, render
+from django.db.models import Count, Max, Q
+from django.http import FileResponse, Http404, HttpResponseForbidden
+from django.shortcuts import get_object_or_404, redirect, render
 from django.template.response import TemplateResponse
 from django.urls import path, reverse
 from django.utils import timezone
 from django.utils.html import format_html, format_html_join
+from rest_framework.exceptions import APIException
 
 from apps.geography.models import City, State
 from apps.users.models import User
@@ -60,6 +61,12 @@ from .models import (
     SchoolViewCountBaseline,
     SchoolViewCountAudit,
     SchoolCountDisplayAudit,
+    SchoolClaimAuditEvent,
+    SchoolClaimDocument,
+    SchoolClaimRequest,
+    SchoolClaimVerification,
+    SchoolOwnership,
+    SchoolOwnershipAuditEvent,
 )
 
 from .utils import next_school_code
@@ -69,6 +76,13 @@ def _is_count_display_admin(user):
     return bool(
         user.is_superuser
         or getattr(user, "role", None) == User.ROLE_SUPER_ADMIN
+    )
+
+
+def _is_super_admin(user):
+    return bool(
+        user.is_authenticated
+        and (user.is_superuser or getattr(user, "role", None) == User.ROLE_SUPER_ADMIN)
     )
 
 
@@ -1807,45 +1821,75 @@ class SchoolViewCountAuditAdmin(admin.ModelAdmin):
         if not self.has_view_permission(request):
             raise PermissionDenied
 
-        view_event_queryset = (
-            SchoolEngagement.objects.filter(
+        school_id = request.GET.get("school")
+        history_school = None
+        history_events = []
+        rows = []
+        if school_id:
+            try:
+                school_pk = School._meta.pk.to_python(school_id)
+            except ValidationError as error:
+                raise Http404("School view history not found.") from error
+            history_school = get_object_or_404(School, pk=school_pk)
+            history_queryset = SchoolEngagement.objects.filter(
+                school=history_school,
                 event_type=SchoolEngagement.EVENT_SCHOOL_VIEW,
+            ).order_by("-occurred_at")
+            page = Paginator(history_queryset, 50).get_page(request.GET.get("page"))
+            history_events = page.object_list
+            tracked_count = page.paginator.count
+            baseline_count = (
+                SchoolViewCountBaseline.objects.filter(school=history_school)
+                .values_list("baseline_count", flat=True)
+                .first()
+                or 0
             )
-            .select_related("school")
-            .order_by("-occurred_at")
-        )
-        page = Paginator(view_event_queryset, 50).get_page(request.GET.get("page"))
-        view_events = list(page.object_list)
-        school_ids = {event.school_id for event in view_events}
-        tracked_counts = dict(
-            SchoolEngagement.objects.filter(
-                school_id__in=school_ids,
+            actual_count = tracked_count + baseline_count
+        else:
+            grouped_schools = (
+                SchoolEngagement.objects.filter(
+                    event_type=SchoolEngagement.EVENT_SCHOOL_VIEW,
+                )
+                .values("school_id", "school__school_name")
+                .annotate(
+                    tracked_count=Count("event_id"),
+                    latest_view=Max("occurred_at"),
+                )
+                .order_by("-latest_view", "school__school_name")
+            )
+            page = Paginator(grouped_schools, 50).get_page(request.GET.get("page"))
+            school_rows = list(page.object_list)
+            school_ids = {row["school_id"] for row in school_rows}
+            baselines = dict(
+                SchoolViewCountBaseline.objects.filter(school_id__in=school_ids)
+                .values_list("school_id", "baseline_count")
+            )
+            rows = [
+                {
+                    **row,
+                    "actual_count": row["tracked_count"] + baselines.get(row["school_id"], 0),
+                    "history_url": f"{request.path}?school={row['school_id']}",
+                }
+                for row in school_rows
+            ]
+            tracked_count = SchoolEngagement.objects.filter(
                 event_type=SchoolEngagement.EVENT_SCHOOL_VIEW,
-            )
-            .values("school_id")
-            .annotate(total=Count("event_id"))
-            .values_list("school_id", "total")
-        )
-        baselines = dict(
-            SchoolViewCountBaseline.objects.filter(school_id__in=school_ids)
-            .values_list("school_id", "baseline_count")
-        )
-        events = [
-            {
-                "event": event,
-                "actual_count": tracked_counts.get(event.school_id, 0)
-                + baselines.get(event.school_id, 0),
-            }
-            for event in view_events
-        ]
+            ).count()
+            actual_count = None
+
         context = {
             **self.admin_site.each_context(request),
             "title": "Live school view audit",
             "opts": self.model._meta,
-            "events": events,
+            "rows": rows,
+            "history_school": history_school,
+            "history_events": history_events,
+            "school_tracked_count": tracked_count if history_school else None,
+            "school_actual_count": actual_count,
             "page": page,
-            "tracked_view_count": page.paginator.count,
+            "tracked_view_count": tracked_count,
             "corrections_url": f"{request.path}?corrections=1",
+            "audit_url": request.path,
         }
         return TemplateResponse(
             request,
@@ -2260,6 +2304,320 @@ class FeaturedPromotionHistoryAdmin(admin.ModelAdmin):
 
     def has_change_permission(self, request, obj=None):
         return _is_platform_promotion_admin(request.user, "view")
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+class SchoolClaimReviewForm(forms.Form):
+    ACTIONS = [
+        ("APPROVE", "Approve claim"),
+        ("REJECT", "Reject claim"),
+        ("REQUEST_DOCUMENTS", "Request additional documents"),
+        ("INTERNAL_NOTE", "Add internal review note"),
+    ]
+
+    action = forms.ChoiceField(choices=ACTIONS)
+    note = forms.CharField(
+        max_length=2000,
+        widget=forms.Textarea(attrs={"rows": 4}),
+        help_text="Required note. Internal review notes are visible only to Super Admins.",
+    )
+
+
+class SchoolOwnershipRevocationForm(forms.Form):
+    note = forms.CharField(
+        max_length=1000,
+        widget=forms.Textarea(attrs={"rows": 4}),
+        label="Revocation reason",
+    )
+
+
+@admin.register(SchoolClaimRequest)
+class SchoolClaimRequestAdmin(admin.ModelAdmin):
+    list_display = (
+        "review_link",
+        "school",
+        "school_category",
+        "applicant_name",
+        "designation",
+        "official_email",
+        "mobile_number",
+        "status",
+        "conflict_detected",
+        "submitted_at",
+    )
+    list_filter = ("status", "conflict_detected", "submitted_at")
+    search_fields = (
+        "school__school_name",
+        "applicant_name",
+        "official_email",
+        "mobile_number",
+    )
+    list_select_related = ("school", "applicant", "reviewed_by")
+    readonly_fields = tuple(field.name for field in SchoolClaimRequest._meta.fields)
+    ordering = ("status", "-submitted_at")
+
+    def get_urls(self):
+        custom = [
+            path(
+                "<uuid:claim_id>/review/",
+                self.admin_site.admin_view(self.review_view),
+                name="schools_schoolclaimrequest_review",
+            ),
+            path(
+                "<uuid:claim_id>/documents/<uuid:document_id>/",
+                self.admin_site.admin_view(self.document_view),
+                name="schools_schoolclaimrequest_document",
+            ),
+        ]
+        return custom + super().get_urls()
+
+    @admin.display(description="Review")
+    def review_link(self, obj):
+        return format_html(
+            '<a href="{}">Review application</a>',
+            reverse("admin:schools_schoolclaimrequest_review", args=[obj.pk]),
+        )
+
+    @admin.display(description="School category")
+    def school_category(self, obj):
+        return ", ".join(obj.school.school_types.values_list("type_name", flat=True)) or "—"
+
+    def review_view(self, request, claim_id):
+        if not self.has_view_permission(request):
+            return HttpResponseForbidden()
+        claim = get_object_or_404(
+            SchoolClaimRequest.objects.select_related(
+                "school", "applicant", "reviewed_by"
+            ).prefetch_related(
+                "documents", "verifications", "audit_events__actor"
+            ),
+            pk=claim_id,
+        )
+        form = SchoolClaimReviewForm(request.POST or None)
+        if request.method == "POST" and form.is_valid():
+            from .claims import transition_claim
+
+            try:
+                transition_claim(
+                    claim_id=claim.pk,
+                    actor=request.user,
+                    action=form.cleaned_data["action"],
+                    note=form.cleaned_data["note"],
+                )
+            except (APIException, IntegrityError, SchoolClaimRequest.DoesNotExist) as error:
+                messages.error(request, str(error))
+            else:
+                messages.success(request, "The school claim review was saved.")
+                return redirect(
+                    reverse("admin:schools_schoolclaimrequest_review", args=[claim.pk])
+                )
+        documents = [
+            {
+                "document": document,
+                "url": reverse(
+                    "admin:schools_schoolclaimrequest_document",
+                    args=[claim.pk, document.pk],
+                ),
+            }
+            for document in claim.documents.all()
+        ]
+        context = {
+            **self.admin_site.each_context(request),
+            "title": f"School claim: {claim.school.school_name}",
+            "opts": self.model._meta,
+            "claim": claim,
+            "documents": documents,
+            "verifications": claim.verifications.all(),
+            "events": claim.audit_events.all(),
+            "review_form": form,
+            "show_save": False,
+        }
+        return TemplateResponse(
+            request,
+            "admin/schools/school_claim_request/review.html",
+            context,
+        )
+
+    def document_view(self, request, claim_id, document_id):
+        if not self.has_view_permission(request):
+            return HttpResponseForbidden()
+        document = get_object_or_404(
+            SchoolClaimDocument.objects.filter(claim_id=claim_id),
+            pk=document_id,
+        )
+        response = FileResponse(
+            document.file.open("rb"),
+            as_attachment=True,
+            filename=document.original_name.replace("\\", "/").rsplit("/", 1)[-1],
+            content_type=document.content_type,
+        )
+        response["Cache-Control"] = "private, no-store"
+        response["X-Content-Type-Options"] = "nosniff"
+        return response
+
+    def has_module_permission(self, request):
+        return _is_super_admin(request.user)
+
+    def has_view_permission(self, request, obj=None):
+        return _is_super_admin(request.user)
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(SchoolOwnership)
+class SchoolOwnershipAdmin(admin.ModelAdmin):
+    list_display = ("school", "user", "designation", "status", "approved_by", "approved_at", "revoke_link")
+    list_filter = ("status", "approval_source")
+    search_fields = ("school__school_name", "user__email", "user__username")
+    list_select_related = ("school", "user", "approved_by")
+    readonly_fields = tuple(field.name for field in SchoolOwnership._meta.fields)
+
+    def get_urls(self):
+        custom = [
+            path(
+                "<uuid:ownership_id>/revoke/",
+                self.admin_site.admin_view(self.revoke_view),
+                name="schools_schoolownership_revoke",
+            ),
+        ]
+        return custom + super().get_urls()
+
+    @admin.display(description="Access")
+    def revoke_link(self, obj):
+        if obj.status != SchoolOwnership.STATUS_ACTIVE:
+            return "—"
+        return format_html(
+            '<a href="{}">Revoke access</a>',
+            reverse("admin:schools_schoolownership_revoke", args=[obj.pk]),
+        )
+
+    def revoke_view(self, request, ownership_id):
+        if not self.has_view_permission(request):
+            return HttpResponseForbidden()
+        ownership = get_object_or_404(
+            SchoolOwnership.objects.select_related("school", "user"),
+            pk=ownership_id,
+        )
+        form = SchoolOwnershipRevocationForm(request.POST or None)
+        if request.method == "POST" and form.is_valid():
+            from .claims import revoke_ownership
+
+            try:
+                revoke_ownership(
+                    ownership_id=ownership.pk,
+                    actor=request.user,
+                    note=form.cleaned_data["note"],
+                )
+            except (APIException, IntegrityError, SchoolOwnership.DoesNotExist) as error:
+                messages.error(request, str(error))
+            else:
+                messages.success(request, "School administrator access was revoked.")
+                return redirect(reverse("admin:schools_schoolownership_changelist"))
+        context = {
+            **self.admin_site.each_context(request),
+            "title": f"Revoke access: {ownership.user}",
+            "opts": self.model._meta,
+            "ownership": ownership,
+            "form": form,
+        }
+        return TemplateResponse(
+            request,
+            "admin/schools/school_claim_request/revoke.html",
+            context,
+        )
+
+    def has_module_permission(self, request):
+        return _is_super_admin(request.user)
+
+    def has_view_permission(self, request, obj=None):
+        return _is_super_admin(request.user)
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(SchoolClaimAuditEvent)
+class SchoolClaimAuditEventAdmin(admin.ModelAdmin):
+    list_display = ("claim", "action", "actor", "previous_status", "new_status", "created_at")
+    list_filter = ("action", "created_at")
+    search_fields = ("claim__school__school_name", "claim__applicant_name", "note")
+    list_select_related = ("claim", "actor")
+    readonly_fields = tuple(field.name for field in SchoolClaimAuditEvent._meta.fields)
+
+    def has_module_permission(self, request):
+        return _is_super_admin(request.user)
+
+    def has_view_permission(self, request, obj=None):
+        return _is_super_admin(request.user)
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(SchoolClaimVerification)
+class SchoolClaimVerificationAdmin(admin.ModelAdmin):
+    list_display = ("claim", "method", "target", "status", "verified_by", "verified_at")
+    list_filter = ("method", "status", "created_at")
+    search_fields = ("claim__school__school_name", "claim__applicant_name", "target")
+    list_select_related = ("claim", "verified_by")
+    readonly_fields = tuple(field.name for field in SchoolClaimVerification._meta.fields)
+
+    def has_module_permission(self, request):
+        return _is_super_admin(request.user)
+
+    def has_view_permission(self, request, obj=None):
+        return _is_super_admin(request.user)
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(SchoolOwnershipAuditEvent)
+class SchoolOwnershipAuditEventAdmin(admin.ModelAdmin):
+    list_display = ("ownership", "action", "actor", "previous_status", "new_status", "created_at")
+    list_filter = ("action", "created_at")
+    search_fields = ("ownership__school__school_name", "ownership__user__email", "note")
+    list_select_related = ("ownership__school", "ownership__user", "actor")
+    readonly_fields = tuple(field.name for field in SchoolOwnershipAuditEvent._meta.fields)
+
+    def has_module_permission(self, request):
+        return _is_super_admin(request.user)
+
+    def has_view_permission(self, request, obj=None):
+        return _is_super_admin(request.user)
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
 
     def has_delete_permission(self, request, obj=None):
         return False

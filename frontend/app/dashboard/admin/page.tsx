@@ -184,6 +184,40 @@ export default function AdminDashboardPage() {
 
       {user?.role === "SUPER_ADMIN" && (
         <DashboardPanel
+          title="School Management"
+          subtitle="Review ownership claims, resolve conflicting applicants, and manage approved school access."
+        >
+          <div className="dash-pills">
+            <a
+              className="dash-pill"
+              href={`${new URL(API_BASE).origin}/admin/schools/schoolclaimrequest/`}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              School Claim Requests
+            </a>
+            <a
+              className="dash-pill"
+              href={`${new URL(API_BASE).origin}/admin/schools/schoolownership/`}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              School Ownership & Revocation
+            </a>
+            <a
+              className="dash-pill"
+              href={`${new URL(API_BASE).origin}/admin/schools/schoolclaimauditevent/`}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Claim Audit History
+            </a>
+          </div>
+        </DashboardPanel>
+      )}
+
+      {user?.role === "SUPER_ADMIN" && (
+        <DashboardPanel
           title="Popularity & Engagement Management"
         >
           <div className="dash-pills">

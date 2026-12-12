@@ -30,7 +30,7 @@ import { useSearchExperience } from "@/lib/search-experience";
 import { schoolTypeLabel } from "@/lib/seo-slugs";
 import { publicSchoolImageUrl } from "@/lib/school-media";
 import { boardsAffiliatedLabel } from "@/lib/board-labels";
-import { cmsStyleVariables, cmsText, useWebsiteConfig } from "@/lib/website-config";
+import { cmsStyleVariables, cmsText, schoolDetailUrlPattern, useWebsiteConfig } from "@/lib/website-config";
 import { reviewCountDisplayText } from "@/lib/school-counts";
 
 const FACILITY_CATEGORY_ORDER = [
@@ -72,6 +72,7 @@ export default function ComparePage({
   shortlistOnly?: boolean;
 }) {
   const websiteConfig = useWebsiteConfig();
+  const profileUrlPattern = schoolDetailUrlPattern(websiteConfig);
   const compareText = (key: string, fallback: string) => cmsText(websiteConfig, key, fallback);
   const {
     comparedSchools,
@@ -692,6 +693,7 @@ export default function ComparePage({
                       schoolSlug: school.slug,
                       schoolName: school.school_name,
                       schoolTypes: school.school_types_detail,
+                      urlPattern: profileUrlPattern,
                     })}
                   >
                     View School
@@ -943,6 +945,7 @@ export default function ComparePage({
                           schoolSlug: school.slug,
                           schoolName: school.school_name,
                           schoolTypes: school.school_types_detail,
+                          urlPattern: profileUrlPattern,
                         })}
                       >
                         View profile

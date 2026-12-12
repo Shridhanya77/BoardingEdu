@@ -802,6 +802,85 @@ export const schools = {
     }),
 };
 
+export type SchoolClaimStatus = {
+  claim_id: string;
+  school_id: string;
+  school_name: string;
+  applicant_name: string;
+  designation: string;
+  designation_display: string;
+  official_email: string;
+  mobile_number: string;
+  relationship: string;
+  explanation: string;
+  status: "PENDING" | "NEEDS_INFO" | "APPROVED" | "REJECTED";
+  conflict_detected: boolean;
+  email_verified: boolean;
+  mobile_verified: boolean;
+  submitted_at: string;
+  documents: {
+    document_id: string;
+    kind: string;
+    kind_display: string;
+    original_name: string;
+    uploaded_at: string;
+  }[];
+  history: {
+    action: string;
+    status: string;
+    note: string;
+    created_at: string;
+  }[];
+};
+
+export const schoolClaims = {
+  availability: (schoolId: string) =>
+    request<{ school_id: string; is_claimed: boolean }>(
+      `/schools/claims/schools/${encodeURIComponent(schoolId)}/availability/`,
+      { cache: "no-store" },
+    ),
+  create: (schoolId: string, payload: FormData) =>
+    authRequest<SchoolClaimStatus>(
+      `/schools/claims/schools/${encodeURIComponent(schoolId)}/`,
+      { method: "POST", body: payload },
+    ),
+  mine: () => authRequest<SchoolClaimStatus[]>("/schools/claims/mine/"),
+  uploadDocument: (claimId: string, payload: FormData) =>
+    authRequest<{
+      document_id: string;
+      kind: string;
+      original_name: string;
+      uploaded_at: string;
+    }>(`/schools/claims/${encodeURIComponent(claimId)}/documents/`, {
+      method: "POST",
+      body: payload,
+    }),
+  requestEmailCode: (claimId: string) =>
+    authRequest<{ detail: string }>(
+      `/schools/claims/${encodeURIComponent(claimId)}/verification/email/request/`,
+      { method: "POST" },
+    ),
+  requestMobileCode: (claimId: string) =>
+    authRequest<{ detail: string }>(
+      `/schools/claims/${encodeURIComponent(claimId)}/verification/mobile/request/`,
+      { method: "POST" },
+    ),
+  verifyCode: (claimId: string, method: "email" | "mobile", code: string) =>
+    authRequest<{ detail: string; method: string; verified_at: string }>(
+      `/schools/claims/${encodeURIComponent(claimId)}/verification/${method}/`,
+      { method: "POST", body: JSON.stringify({ code }) },
+    ),
+  review: (
+    claimId: string,
+    action: "APPROVE" | "REJECT" | "REQUEST_DOCUMENTS" | "INTERNAL_NOTE",
+    note: string,
+  ) =>
+    authRequest<SchoolClaimStatus>(
+      `/schools/claims/${encodeURIComponent(claimId)}/review/`,
+      { method: "POST", body: JSON.stringify({ action, note }) },
+    ),
+};
+
 // ---------- Geography (cascading dropdowns) ----------
 export const geography = {
   countries: () => request<PaginatedResponse<CountryListItem>>("/geography/countries/"),

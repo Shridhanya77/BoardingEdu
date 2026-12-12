@@ -8,10 +8,11 @@ import { useEffect, useRef, useState } from "react";
 import { schools as schoolApi, type SchoolListItem } from "@/lib/api";
 import { schoolProfilePathFromSlugs, schoolTypeLabel } from "@/lib/seo-slugs";
 import { schoolEnquiryPath } from "@/lib/school-urls";
+import { useSchoolDetailUrlPattern } from "@/lib/listing-slug-context";
 import { publicSchoolImageUrl, schoolCoverImageUrl } from "@/lib/school-media";
 import { boardsAffiliatedLabel } from "@/lib/board-labels";
 
-function schoolHref(school: SchoolListItem) {
+function schoolHref(school: SchoolListItem, urlPattern: string) {
   return schoolProfilePathFromSlugs({
     countrySlug: school.country_slug,
     stateSlug: school.state_slug,
@@ -20,11 +21,12 @@ function schoolHref(school: SchoolListItem) {
     schoolSlug: school.slug,
     schoolName: school.school_name,
     schoolTypes: school.school_types_detail,
+    urlPattern,
   });
 }
 
-function schoolEnquiryHref(school: SchoolListItem) {
-  return schoolEnquiryPath(school);
+function schoolEnquiryHref(school: SchoolListItem, urlPattern: string) {
+  return schoolEnquiryPath(school, urlPattern);
 }
 
 function formatFee(value: string | null) {
@@ -137,6 +139,7 @@ function FeaturedSchoolCard({
   promotionPlacement?: "HOMEPAGE_FEATURED" | "SCHOOL_LISTING" | "SPONSORED_SECTION";
   setPreviewSchool: (school: SchoolListItem | null) => void;
 }) {
+  const profileUrlPattern = useSchoolDetailUrlPattern();
   const cardRef = useRef<HTMLElement | null>(null);
   const promotion = school.promotion;
   const boards = boardsAffiliatedLabel(school.boards_detail) || "Board on request";
@@ -188,7 +191,7 @@ function FeaturedSchoolCard({
     >
       <Link
         className="featured-card__details"
-        href={schoolHref(school)}
+        href={schoolHref(school, profileUrlPattern)}
         onClick={() => {
           schoolApi.trackEngagement(school.school_id, "LISTING_CLICK").catch((reason: unknown) => {
             console.error("Could not record this school listing click.", reason);
@@ -214,7 +217,7 @@ function FeaturedSchoolCard({
       <div className="featured-card__actions">
         <Link
           className="featured-card__cta"
-          href={schoolHref(school)}
+          href={schoolHref(school, profileUrlPattern)}
           onClick={() => {
             schoolApi.trackEngagement(school.school_id, "LISTING_CLICK").catch((reason: unknown) => {
               console.error("Could not record this school listing click.", reason);
@@ -223,7 +226,7 @@ function FeaturedSchoolCard({
         >
           View school <ArrowRight size={14} aria-hidden />
         </Link>
-        <Link className="featured-card__enquiry" href={schoolEnquiryHref(school)}>
+        <Link className="featured-card__enquiry" href={schoolEnquiryHref(school, profileUrlPattern)}>
           Enquire
         </Link>
       </div>

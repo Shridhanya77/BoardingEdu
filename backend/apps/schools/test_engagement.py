@@ -198,9 +198,12 @@ class SchoolEngagementTests(TestCase):
         self.assertEqual(first_response.status_code, 200)
         self.assertContains(first_response, "Live school view audit")
         self.assertContains(first_response, "Engagement School A")
-        self.assertContains(first_response, "Actual views (including baseline)")
+        self.assertContains(first_response, "Actual views including baseline")
+        self.assertContains(first_response, "Accepted views")
+        self.assertContains(first_response, "History (1)")
         self.assertContains(first_response, "refreshes automatically every 10 seconds")
         self.assertContains(first_response, "Historical baseline corrections")
+        self.assertEqual(first_response.content.decode().count("Engagement School A"), 1)
 
         second_view = APIClient().post(
             "/api/schools/engagement/",
@@ -213,7 +216,23 @@ class SchoolEngagementTests(TestCase):
         self.assertEqual(second_view.status_code, 200)
         self.assertTrue(second_view.data["recorded"])
         updated_response = self.client.get(audit_url)
-        self.assertContains(updated_response, "2")
+        self.assertContains(updated_response, "Engagement School A")
+        self.assertEqual(updated_response.content.decode().count("Engagement School A"), 1)
+        self.assertContains(updated_response, "History (2)")
+
+        history_response = self.client.get(
+            audit_url,
+            {"school": str(self.school_a.school_id)},
+        )
+        self.assertEqual(history_response.status_code, 200)
+        self.assertContains(history_response, "View history: Engagement School A")
+        self.assertContains(history_response, "Accepted unique views")
+        self.assertContains(history_response, "2</strong>")
+        self.assertContains(history_response, "Visitor view recorded at")
+        self.assertEqual(
+            self.client.get(audit_url, {"school": "not-a-school-id"}).status_code,
+            404,
+        )
 
     def test_baseline_admin_bulk_updates_multiple_schools_with_audit(self):
         admin_user = User.objects.create_user(

@@ -4,6 +4,12 @@ A school administrator is `User.role = SCHOOL_ADMIN` with exactly one `SchoolAdm
 
 The console is `frontend/components/school-admin/SchoolAdminConsole.tsx` at `/dashboard/school/` and `/dashboard/school/{section}/...`.
 
+## Claim an existing listing
+
+An authenticated parent or current school-admin account can apply from an eligible school profile using **Claim This School**. The application is tied to that existing school ID and requires an authorization letter; optional institutional-affiliation proof may also be attached. Applicants can track their own request at `/dashboard/school-claims/`, verify the submitted official email, and upload additional requested documents.
+
+Email/domain checks and optional configured SMS verification do not grant school access. A Super Admin must review and approve the claim. Approval associates the representative with the existing school and grants the existing `SCHOOL_ADMIN` role/profile; it does not duplicate or edit the school listing and does not purchase or activate a subscription. Subsequent school edits continue through the existing approval workflow. Revocation by a Super Admin removes dashboard access.
+
 ## Login
 
 1. `POST /api/auth/jwt/token/` with email or username.

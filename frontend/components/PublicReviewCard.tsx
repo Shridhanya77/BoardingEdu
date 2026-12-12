@@ -5,8 +5,9 @@ import Image from "next/image";
 import Link from "next/link";
 import type { ReviewListItem } from "@/lib/api";
 import { schoolProfilePathFromSlugs } from "@/lib/seo-slugs";
+import { useSchoolDetailUrlPattern } from "@/lib/listing-slug-context";
 
-function schoolHref(review: ReviewListItem) {
+function schoolHref(review: ReviewListItem, urlPattern: string) {
   if (
     review.school_country_slug &&
     review.school_state_slug &&
@@ -20,12 +21,14 @@ function schoolHref(review: ReviewListItem) {
       schoolSlug: review.school_slug,
       schoolTypeName: review.school_type_name,
       schoolTypeNames: review.school_type_names,
+      urlPattern,
     });
   }
   return `/schools/${review.school_slug}/`;
 }
 
 export default function PublicReviewCard({ review }: { review: ReviewListItem }) {
+  const profileUrlPattern = useSchoolDetailUrlPattern();
   const createdAt = new Date(review.created_at);
   const date = Number.isNaN(createdAt.getTime())
     ? ""
@@ -66,7 +69,7 @@ export default function PublicReviewCard({ review }: { review: ReviewListItem })
           <p>{review.school_response}</p>
         </div>
       )}
-      <Link className="home-review-card__school" href={schoolHref(review)}>
+      <Link className="home-review-card__school" href={schoolHref(review, profileUrlPattern)}>
         <span className="home-review-card__school-image">
           {review.school_image_url || review.school_logo_url ? (
             <Image

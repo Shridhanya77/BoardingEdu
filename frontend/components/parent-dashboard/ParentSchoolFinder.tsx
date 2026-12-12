@@ -8,6 +8,7 @@ import { PanelRowsSkeleton } from "@/components/ui/ContentSkeleton";
 import EmptyState from "@/components/ui/EmptyState";
 import { apiErrorMessage, schools, type SchoolListItem } from "@/lib/api";
 import { schoolProfilePathFromSlugs } from "@/lib/seo-slugs";
+import { useSchoolDetailUrlPattern } from "@/lib/listing-slug-context";
 
 export default function ParentSchoolFinder() {
   const [query, setQuery] = useState("");
@@ -133,6 +134,7 @@ export default function ParentSchoolFinder() {
 }
 
 function LinkToSchool({ school }: { school: SchoolListItem }) {
+  const profileUrlPattern = useSchoolDetailUrlPattern();
   const href = schoolProfilePathFromSlugs({
     countrySlug: school.country_slug,
     stateSlug: school.state_slug,
@@ -141,6 +143,7 @@ function LinkToSchool({ school }: { school: SchoolListItem }) {
     schoolSlug: school.slug,
     schoolName: school.school_name,
     schoolTypes: school.school_types_detail,
+    urlPattern: profileUrlPattern,
   });
 
   return (

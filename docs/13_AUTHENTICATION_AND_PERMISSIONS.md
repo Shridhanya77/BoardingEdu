@@ -50,6 +50,7 @@ The frontend stores and refreshes tokens through its configured tokens provider.
 | Own enquiries/applications | — | Own | — | All | All |
 | Own-school enquiries | — | — | Own school | All | All |
 | Own-school profile changes | — | — | Propose/manage approved fields | View operational records | Approve/reject |
+| Claim an existing school | — | Submit own claim; see own status/documents | Submit own claim; see own status/documents | — | Review, approve, reject, request documents, revoke ownership |
 | School facilities/grades/photos/fees | — | — | Own verified school | Direct/all in Django Admin | Direct/all |
 | Public catalogue master data | — | — | Read | CRUD through Django/API according to view | CRUD |
 | Reviews | Read published | Create, own manage | Own-school scope where exposed | View only | Approve/reject |
@@ -92,6 +93,8 @@ Object-level permissions prevent cross-parent, cross-child, cross-school, and cr
 - Django security middleware and security headers.
 - Scoped engagement, registration, review, enquiry, newsletter, and counselling throttles.
 - Parent, school, and enquiry object checks.
+- School claim endpoints are scoped to the authenticated applicant; claim files are downloadable only by that applicant or a Super Admin. Only Super Admin can approve/reject claims or revoke ownership.
+- Claim approval adds the user to the existing school's admin profile; revocation disables that user's school access. OTP verifies a contact channel but does not confer ownership.
 - Blog HTML sanitization.
 - Private application and profile storage.
 - Razorpay and Resend webhook signatures.

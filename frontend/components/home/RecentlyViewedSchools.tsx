@@ -14,6 +14,7 @@ import {
 import { useAuth } from "@/lib/auth";
 import { readRecentSchoolIds, saveRecentSchoolIds } from "@/lib/recent-schools";
 import { schoolProfilePathFromSlugs } from "@/lib/seo-slugs";
+import { useSchoolDetailUrlPattern } from "@/lib/listing-slug-context";
 
 type RecentSchoolCard = {
   id: string;
@@ -66,6 +67,7 @@ function parentSchoolCard(school: ParentRecentSchool): RecentSchoolCard {
 }
 
 export default function RecentlyViewedSchools() {
+  const profileUrlPattern = useSchoolDetailUrlPattern();
   const { status, user } = useAuth();
   const isParent = status === "authenticated" && user?.role === "PARENT";
   const [items, setItems] = useState<RecentSchoolCard[]>([]);
@@ -194,6 +196,7 @@ export default function RecentlyViewedSchools() {
               schoolSlug: school.slug,
               schoolName: school.schoolName,
               schoolTypes: school.schoolTypes,
+              urlPattern: profileUrlPattern,
             });
             return (
               <article className="recent-school-card" key={school.id}>

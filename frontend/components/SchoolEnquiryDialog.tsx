@@ -31,6 +31,7 @@ import { isValidEmailAddress, normalizePhoneNumber } from "@/lib/contact-validat
 import CountryPhoneInput from "@/components/forms/CountryPhoneInput";
 import { useAuth } from "@/lib/auth";
 import { schoolEnquiryPath, schoolListPath } from "@/lib/school-urls";
+import { useSchoolDetailUrlPattern } from "@/lib/listing-slug-context";
 import TurnstileWidget from "@/components/TurnstileWidget";
 
 type EnquiryContextValue = { open: () => void };
@@ -80,6 +81,7 @@ export default function SchoolEnquiryProvider({
 }) {
   const pathname = usePathname();
   const router = useRouter();
+  const profileUrlPattern = useSchoolDetailUrlPattern();
   const schoolPathFields = {
     country_slug: school.country_detail.slug,
     state_slug: school.state_detail.slug,
@@ -88,8 +90,8 @@ export default function SchoolEnquiryProvider({
     slug: school.slug,
     school_types_detail: school.school_types_detail,
   };
-  const enquiryPath = schoolEnquiryPath(schoolPathFields);
-  const profilePath = schoolListPath(schoolPathFields);
+  const enquiryPath = schoolEnquiryPath(schoolPathFields, profileUrlPattern);
+  const profilePath = schoolListPath(schoolPathFields, profileUrlPattern);
   const [isOpen, setIsOpen] = useState(initialOpen);
   const open = useCallback(() => {
     setIsOpen(true);

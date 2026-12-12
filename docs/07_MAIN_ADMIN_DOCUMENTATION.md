@@ -47,11 +47,13 @@ There is no Next.js screen for creating users, boards, or cities. That work is D
 | Inlines on school | Facilities, grades, photos, videos | Direct staff edit, plus approval mixin for school-admin submissions |
 | `SchoolVerificationEventAdmin` | `SchoolVerificationEvent` | History of verification changes |
 | Profile and content change admins | `SchoolProfileChange`, `SchoolContentChange` | Approve, reject, or leave pending |
+| `SchoolClaimRequestAdmin` | `SchoolClaimRequest` | Review claim evidence and history; approve, reject, request documents, or add internal notes |
+| `SchoolOwnershipAdmin` | `SchoolOwnership` | Inspect active/revoked ownership and revoke access with an audited reason |
 | `FeaturedPromotionAdmin` | `FeaturedPromotion` | Featured or sponsored placement, priority, dates |
 | `SchoolEngagementAdmin` | `SchoolEngagement` | Raw events. Hashes, not raw visitor ids |
 | `SchoolPopularityAdmin` | `SchoolPopularity` | Calculated scores |
 | `SchoolEngagementWeightAdmin`, `SchoolPopularityConfigAdmin` | Weights and config | Scoring settings |
-| `SchoolViewCountBaselineAdmin`, `SchoolViewCountAuditAdmin`, `SchoolCountDisplayAuditAdmin` | Historical and display counts | Bulk set view baselines; inspect immutable baseline and display-count audit history |
+| `SchoolViewCountBaselineAdmin`, `SchoolViewCountAuditAdmin`, `SchoolCountDisplayAuditAdmin` | Historical and display counts | Bulk set view baselines; inspect immutable baseline and display-count audit history. The live view audit groups events by school and opens a paginated timestamp history per school |
 | `AcademicYearAdmin`, `FeeTermAdmin`, `FeeStructureAdmin`, `FeeItemAdmin` | Fees | Master data and per-school fees |
 | `ChildAdmin`, `AdmissionEnquiryAdmin` | Admissions | Children and the CRM pipeline |
 | `CounsellingRequestAdmin` | `CounsellingRequest` | Counselling queue |
@@ -66,6 +68,10 @@ There is no Next.js screen for creating users, boards, or cities. That work is D
 `AssignedSchoolAdminMixin` limits a school-admin Django user to their own school’s rows when they are allowed into admin. Platform staff are not limited to one school.
 
 Super Admins can bulk set historical view baselines from the baseline changelist. Schools can be selected directly or filtered by school type, board, state, city, and gender; filters combine together, and selecting all includes every matching school record. A bulk update can use one shared count or an individual count per school, and the CSV import remains available. Updates replace the existing baseline and require a correction reason and supporting documentation; each school update is audited.
+
+The **School view count audit** shows one summary row per school, with accepted unique views, latest view time, actual views including baseline, and a link to that school's timestamp history. History is paginated, shows no visitor identity, and records are deduplicated per visitor, school, and UTC day. The summary refreshes automatically every 10 seconds.
+
+The Super Admin dashboard's **School Management → School Claim Requests** link opens the protected claim queue. Review the application, contact verification, private supporting documents, and claim history before deciding. Approval requires a verified official email, an authorization document, and no competing unresolved request. Claiming associates an administrator to the existing school; it does not create a school or activate a subscription. Ownership revocation is available from the ownership record and requires a reason.
 
 The **Popularity & Engagement Management** section shows actual and displayed review/view counts and ratings side by side and links to each school record. Counts refresh automatically every 30 seconds while the dashboard is open. Only Super Admins can change the admin-managed display values. Each change requires a reason and supporting documentation and is recorded in `SchoolCountDisplayAudit`; the latest editor and timestamp are shown on the school record. Actual approved reviews, actual average ratings, and tracked views plus historical baselines remain separate and unchanged. A manual rating is limited to 0–5 with one decimal place and is labeled **Admin-managed display rating** wherever a rating is shown. Ratings are intentionally omitted from school listing cards and the school detail Quick info panel; the display override does not change genuine review records, rating distributions, review-based popularity scores, or structured review data. Disabling the override returns rating displays to the approved-review average. No college records or college detail/listing APIs currently exist; these controls apply to the existing `School` model.
 

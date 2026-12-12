@@ -39,6 +39,7 @@ import { useDashboardData } from "@/components/dashboard/DashboardShell";
 import { usePreservedSidebarScroll } from "@/lib/use-preserved-sidebar-scroll";
 import { useToast } from "@/components/ui/Toast";
 import { schoolProfilePathFromSlugs, toSeoSlug } from "@/lib/seo-slugs";
+import { useSchoolDetailUrlPattern } from "@/lib/listing-slug-context";
 import { gradeSelectOptions, gradeSelectionIds } from "@/lib/grade-labels";
 import {
   FEE_STREAMS,
@@ -145,6 +146,7 @@ function statusLabel(status: string) {
 }
 
 export default function SchoolAdminConsole() {
+  const profileUrlPattern = useSchoolDetailUrlPattern();
   const { status, user, logout } = useAuth();
   const { data, loading, error, reload } = useDashboardData(dashboards.school);
   const pathname = usePathname();
@@ -234,6 +236,7 @@ export default function SchoolAdminConsole() {
         schoolSlug: school.slug,
         schoolName: school.school_name,
         schoolTypes: school.school_types_detail,
+        urlPattern: profileUrlPattern,
       }), SITE_URL).toString()
     : SITE_URL;
 

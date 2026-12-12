@@ -20,7 +20,10 @@ import {
   SEARCH_HISTORY_UPDATED_EVENT,
 } from "@/lib/search-palette";
 import { trackSearchEvent } from "@/lib/search-analytics";
-import { useListingSlugConfig } from "@/lib/listing-slug-context";
+import {
+  useListingSlugConfig,
+  useSchoolDetailUrlPattern,
+} from "@/lib/listing-slug-context";
 import SearchCommandPalette from "./SearchCommandPalette";
 
 const RECENT_SEARCHES_KEY = "boardingeu:recent-searches";
@@ -41,6 +44,7 @@ function readRecentSearches(): string[] {
 export default function GlobalSearchPalette() {
   const router = useRouter();
   const listingSlugs = useListingSlugConfig();
+  const profileUrlPattern = useSchoolDetailUrlPattern();
   const [boards, setBoards] = useState<BoardListItem[]>([]);
   const [schoolTypes, setSchoolTypes] = useState<SchoolTypeListItem[]>([]);
   const [recentSearches, setRecentSearches] = useState<string[]>([]);
@@ -132,7 +136,7 @@ export default function GlobalSearchPalette() {
         (item) => toSeoSlug(item.school_name) === normalizedQuery || toSeoSlug(item.slug) === normalizedQuery,
       );
       if (exactSchool) {
-        router.push(schoolListPath(exactSchool));
+        router.push(schoolListPath(exactSchool, profileUrlPattern));
         return;
       }
     } catch {

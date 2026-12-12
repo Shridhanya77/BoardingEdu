@@ -474,7 +474,8 @@ function SchoolCard({
     .join(", ");
   const fee = listingFeeLabel(school.annual_fee);
 
-  const href = schoolHref(school, schoolDetailUrlPattern(websiteConfig));
+  const profileUrlPattern = schoolDetailUrlPattern(websiteConfig);
+  const href = schoolHref(school, profileUrlPattern);
   const coverImage = schoolCoverImageUrl(school);
   const logoImage = publicSchoolImageUrl(school.school_logo_url || "");
   const initials = (school.short_name || school.school_name).slice(0, 2).toUpperCase();
@@ -643,7 +644,7 @@ function SchoolCard({
 
         <div className="school-card__footer">
           <div className="school-card__actions">
-            <Link className="school-card__enquire" href={schoolEnquiryPath(school)}>
+            <Link className="school-card__enquire" href={schoolEnquiryPath(school, profileUrlPattern)}>
               <MessageSquare size={15} aria-hidden />
               {cmsText(websiteConfig, "listing.card.enquire", "Enquire")}
             </Link>

@@ -6,6 +6,7 @@ import type * as LeafletNS from "leaflet";
 import { schools as schoolApi, type SchoolListItem } from "@/lib/api";
 import { schoolProfilePathFromSlugs, schoolTypeCategory } from "@/lib/seo-slugs";
 import { publicSchoolImageUrl } from "@/lib/school-media";
+import { useSchoolDetailUrlPattern } from "@/lib/listing-slug-context";
 
 import "leaflet/dist/leaflet.css";
 import "leaflet.markercluster/dist/MarkerCluster.css";
@@ -50,7 +51,7 @@ function schoolCoordinates(school: SchoolListItem): [number, number] | null {
   return [lat, lng];
 }
 
-function schoolPath(school: SchoolListItem): string {
+function schoolPath(school: SchoolListItem, urlPattern: string): string {
   return schoolProfilePathFromSlugs({
     countrySlug: school.country_slug,
     stateSlug: school.state_slug,
@@ -59,10 +60,11 @@ function schoolPath(school: SchoolListItem): string {
     schoolSlug: school.slug,
     schoolName: school.school_name,
     schoolTypes: school.school_types_detail,
+    urlPattern,
   });
 }
 
-function popupHtml(school: SchoolListItem): string {
+function popupHtml(school: SchoolListItem, urlPattern: string): string {
   const image = publicSchoolImageUrl(school.school_image_url);
   const place = [school.location_name, school.city_name, school.state_name].filter(Boolean).join(", ");
   const boards = school.boards_detail.map((board) => board.board_name).join(", ");
@@ -73,7 +75,7 @@ function popupHtml(school: SchoolListItem): string {
         <strong>${escapeHtml(school.school_name)}</strong>
         ${place ? `<span class="school-map-popup__place">${escapeHtml(place)}</span>` : ""}
         ${boards ? `<span class="school-map-popup__meta">${escapeHtml(boards)}</span>` : ""}
-        <a class="school-map-popup__link" href="${escapeHtml(schoolPath(school))}">View school</a>
+        <a class="school-map-popup__link" href="${escapeHtml(schoolPath(school, urlPattern))}">View school</a>
       </div>
     </article>`;
 }
@@ -85,6 +87,7 @@ function trackSchoolListingClick(schoolId: string) {
 }
 
 export default function SchoolMap({ schools }: { schools: SchoolListItem[] }) {
+  const profileUrlPattern = useSchoolDetailUrlPattern();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const leafletRef = useRef<typeof LeafletNS | null>(null);
   const mapRef = useRef<LeafletNS.Map | null>(null);
@@ -177,7 +180,7 @@ export default function SchoolMap({ schools }: { schools: SchoolListItem[] }) {
       const latlng = coordinates;
       bounds.extend(latlng);
       const marker = L.marker(latlng, { icon, title: school.school_name, keyboard: true });
-      marker.bindPopup(popupHtml(school), { minWidth: 200, maxWidth: 260, closeButton: true });
+      marker.bindPopup(popupHtml(school, profileUrlPattern), { minWidth: 200, maxWidth: 260, closeButton: true });
       marker.on("popupopen", () => {
         const link = marker.getPopup()?.getElement()?.querySelector<HTMLAnchorElement>(
           ".school-map-popup__link",
@@ -190,7 +193,7 @@ export default function SchoolMap({ schools }: { schools: SchoolListItem[] }) {
     });
 
     map.fitBounds(bounds, { padding: [40, 40], maxZoom: 13 });
-  }, [schools, ready]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [schools, ready, profileUrlPattern]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const missing = schools.length - located.length;
 
@@ -224,7 +227,7 @@ export default function SchoolMap({ schools }: { schools: SchoolListItem[] }) {
                 {group.schools.map((school) => (
                   <li key={school.school_id}>
                     <Link
-                      href={schoolPath(school)}
+                      href={schoolPath(school, profileUrlPattern)}
                       onClick={() => {
                         trackSchoolListingClick(school.school_id);
                       }}

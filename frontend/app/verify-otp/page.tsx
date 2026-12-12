@@ -5,12 +5,14 @@ import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { apiErrorMessage, auth } from "@/lib/api";
 import { dashboardPathForRole, useAuth } from "@/lib/auth";
+import { safeReturnPath } from "@/lib/safe-return-path";
 
 function OtpVerification() {
   const params = useSearchParams();
   const router = useRouter();
   const { reloadMe } = useAuth();
   const purpose = params.get("purpose") === "register" ? "register" : "login";
+  const redirectTo = safeReturnPath(params.get("next"));
   const [email, setEmail] = useState(params.get("email") || "");
   const [otp, setOtp] = useState("");
   const [message, setMessage] = useState<string | null>(null);
@@ -41,7 +43,7 @@ function OtpVerification() {
       }
       window.localStorage.setItem("boardingedu.tokens", JSON.stringify({ access: result.access, refresh: result.refresh }));
       const me = await reloadMe();
-      router.push(dashboardPathForRole(me?.role));
+      router.push(redirectTo || dashboardPathForRole(me?.role));
     } catch (reason) {
       setMessage(apiErrorMessage(reason));
     } finally {
@@ -90,7 +92,17 @@ function OtpVerification() {
           </button>
         )}
         {message && <p role="status">{message}</p>}
-        <p><Link href="/login">Back to sign in</Link></p>
+        <p>
+          <Link
+            href={
+              redirectTo
+                ? `/login/?next=${encodeURIComponent(redirectTo)}`
+                : "/login"
+            }
+          >
+            Back to sign in
+          </Link>
+        </p>
       </section>
     </main>
   );
