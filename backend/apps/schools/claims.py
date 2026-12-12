@@ -49,8 +49,10 @@ def _is_super_admin(user):
 
 
 def create_claim(*, school, applicant, validated_data):
-    if applicant.role not in {User.ROLE_PARENT, User.ROLE_SCHOOL_ADMIN}:
-        raise ValidationError({"detail": "Only parent or school administrator accounts can submit a claim."})
+    if applicant.role not in {User.ROLE_SCHOOL_CLAIMANT, User.ROLE_SCHOOL_ADMIN}:
+        raise ValidationError({"detail": "Use a school claim applicant or existing school administrator account."})
+    if not applicant.is_email_verified:
+        raise ValidationError({"detail": "Verify your account email before submitting a school claim."})
     if not school.status:
         raise ValidationError({"detail": "This school is not currently eligible for a claim."})
     try:
@@ -93,6 +95,33 @@ def create_claim(*, school, applicant, validated_data):
                 new_status=claim.status,
                 note="Claim application submitted.",
             )
+            if (
+                applicant.is_email_verified
+                and applicant.email.casefold() == claim.official_email.casefold()
+            ):
+                verified_at = timezone.now()
+                SchoolClaimVerification.objects.create(
+                    claim=claim,
+                    method=SchoolClaimVerification.METHOD_EMAIL,
+                    target=claim.official_email,
+                    status=SchoolClaimVerification.STATUS_VERIFIED,
+                    verified_by=applicant,
+                    verified_at=verified_at,
+                )
+                SchoolClaimAuditEvent.objects.create(
+                    claim=claim,
+                    actor=applicant,
+                    action="EMAIL_VERIFIED",
+                    previous_status=claim.status,
+                    new_status=claim.status,
+                    note="Applicant email was verified through account registration.",
+                )
+                transaction.on_commit(
+                    lambda: _notify_email_verified(
+                        claim,
+                        SchoolClaimVerification.METHOD_EMAIL,
+                    )
+                )
             if has_conflict:
                 SchoolClaimAuditEvent.objects.create(
                     claim=claim,
@@ -376,9 +405,14 @@ def _approve_claim(claim, school, actor, note):
             raise ClaimConflict(
                 "This account is already assigned to a different school. Use a separate representative account."
             )
-        if claim.applicant.role not in {User.ROLE_PARENT, User.ROLE_SCHOOL_ADMIN}:
+        if claim.applicant.role not in {
+            User.ROLE_PARENT,
+            User.ROLE_SCHOOL_CLAIMANT,
+            User.ROLE_SCHOOL_ADMIN,
+        }:
             raise ClaimConflict("This account cannot be assigned a school administrator role.")
-        if claim.applicant.role == User.ROLE_PARENT:
+        role_before_approval = claim.applicant.role
+        if claim.applicant.role in {User.ROLE_PARENT, User.ROLE_SCHOOL_CLAIMANT}:
             claim.applicant.role = User.ROLE_SCHOOL_ADMIN
             claim.applicant.save(update_fields=["role", "updated_at"])
         SchoolAdminProfile.objects.update_or_create(
@@ -395,6 +429,7 @@ def _approve_claim(claim, school, actor, note):
             user=claim.applicant,
             defaults={
                 "designation": claim.get_designation_display(),
+                "role_before_approval": role_before_approval,
                 "status": SchoolOwnership.STATUS_ACTIVE,
                 "approval_source": "CLAIM",
                 "approved_by": actor,
@@ -480,7 +515,11 @@ def revoke_ownership(*, ownership_id, actor, note):
         if profile:
             profile.delete()
         if ownership.user.role == User.ROLE_SCHOOL_ADMIN:
-            ownership.user.role = User.ROLE_PARENT
+            ownership.user.role = (
+                ownership.role_before_approval
+                if ownership.approval_source == "CLAIM"
+                else User.ROLE_PARENT
+            )
             ownership.user.save(update_fields=["role", "updated_at"])
         event = SchoolClaimAuditEvent.objects.filter(
             claim__applicant=ownership.user,

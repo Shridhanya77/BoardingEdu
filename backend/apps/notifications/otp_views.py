@@ -1,5 +1,6 @@
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db import transaction
 from django.utils import timezone
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
@@ -62,9 +63,41 @@ class OtpVerifyView(APIView):
         except OtpError as exc:
             return _error(exc)
         if purpose == "register":
-            user.is_email_verified = True
-            user.email_verified_at = timezone.now()
-            user.save(update_fields=["is_email_verified", "email_verified_at"])
+            with transaction.atomic():
+                user.is_email_verified = True
+                user.email_verified_at = timezone.now()
+                user.save(update_fields=["is_email_verified", "email_verified_at"])
+                if user.role == User.ROLE_SCHOOL_CLAIMANT:
+                    from apps.schools.models import (
+                        SchoolClaimAuditEvent,
+                        SchoolClaimRequest,
+                        SchoolClaimVerification,
+                    )
+
+                    verified_at = timezone.now()
+                    for claim in SchoolClaimRequest.objects.select_for_update().filter(
+                        applicant=user,
+                        official_email__iexact=user.email,
+                    ):
+                        SchoolClaimVerification.objects.update_or_create(
+                            claim=claim,
+                            method=SchoolClaimVerification.METHOD_EMAIL,
+                            defaults={
+                                "target": user.email,
+                                "status": SchoolClaimVerification.STATUS_VERIFIED,
+                                "code_digest": "",
+                                "verified_by": user,
+                                "verified_at": verified_at,
+                            },
+                        )
+                        SchoolClaimAuditEvent.objects.create(
+                            claim=claim,
+                            actor=user,
+                            action="EMAIL_VERIFIED",
+                            previous_status=claim.status,
+                            new_status=claim.status,
+                            note="Applicant email verified during account registration.",
+                        )
             if user.role == User.ROLE_SCHOOL_ADMIN:
                 from apps.users.school_admin_scope import school_admin_is_approved
 
@@ -98,7 +131,7 @@ class OtpResendView(APIView):
         purpose = request.data.get("purpose") or ""
         user = _user_for_email(request.data.get("email") or "")
         if user is None or user.role not in OTP_ROLES or purpose not in {"register", "login", "password_reset"}:
-            return Response({"detail": "No parent or school admin account uses that email."}, status=400)
+            return Response({"detail": "No eligible account uses that email."}, status=400)
         if purpose == "login" and user.role == User.ROLE_SCHOOL_ADMIN:
             from apps.users.school_admin_scope import school_admin_is_approved
 

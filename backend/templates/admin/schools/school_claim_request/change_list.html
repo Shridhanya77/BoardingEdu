@@ -1,0 +1,39 @@
+{% extends "admin/change_list.html" %}
+{% load i18n %}
+
+{% block content %}
+  {% if claim_queue_counts %}
+    <section class="school-claim-queue" aria-label="{% translate 'Claim request overview' %}">
+      <header class="school-claim-queue__intro">
+        <div>
+          <p class="school-claim-queue__eyebrow">{% translate "SCHOOL MANAGEMENT" %}</p>
+          <h2>{% translate "Review and verify claims" %}</h2>
+          <p>{% translate "Review representative details, verification checks, and supporting documents before making an ownership decision." %}</p>
+        </div>
+      </header>
+      <nav class="school-claim-queue__stats" aria-label="{% translate 'Filter claim requests by status' %}">
+        <a class="school-claim-queue__stat{% if not request.GET.status__exact %} is-active{% endif %}" href="{{ request.path }}">
+          <span>{% translate "All requests" %}</span>
+          <strong>{{ claim_queue_counts.total }}</strong>
+        </a>
+        <a class="school-claim-queue__stat school-claim-queue__stat--pending{% if request.GET.status__exact == 'PENDING' %} is-active{% endif %}" href="?status__exact=PENDING">
+          <span>{% translate "Pending review" %}</span>
+          <strong>{{ claim_queue_counts.pending }}</strong>
+        </a>
+        <a class="school-claim-queue__stat school-claim-queue__stat--info{% if request.GET.status__exact == 'NEEDS_INFO' %} is-active{% endif %}" href="?status__exact=NEEDS_INFO">
+          <span>{% translate "More information needed" %}</span>
+          <strong>{{ claim_queue_counts.needs_info }}</strong>
+        </a>
+        <a class="school-claim-queue__stat school-claim-queue__stat--approved{% if request.GET.status__exact == 'APPROVED' %} is-active{% endif %}" href="?status__exact=APPROVED">
+          <span>{% translate "Approved" %}</span>
+          <strong>{{ claim_queue_counts.approved }}</strong>
+        </a>
+        <a class="school-claim-queue__stat school-claim-queue__stat--rejected{% if request.GET.status__exact == 'REJECTED' %} is-active{% endif %}" href="?status__exact=REJECTED">
+          <span>{% translate "Not approved" %}</span>
+          <strong>{{ claim_queue_counts.rejected }}</strong>
+        </a>
+      </nav>
+    </section>
+  {% endif %}
+  {{ block.super }}
+{% endblock %}

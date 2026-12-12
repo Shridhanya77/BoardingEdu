@@ -21,7 +21,11 @@ const CLAIM_STATUS_LABELS: Record<SchoolClaimStatus["status"], string> = {
 export default function SchoolClaimsPage() {
   const router = useRouter();
   const { status, user } = useAuth();
-  const dashboardHome = user?.role === "SCHOOL_ADMIN" ? "/dashboard/school/" : "/dashboard/parent/";
+  const dashboardHome = user?.role === "SCHOOL_ADMIN"
+    ? "/dashboard/school/"
+    : user?.role === "SCHOOL_CLAIMANT"
+      ? "/"
+      : "/dashboard/parent/";
   const [claims, setClaims] = useState<SchoolClaimStatus[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");

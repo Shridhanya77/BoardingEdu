@@ -73,8 +73,9 @@ Claiming an existing listing does not create a `School` or activate a subscripti
 
 | Method | Path | Access | Purpose |
 | --- | --- | --- | --- |
-| GET | `/api/schools/claims/schools/{school_id}/availability/` | Public | Check whether a listing already has an active owner/admin assignment |
-| POST | `/api/schools/claims/schools/{school_id}/` | Authenticated parent or school admin | Submit a claim for that existing school using multipart form data; requires an authorization document |
+| GET | `/api/schools/claims/schools/{school_id}/availability/` | Public | Return `UNCLAIMED`, `PENDING`, `ADDITIONAL_INFORMATION_REQUIRED`, or `VERIFIED` without exposing applicant details |
+| POST | `/api/schools/claims/schools/{school_id}/register/` | Public, throttled | Create a claim-only account using the shared user/auth system and send account email-verification OTP; does not create a claim or school |
+| POST | `/api/schools/claims/schools/{school_id}/` | Authenticated, email-verified claim applicant or school admin | Submit an application for that existing school; requires an authorization document |
 | GET | `/api/schools/claims/mine/` | Authenticated | List the caller's claim status, verification state, submitted document metadata, and public history |
 | POST | `/api/schools/claims/{claim_id}/verification/email/request/` | Claim applicant | Send an email OTP to the submitted official email |
 | POST | `/api/schools/claims/{claim_id}/verification/mobile/request/` | Claim applicant; configured SMS provider | Optionally send an SMS OTP |
@@ -84,7 +85,7 @@ Claiming an existing listing does not create a `School` or activate a subscripti
 | POST | `/api/schools/claims/{claim_id}/review/` | Super Admin | Approve, reject, request documents, or add an internal note |
 | POST | `/api/schools/claims/ownership/{ownership_id}/revoke/` | Super Admin | Revoke an active school ownership assignment |
 
-Claim submission fields are `applicant_name`, `designation`, `official_email`, `mobile_number`, `relationship`, optional `explanation`, required `authorization_document`, and optional `affiliation_document`. The school ID comes from the route, not a client-submitted school field. Review requests use JSON `{ "action": "APPROVE|REJECT|REQUEST_DOCUMENTS|INTERNAL_NOTE", "note": "..." }`; all review actions require a note.
+The public registration form collects `username`, `password`, `password_confirm`, `applicant_name`, `official_email`, and `mobile_number`, plus the configured Turnstile token. It creates a `SCHOOL_CLAIMANT` account, not a parent or school listing, and returns the applicant to the selected school claim route after the shared email OTP is verified. The authenticated application then collects `designation`, `relationship`, optional `explanation`, required `authorization_document`, and optional `affiliation_document`. The school ID comes from the route, not a client-submitted school field. Claim applicants cannot use parent or school-admin APIs before approval. Review requests use JSON `{ "action": "APPROVE|REJECT|REQUEST_DOCUMENTS|INTERNAL_NOTE", "note": "..." }`; all review actions require a note.
 
 Email OTPs expire after 10 minutes and allow at most five attempts; a 60-second resend cooldown and scoped API throttling apply. OTP or a matching email domain alone never grants ownership. Approval requires verified official email, an authorization document, and no other unresolved claim for that school. The ownership record, school-admin role/profile association, decision, and audit event are committed together. Existing school data and subscriptions are unchanged.
 

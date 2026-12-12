@@ -914,6 +914,7 @@ class SchoolOwnership(models.Model):
         related_name="school_ownership_records",
     )
     designation = models.CharField(max_length=40)
+    role_before_approval = models.CharField(max_length=20, default="PARENT")
     status = models.CharField(max_length=10, choices=STATUS_CHOICES, default=STATUS_ACTIVE)
     approval_source = models.CharField(max_length=12, default="CLAIM")
     approved_by = models.ForeignKey(

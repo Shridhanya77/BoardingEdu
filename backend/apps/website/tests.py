@@ -290,6 +290,52 @@ class WebsiteControlCenterTests(TestCase):
             "Explore {popular_count} {category} near {place}",
         )
 
+    def test_school_claim_copy_is_available_and_editable_in_public_config(self):
+        from .models import ManagedText
+
+        heading = ManagedText.objects.get(key="profile.claim.heading")
+        description = ManagedText.objects.get(key="profile.claim.description")
+        button_background = ManagedText.objects.get(
+            key="profile.claim.color.button_bg",
+        )
+        self.assertIn("authorized representative", heading.default_value)
+        self.assertIn("parent enquiries", description.default_value)
+        self.assertEqual(button_background.field_type, "COLOR")
+
+        self.client.force_authenticate(self.super_admin)
+        update = self.client.patch(
+            f"/api/website/texts/{heading.key}/",
+            {"value": "Represent this school?", "status": "PUBLISHED"},
+            format="json",
+        )
+        self.assertEqual(update.status_code, 200)
+        color_update = self.client.patch(
+            f"/api/website/texts/{button_background.key}/",
+            {"value": "#123456", "status": "PUBLISHED"},
+            format="json",
+        )
+        self.assertEqual(color_update.status_code, 200)
+
+        self.client.force_authenticate(user=None)
+        public = self.client.get("/api/website/public/config/")
+        self.assertEqual(public.status_code, 200)
+        match = next(
+            item for item in public.json()["texts"] if item["key"] == heading.key
+        )
+        self.assertEqual(match["value"], "Represent this school?")
+        enabled = next(
+            item
+            for item in public.json()["texts"]
+            if item["key"] == "profile.claim.enabled"
+        )
+        self.assertEqual(enabled["value"], "true")
+        button_background_match = next(
+            item
+            for item in public.json()["texts"]
+            if item["key"] == button_background.key
+        )
+        self.assertEqual(button_background_match["value"], "#123456")
+
     def test_disabled_homepage_section_is_hidden_publicly(self):
         section = PageSection.objects.get(page__slug="home", section_type="FEATURED")
         section.enabled = False

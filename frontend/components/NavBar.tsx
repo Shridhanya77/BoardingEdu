@@ -85,6 +85,12 @@ function headerLinks(role: UserRole | null, pathname: string): HeaderLink[] {
       { href: "/dashboard/school/", label: "School dashboard", active: pathname.startsWith("/dashboard/school") },
     ];
   }
+  if (role === "SCHOOL_CLAIMANT") {
+    return [
+      ...shared,
+      { href: "/dashboard/school-claims/", label: "School claim status", active: pathname.startsWith("/dashboard/school-claims") },
+    ];
+  }
   return [
     ...shared,
     { href: "/dashboard/staff-admin/", label: "Staff dashboard", active: pathname.startsWith("/dashboard/staff-admin") },

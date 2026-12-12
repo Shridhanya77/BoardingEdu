@@ -145,9 +145,16 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   }
 
   const operation = (async () => {
+    const headers = new Headers(init.headers);
+    if (
+      !(typeof FormData !== "undefined" && init.body instanceof FormData) &&
+      !headers.has("Content-Type")
+    ) {
+      headers.set("Content-Type", "application/json");
+    }
     const fetchInit: RequestInit = {
       ...init,
-      headers: { ...defaultHeaders, ...init.headers },
+      headers,
     };
     if (init.cache === undefined && init.next?.revalidate === undefined) {
       fetchInit.cache = "no-store";
@@ -285,7 +292,7 @@ export const auth = {
 };
 
 // ---------- Users (registration) ----------
-export type UserRole = "PARENT" | "SCHOOL_ADMIN" | "STAFF_ADMIN" | "SUPER_ADMIN";
+export type UserRole = "PARENT" | "SCHOOL_CLAIMANT" | "SCHOOL_ADMIN" | "STAFF_ADMIN" | "SUPER_ADMIN";
 export type UserDetail = {
   id: number;
   username: string;
@@ -835,13 +842,28 @@ export type SchoolClaimStatus = {
 
 export const schoolClaims = {
   availability: (schoolId: string) =>
-    request<{ school_id: string; is_claimed: boolean }>(
+    request<{
+      school_id: string;
+      is_claimed: boolean;
+      claim_status: "UNCLAIMED" | "PENDING" | "ADDITIONAL_INFORMATION_REQUIRED" | "VERIFIED";
+    }>(
       `/schools/claims/schools/${encodeURIComponent(schoolId)}/availability/`,
       { cache: "no-store" },
     ),
   create: (schoolId: string, payload: FormData) =>
     authRequest<SchoolClaimStatus>(
       `/schools/claims/schools/${encodeURIComponent(schoolId)}/`,
+      { method: "POST", body: payload },
+    ),
+  register: (schoolId: string, payload: FormData) =>
+    request<{
+      detail: string;
+      otp_required: true;
+      purpose: "register";
+      email: string;
+      school_id: string;
+    }>(
+      `/schools/claims/schools/${encodeURIComponent(schoolId)}/register/`,
       { method: "POST", body: payload },
     ),
   mine: () => authRequest<SchoolClaimStatus[]>("/schools/claims/mine/"),

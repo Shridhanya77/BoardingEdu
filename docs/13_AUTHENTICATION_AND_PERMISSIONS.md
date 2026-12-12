@@ -7,6 +7,7 @@ The canonical application role is `User.role`:
 | Role | Intended access |
 | --- | --- |
 | `PARENT` | Own profile, children, shortlists, searches, enquiries, reviews, and applications |
+| `SCHOOL_CLAIMANT` | Own school-claim requests and private supporting documents only; promoted to `SCHOOL_ADMIN` after Super Admin approval |
 | `SCHOOL_ADMIN` | One school after verification, subject to approval rules |
 | `STAFF_ADMIN` | Platform queues, CRM, moderation, and assigned operational work |
 | `SUPER_ADMIN` | Highest application role and all staff-level operations |
@@ -37,26 +38,27 @@ The frontend stores and refreshes tokens through its configured tokens provider.
 | Create guest enquiry/counselling lead | Allowed, throttled |
 | Subscribe to blogs | Allowed, throttled |
 | Create parent account | OTP/registration flow |
+| Create claim applicant account and submit a school claim | Allowed, throttled |
 | Read another user’s data | No |
 | Record engagement | Allowed with visitor/session dedupe |
 
 ## Role matrix
 
-| Area | Visitor | Parent | School Admin | Staff Admin | Super Admin |
-| --- | --- | --- | --- | --- | --- |
-| Public pages and active schools | Read | Read | Read | Read | Read |
-| Own parent profile/children | — | CRUD own | — | Read/bypass in profiles | Read/bypass |
-| Own shortlists/saved searches | — | CRUD own | — | Limited by endpoint | Limited by endpoint |
-| Own enquiries/applications | — | Own | — | All | All |
-| Own-school enquiries | — | — | Own school | All | All |
-| Own-school profile changes | — | — | Propose/manage approved fields | View operational records | Approve/reject |
-| Claim an existing school | — | Submit own claim; see own status/documents | Submit own claim; see own status/documents | — | Review, approve, reject, request documents, revoke ownership |
-| School facilities/grades/photos/fees | — | — | Own verified school | Direct/all in Django Admin | Direct/all |
-| Public catalogue master data | — | — | Read | CRUD through Django/API according to view | CRUD |
-| Reviews | Read published | Create, own manage | Own-school scope where exposed | View only | Approve/reject |
-| Verification and promotions | — | — | — | Manage | Manage |
-| User account and role management | — | — | — | API restrictions apply | Full |
-| Django Admin | — | — | Only if Django staff and scoped | Managed operational group; no user/role admin, delete, or review moderation | Superuser: all |
+| Area | Visitor | Parent | Claim applicant | School Admin | Staff Admin | Super Admin |
+| --- | --- | --- | --- | --- | --- | --- |
+| Public pages and active schools | Read | Read | Read | Read | Read | Read |
+| Own parent profile/children | — | CRUD own | — | — | Read/bypass in profiles | Read/bypass |
+| Own shortlists/saved searches | — | CRUD own | — | — | Limited by endpoint | Limited by endpoint |
+| Own enquiries/applications | — | Own | — | — | All | All |
+| Own-school enquiries | — | — | — | Own school | All | All |
+| Own-school profile changes | — | — | — | Propose/manage approved fields | View operational records | Approve/reject |
+| Claim an existing school | Submit claim-only account and application | — | See own status/documents; upload requested documents | Submit own claim; see own status/documents | — | Review, approve, reject, request documents, revoke ownership |
+| School facilities/grades/photos/fees | — | — | — | Own verified school | Direct/all in Django Admin | Direct/all |
+| Public catalogue master data | — | — | — | Read | CRUD through Django/API according to view | CRUD |
+| Reviews | Read published | Create, own manage | — | Own-school scope where exposed | View only | Approve/reject |
+| Verification and promotions | — | — | — | — | Manage | Manage |
+| User account and role management | — | — | — | — | API restrictions apply | Full |
+| Django Admin | — | — | — | Only if Django staff and scoped | Managed operational group; no user/role admin, delete, or review moderation | Superuser: all |
 
 ## Permission classes
 
@@ -72,6 +74,8 @@ Important classes in `backend/apps/users/permissions.py`:
 - `IsOwnSchoolOrHigher`
 - `IsOwnChildOrHigher`
 - `IsOwnEnquiryOrHigher`
+
+School claim applicants do not receive parent, school-admin, staff, Django Admin, or cross-claim permissions. Their authenticated access is scoped to claims where they are the applicant.
 
 Object-level permissions prevent cross-parent, cross-child, cross-school, and cross-enquiry access where they are applied. Django Admin uses `AssignedSchoolAdminMixin` and `CatalogVisibleToSchoolAdminMixin` for additional scoping.
 
@@ -94,6 +98,7 @@ Object-level permissions prevent cross-parent, cross-child, cross-school, and cr
 - Scoped engagement, registration, review, enquiry, newsletter, and counselling throttles.
 - Parent, school, and enquiry object checks.
 - School claim endpoints are scoped to the authenticated applicant; claim files are downloadable only by that applicant or a Super Admin. Only Super Admin can approve/reject claims or revoke ownership.
+- `SCHOOL_CLAIMANT` accounts are created by the dedicated existing-school route using the shared user and OTP systems. After account OTP verification, they submit an application and receive no parent or school-admin permissions before approval.
 - Claim approval adds the user to the existing school's admin profile; revocation disables that user's school access. OTP verifies a contact channel but does not confer ownership.
 - Blog HTML sanitization.
 - Private application and profile storage.

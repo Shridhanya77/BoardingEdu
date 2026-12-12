@@ -10,7 +10,7 @@ from django.urls import reverse
 from rest_framework.test import APIClient
 
 from apps.geography.models import City, Country, State
-from apps.users.models import SchoolAdminProfile, User
+from apps.users.models import ParentProfile, SchoolAdminProfile, User
 
 from .models import (
     School,
@@ -55,14 +55,14 @@ class SchoolClaimApiTests(TestCase):
             username="claim-applicant",
             email="applicant@example.com",
             password="test-password",
-            role=User.ROLE_PARENT,
+            role=User.ROLE_SCHOOL_CLAIMANT,
             is_email_verified=True,
         )
         cls.second_applicant = User.objects.create_user(
             username="claim-applicant-two",
             email="applicant-two@example.com",
             password="test-password",
-            role=User.ROLE_PARENT,
+            role=User.ROLE_SCHOOL_CLAIMANT,
             is_email_verified=True,
         )
         cls.super_admin = User.objects.create_user(
@@ -162,6 +162,45 @@ class SchoolClaimApiTests(TestCase):
         self.assertEqual(result.status_code, 201, result.data)
         self.assertEqual(result.data["school_id"], str(self.school.pk))
 
+    def test_public_availability_reports_pending_additional_info_and_verified_states(self):
+        availability_url = (
+            f"/api/schools/claims/schools/{self.school.pk}/availability/"
+        )
+        self.assertEqual(
+            self.client.get(availability_url).data["claim_status"],
+            "UNCLAIMED",
+        )
+
+        submitted = self.submit_claim()
+        claim = SchoolClaimRequest.objects.get(pk=submitted.data["claim_id"])
+        self.assertEqual(
+            self.client.get(availability_url).data["claim_status"],
+            "PENDING",
+        )
+
+        self.client.force_authenticate(user=self.super_admin)
+        requested = self.client.post(
+            f"/api/schools/claims/{claim.pk}/review/",
+            {"action": "REQUEST_DOCUMENTS", "note": "Please send a current letter."},
+            format="json",
+        )
+        self.assertEqual(requested.status_code, 200)
+        self.assertEqual(
+            self.client.get(availability_url).data["claim_status"],
+            "ADDITIONAL_INFORMATION_REQUIRED",
+        )
+
+        self.add_verified_email(claim)
+        approved = self.client.post(
+            f"/api/schools/claims/{claim.pk}/review/",
+            {"action": "APPROVE", "note": "Authorization reviewed."},
+            format="json",
+        )
+        self.assertEqual(approved.status_code, 200, approved.data)
+        availability = self.client.get(availability_url).data
+        self.assertEqual(availability["claim_status"], "VERIFIED")
+        self.assertTrue(availability["is_claimed"])
+
     def test_claim_upload_rejects_mismatched_content_and_oversize_file(self):
         self.client.force_authenticate(user=self.applicant)
         bad_payload = self.claim_payload()
@@ -176,6 +215,94 @@ class SchoolClaimApiTests(TestCase):
             format="multipart",
         )
         self.assertEqual(response.status_code, 400)
+        self.assertFalse(SchoolClaimRequest.objects.exists())
+
+    def test_dedicated_registration_verifies_account_before_claim_submission(self):
+        payload = {
+            "applicant_name": "Jane Claim Representative",
+            "username": "new-claim-rep",
+            "password": "Sturdy-Claim-Admin-2026!",
+            "password_confirm": "Sturdy-Claim-Admin-2026!",
+            "official_email": "rep@claim-school.example",
+            "mobile_number": "+91 98765 43210",
+        }
+        with (
+            override_settings(OTP_BACKEND="memory"),
+            patch("apps.notifications.otp._send") as send_email,
+            patch("apps.notifications.otp.generate_code", return_value="246810"),
+        ):
+            response = self.client.post(
+                f"/api/schools/claims/schools/{self.school.pk}/register/",
+                payload,
+                format="multipart",
+            )
+            self.assertEqual(response.status_code, 201, response.data)
+            applicant = User.objects.get(username="new-claim-rep")
+            self.assertEqual(applicant.role, User.ROLE_SCHOOL_CLAIMANT)
+            self.assertFalse(applicant.is_email_verified)
+            self.assertFalse(ParentProfile.objects.filter(user=applicant).exists())
+            self.assertFalse(SchoolAdminProfile.objects.filter(user=applicant).exists())
+            self.assertFalse(SchoolClaimRequest.objects.filter(applicant=applicant).exists())
+            self.assertTrue(send_email.called)
+            verified = self.client.post(
+                "/api/auth/otp/verify/",
+                {
+                    "email": applicant.email,
+                    "otp": "246810",
+                    "purpose": "register",
+                },
+                format="json",
+            )
+
+        self.assertEqual(verified.status_code, 200, verified.data)
+        applicant.refresh_from_db()
+        self.assertTrue(applicant.is_email_verified)
+        self.assertEqual(applicant.role, User.ROLE_SCHOOL_CLAIMANT)
+        self.assertFalse(SchoolOwnership.objects.exists())
+        self.client.force_authenticate(user=applicant)
+        self.assertEqual(
+            self.client.get("/api/dashboards/parent/").status_code,
+            403,
+        )
+        self.assertEqual(
+            self.client.get("/api/dashboards/school/").status_code,
+            403,
+        )
+        application = self.claim_payload()
+        application["official_email"] = applicant.email
+        claim_response = self.client.post(
+            f"/api/schools/claims/schools/{self.school.pk}/",
+            application,
+            format="multipart",
+        )
+        self.assertEqual(claim_response.status_code, 201, claim_response.data)
+        claim = SchoolClaimRequest.objects.get(applicant=applicant)
+        self.assertTrue(claim.email_verified)
+        self.assertEqual(claim.school_id, self.school.pk)
+        self.assertFalse(SchoolOwnership.objects.exists())
+
+    def test_parent_account_cannot_submit_school_claim(self):
+        parent = User.objects.create_user(
+            username="claim-parent",
+            email="claim-parent@example.com",
+            password="test-password",
+            role=User.ROLE_PARENT,
+            is_email_verified=True,
+        )
+        response = self.submit_claim(parent)
+        self.assertEqual(response.status_code, 400, response.data)
+        self.assertFalse(SchoolClaimRequest.objects.exists())
+
+    def test_unverified_claimant_cannot_submit_school_claim(self):
+        unverified = User.objects.create_user(
+            username="unverified-claimant",
+            email="unverified@example.com",
+            password="test-password",
+            role=User.ROLE_SCHOOL_CLAIMANT,
+            is_email_verified=False,
+        )
+        response = self.submit_claim(unverified)
+        self.assertEqual(response.status_code, 400, response.data)
         self.assertFalse(SchoolClaimRequest.objects.exists())
 
     def test_duplicate_claim_is_rejected_and_competing_claim_is_flagged(self):
@@ -238,7 +365,7 @@ class SchoolClaimApiTests(TestCase):
             format="json",
         )
         self.assertEqual(response.status_code, 400)
-        self.assertEqual(self.applicant.role, User.ROLE_PARENT)
+        self.assertEqual(self.applicant.role, User.ROLE_SCHOOL_CLAIMANT)
 
         self.add_verified_email(claim)
         response = self.client.post(
@@ -331,7 +458,7 @@ class SchoolClaimApiTests(TestCase):
         )
         self.assertEqual(rejected.status_code, 200)
         self.applicant.refresh_from_db()
-        self.assertEqual(self.applicant.role, User.ROLE_PARENT)
+        self.assertEqual(self.applicant.role, User.ROLE_SCHOOL_CLAIMANT)
         self.assertFalse(SchoolAdminProfile.objects.filter(user=self.applicant).exists())
         self.assertFalse(SchoolOwnership.objects.filter(user=self.applicant).exists())
 
@@ -367,6 +494,15 @@ class SchoolClaimApiTests(TestCase):
         self.client.force_login(self.super_admin)
         queue = self.client.get(reverse("admin:schools_schoolclaimrequest_changelist"))
         self.assertEqual(queue.status_code, 200)
+        self.assertContains(queue, "Review and verify claims")
+        self.assertContains(queue, "Pending review")
+        self.assertContains(queue, "school-claim-status--pending")
+        filtered_queue = self.client.get(
+            reverse("admin:schools_schoolclaimrequest_changelist"),
+            {"status__exact": SchoolClaimRequest.STATUS_PENDING},
+        )
+        self.assertEqual(filtered_queue.status_code, 200)
+        self.assertContains(filtered_queue, "Review application")
         detail = self.client.get(
             reverse("admin:schools_schoolclaimrequest_review", args=[claim_id])
         )
@@ -413,7 +549,7 @@ class SchoolClaimApiTests(TestCase):
         ownership.refresh_from_db()
         self.applicant.refresh_from_db()
         self.assertEqual(ownership.status, SchoolOwnership.STATUS_REVOKED)
-        self.assertEqual(self.applicant.role, User.ROLE_PARENT)
+        self.assertEqual(self.applicant.role, User.ROLE_SCHOOL_CLAIMANT)
         self.assertFalse(SchoolAdminProfile.objects.filter(user=self.applicant).exists())
         self.assertTrue(SchoolOwnershipAuditEvent.objects.filter(action="REVOKED").exists())
 

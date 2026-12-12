@@ -37,6 +37,8 @@ export function dashboardPathForRole(role: UserRole | null | undefined): string 
       return "/dashboard/admin/";
     case "PARENT":
       return "/dashboard/parent/";
+    case "SCHOOL_CLAIMANT":
+      return "/dashboard/school-claims/";
     default:
       return "/";
   }

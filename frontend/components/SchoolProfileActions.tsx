@@ -2,13 +2,15 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { ArrowLeftRight, ArrowRight, Bookmark, Check, Share2, ShieldCheck } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { apiErrorMessage, dashboards, schoolClaims, schoolDetailToListItem, type SchoolDetail } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useSearchExperience } from "@/lib/search-experience";
 import { trackSearchEvent } from "@/lib/search-analytics";
+import { cmsColor, cmsText, useWebsiteConfig } from "@/lib/website-config";
+import CmsText from "@/components/site/CmsText";
 import { useSchoolEnquiry } from "./SchoolEnquiryDialog";
 
 export function SchoolEnquiryButton({
@@ -34,32 +36,7 @@ export default function SchoolProfileActions({ school }: { school: SchoolDetail 
   const [message, setMessage] = useState("");
   const [saved, setSaved] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [claimAvailable, setClaimAvailable] = useState(false);
-  const [claimAvailabilityLoaded, setClaimAvailabilityLoaded] = useState(false);
-  const [claimAvailabilityError, setClaimAvailabilityError] = useState("");
   const compared = comparedSchools.some((item) => item.school_id === school.school_id);
-
-  useEffect(() => {
-    let cancelled = false;
-    schoolClaims.availability(school.school_id)
-      .then(({ is_claimed }) => {
-        if (!cancelled) {
-          setClaimAvailable(!is_claimed);
-          setClaimAvailabilityError("");
-          setClaimAvailabilityLoaded(true);
-        }
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setClaimAvailable(false);
-          setClaimAvailabilityError("Claim options are temporarily unavailable.");
-          setClaimAvailabilityLoaded(true);
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [school.school_id]);
 
   useEffect(() => {
     if (status !== "authenticated" || user?.role !== "PARENT") {
@@ -137,19 +114,6 @@ export default function SchoolProfileActions({ school }: { school: SchoolDetail 
     }
   }
 
-  function startSchoolClaim() {
-    const claimPath = `/claim-school/${encodeURIComponent(school.school_id)}/`;
-    if (status !== "authenticated") {
-      router.push(`/login/?next=${encodeURIComponent(claimPath)}`);
-      return;
-    }
-    if (user?.role !== "PARENT" && user?.role !== "SCHOOL_ADMIN") {
-      setMessage("Sign in with a parent account to submit a school claim.");
-      return;
-    }
-    router.push(claimPath);
-  }
-
   return (
     <>
     <div className="school-detail__extra-actions">
@@ -185,22 +149,150 @@ export default function SchoolProfileActions({ school }: { school: SchoolDetail 
         {message}
       </span>
     </div>
-    {claimAvailabilityLoaded && claimAvailable && (
-      <section className="school-claim-prompt" aria-label="Claim this school">
-        <div>
-          <strong>Are you an authorized representative of this school?</strong>
-          <span>Verify your affiliation and request school administrator access.</span>
-        </div>
-        <button className="detail-button detail-button--primary" type="button" onClick={startSchoolClaim}>
-          <ShieldCheck size={16} /> Claim This School
-        </button>
-      </section>
-    )}
-    {claimAvailabilityError && (
-      <span className="school-detail__action-status" role="status">
-        {claimAvailabilityError}
-      </span>
-    )}
     </>
+  );
+}
+
+export function SchoolClaimPrompt({ school }: { school: SchoolDetail }) {
+  const config = useWebsiteConfig();
+  const [claimStatus, setClaimStatus] = useState<
+    "UNCLAIMED" | "PENDING" | "ADDITIONAL_INFORMATION_REQUIRED" | "VERIFIED" | null
+  >(null);
+  const [claimAvailabilityLoaded, setClaimAvailabilityLoaded] = useState(false);
+  const [claimAvailabilityError, setClaimAvailabilityError] = useState("");
+
+  useEffect(() => {
+    let cancelled = false;
+    schoolClaims.availability(school.school_id)
+      .then(({ claim_status }) => {
+        if (cancelled) return;
+        setClaimStatus(claim_status);
+        setClaimAvailabilityError("");
+        setClaimAvailabilityLoaded(true);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setClaimStatus(null);
+        setClaimAvailabilityError("Claim options are temporarily unavailable.");
+        setClaimAvailabilityLoaded(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [school.school_id]);
+
+  const enabled = cmsText(config, "profile.claim.enabled", "true").toLowerCase() !== "false";
+  if (!enabled || !claimAvailabilityLoaded) return null;
+
+  const claimColors = {
+    "--school-claim-surface": cmsColor(config, "profile.claim.color.surface", "#F0F8F3"),
+    "--school-claim-border": cmsColor(config, "profile.claim.color.border", "#CDE4D5"),
+    "--school-claim-heading": cmsColor(config, "profile.claim.color.heading", "#143C2F"),
+    "--school-claim-body": cmsColor(config, "profile.claim.color.body", "#4E665D"),
+    "--school-claim-icon-bg": cmsColor(config, "profile.claim.color.icon_bg", "#D9F0E2"),
+    "--school-claim-icon": cmsColor(config, "profile.claim.color.icon", "#0F6B46"),
+    "--school-claim-button": cmsColor(config, "profile.claim.color.button_bg", "#0F5132"),
+    "--school-claim-button-text": cmsColor(config, "profile.claim.color.button_text", "#FFFFFF"),
+    "--school-claim-button-hover": cmsColor(config, "profile.claim.color.button_hover", "#0B3D27"),
+  } as CSSProperties;
+
+  const claimPath = `/claim-school/${encodeURIComponent(school.school_id)}/`;
+  const statusHeading = claimStatus === "VERIFIED"
+    ? cmsText(config, "profile.claim.verified", "This school has already been claimed by an authorized representative.")
+    : cmsText(config, "profile.claim.pending", "Your school's claim application is currently under review. Please contact BoardingEdu for assistance.");
+
+  return (
+    <div className="school-claim-prompt-wrap">
+      {claimStatus === "UNCLAIMED" && (
+        <section className="school-claim-prompt" style={claimColors} aria-labelledby="school-claim-heading">
+          <div className="school-claim-prompt__icon" aria-hidden="true">
+            <ShieldCheck size={26} strokeWidth={1.8} />
+          </div>
+          <div className="school-claim-prompt__content">
+            <span className="school-claim-prompt__eyebrow">
+              <CmsText token="profile.claim.eyebrow" fallback="FOR SCHOOL REPRESENTATIVES" />
+            </span>
+            <h2 id="school-claim-heading">
+              <CmsText
+                token="profile.claim.heading"
+                fallback="Are you the owner or an authorized representative of this school?"
+              />
+            </h2>
+            <p>
+              <CmsText
+                token="profile.claim.description"
+                fallback="Claim your school's profile on BoardingEdu to manage your institution's information, photographs, admission details, facilities and parent enquiries."
+              />
+            </p>
+            <span className="school-claim-prompt__note">
+              <CmsText
+                token="profile.claim.note"
+                fallback="Free to claim. Ownership is approved by BoardingEdu."
+              />
+            </span>
+          </div>
+          <Link className="school-claim-prompt__button" href={claimPath}>
+            <CmsText token="profile.claim.button" fallback="Claim Your School" />
+            <ArrowRight size={17} aria-hidden="true" />
+          </Link>
+        </section>
+      )}
+      {(claimStatus === "PENDING" || claimStatus === "ADDITIONAL_INFORMATION_REQUIRED") && (
+        <section className="school-claim-prompt school-claim-prompt--status" style={claimColors} aria-label="School claim status">
+          <div className="school-claim-prompt__icon" aria-hidden="true">
+            <ShieldCheck size={24} strokeWidth={1.8} />
+          </div>
+          <div className="school-claim-prompt__content">
+            <span className="school-claim-prompt__eyebrow">
+              <CmsText token="profile.claim.eyebrow" fallback="FOR SCHOOL REPRESENTATIVES" />
+            </span>
+            <h2>{statusHeading}</h2>
+          </div>
+          <Link className="school-claim-prompt__button" href="/contact/">
+            <CmsText token="profile.claim.contact" fallback="Contact BoardingEdu" />
+            <ArrowRight size={17} aria-hidden="true" />
+          </Link>
+        </section>
+      )}
+      {claimStatus === "VERIFIED" && (
+        <section className="school-claim-prompt school-claim-prompt--status" style={claimColors} aria-label="School claim status">
+          <div className="school-claim-prompt__icon" aria-hidden="true">
+            <ShieldCheck size={24} strokeWidth={1.8} />
+          </div>
+          <div className="school-claim-prompt__content">
+            <span className="school-claim-prompt__eyebrow">
+              <CmsText token="profile.claim.eyebrow" fallback="FOR SCHOOL REPRESENTATIVES" />
+            </span>
+            <h2>{statusHeading}</h2>
+          </div>
+          <Link className="school-claim-prompt__button" href="/contact/">
+            <CmsText token="profile.claim.contact" fallback="Contact BoardingEdu" />
+            <ArrowRight size={17} aria-hidden="true" />
+          </Link>
+        </section>
+      )}
+      {claimAvailabilityError && (
+        <section className="school-claim-prompt school-claim-prompt--status" style={claimColors} role="status">
+          <div className="school-claim-prompt__icon" aria-hidden="true">
+            <ShieldCheck size={24} strokeWidth={1.8} />
+          </div>
+          <div className="school-claim-prompt__content">
+            <span className="school-claim-prompt__eyebrow">
+              <CmsText token="profile.claim.eyebrow" fallback="FOR SCHOOL REPRESENTATIVES" />
+            </span>
+            <h2>
+              <CmsText
+                token="profile.claim.unavailable"
+                fallback="Claim options are temporarily unavailable."
+              />
+            </h2>
+          </div>
+          <Link className="school-claim-prompt__button" href="/contact/">
+            <CmsText token="profile.claim.contact" fallback="Contact BoardingEdu" />
+            <ArrowRight size={17} aria-hidden="true" />
+          </Link>
+        </section>
+      )}
+    </div>
   );
 }

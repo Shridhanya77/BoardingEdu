@@ -13,6 +13,12 @@ export default function LoginForm() {
   const router = useRouter();
   const params = useSearchParams();
   const redirectTo = safeReturnPath(params.get("next"));
+  const isSchoolClaimFlow =
+    redirectTo.startsWith("/claim-school/") ||
+    redirectTo.startsWith("/dashboard/school-claims");
+  const claimApplicationPath = redirectTo.startsWith("/claim-school/")
+    ? redirectTo
+    : "/schools/";
   const signupHref = redirectTo
     ? `/signup/?next=${encodeURIComponent(redirectTo)}`
     : "/signup";
@@ -21,7 +27,9 @@ export default function LoginForm() {
   const authText = (key: string, fallback: string) => cmsText(websiteConfig, key, fallback);
   const { login, logout, error, clearError, status } = useAuth();
 
-  const [accountType, setAccountType] = useState<"parent" | "school" | "admin">("parent");
+  const [accountType, setAccountType] = useState<"parent" | "claimant" | "school" | "admin">(
+    isSchoolClaimFlow ? "claimant" : "parent",
+  );
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [formError, setFormError] = useState<string | null>(null);
@@ -47,6 +55,8 @@ export default function LoginForm() {
       }
       const roleMatches = accountType === "parent"
         ? me.role === "PARENT"
+        : accountType === "claimant"
+          ? me.role === "SCHOOL_CLAIMANT"
         : accountType === "school"
           ? me.role === "SCHOOL_ADMIN"
           : me.role === "STAFF_ADMIN" || me.role === "SUPER_ADMIN";
@@ -55,6 +65,8 @@ export default function LoginForm() {
         setFormError(
           accountType === "parent"
             ? "This account is not a parent account. Choose School admin or Staff / platform admin."
+            : accountType === "claimant"
+              ? "This account is not a school claim applicant account. Choose the account type you registered with."
             : accountType === "school"
               ? "This account is not a school-admin account. Choose Parent or Staff / platform admin."
               : "This account is not a staff or platform-admin account. Choose Parent or School admin.",
@@ -107,6 +119,9 @@ export default function LoginForm() {
           )}
           <div className="account-role-choice" role="group" aria-label="Choose account type">
             {([
+              ...(isSchoolClaimFlow
+                ? [["claimant", "School claim applicant", "Track an existing school claim"] as const]
+                : []),
               ["parent", "Parent", "Find and compare schools"],
               ["school", "School admin", "Manage your school profile"],
               ["admin", "Staff / platform admin", "Manage BoardingEdu"],
@@ -175,13 +190,15 @@ export default function LoginForm() {
               {busy ? "Signing you in…" : authText("auth.login.submit", "Sign in")}
             </button>
 
-            {accountType === "parent" && (
+            {(accountType === "parent" || accountType === "claimant") && (
               <p className="account-card__hint">
                 <Link href={resetPasswordHref}>Forgot your password?</Link>
               </p>
             )}
             <p className="account-card__hint">
-              {accountType === "parent"
+              {isSchoolClaimFlow
+                ? <>New to school claims? <Link href={claimApplicationPath}>Create a dedicated school claim account</Link>. This does not create a school listing.</>
+                : accountType === "parent"
                   ? <>New to BoardingEdu? <Link href={signupHref}>Create a parent account</Link>.</>
                 : accountType === "school"
                   ? <>New school admin? <Link href="/signup/school">Register your school</Link>.</>

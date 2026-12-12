@@ -1,6 +1,8 @@
 from rest_framework import serializers
 
 from apps.contact_validation import normalize_phone_number
+from apps.turnstile import verify_turnstile
+from apps.users.models import User
 
 from .models import (
     SchoolClaimDocument,
@@ -76,6 +78,60 @@ class SchoolClaimCreateSerializer(serializers.Serializer):
     def validate(self, attrs):
         if not attrs.get("explanation"):
             attrs["explanation"] = ""
+        return attrs
+
+
+class SchoolClaimAccountCreateSerializer(serializers.Serializer):
+    applicant_name = serializers.CharField(max_length=160)
+    username = serializers.CharField(
+        max_length=150,
+        validators=User._meta.get_field("username").validators,
+    )
+    official_email = serializers.EmailField(max_length=254)
+    mobile_number = serializers.CharField(max_length=17)
+    password = serializers.CharField(write_only=True, min_length=8, max_length=128)
+    password_confirm = serializers.CharField(write_only=True, min_length=8, max_length=128)
+
+    def validate_applicant_name(self, value):
+        value = " ".join(value.split())
+        if not value:
+            raise serializers.ValidationError("Enter the applicant's full name.")
+        return value
+
+    def validate_username(self, value):
+        value = value.strip()
+        if not value or User.objects.filter(username__iexact=value).exists():
+            raise serializers.ValidationError(
+                "That username cannot be used. Choose another or sign in to your claim account."
+            )
+        return value
+
+    def validate_official_email(self, value):
+        value = value.strip().lower()
+        if User.objects.filter(email__iexact=value).exists():
+            raise serializers.ValidationError(
+                "An account already uses this email. Sign in with that account to track your claim."
+            )
+        return value
+
+    def validate_mobile_number(self, value):
+        return normalize_phone_number(value)
+
+    def validate(self, attrs):
+        if attrs["password"] != attrs["password_confirm"]:
+            raise serializers.ValidationError(
+                {"password_confirm": "Passwords do not match."}
+            )
+        from django.contrib.auth.password_validation import validate_password
+        from django.core.exceptions import ValidationError as DjangoValidationError
+
+        try:
+            validate_password(attrs["password"])
+        except DjangoValidationError as error:
+            raise serializers.ValidationError({"password": error.messages}) from error
+        request = self.context.get("request")
+        if request is not None:
+            verify_turnstile(request)
         return attrs
 
 

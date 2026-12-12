@@ -17,6 +17,7 @@ from .engagement_views import (
     PromotionReachView,
 )
 from .claim_views import (
+    SchoolClaimAccountCreateView,
     MySchoolClaimsView,
     SchoolClaimAvailabilityView,
     SchoolClaimCodeVerifyView,
@@ -42,6 +43,11 @@ router.register(r'school-grades',   SchoolGradeViewSet,   basename='schoolgrade'
 router.register(r'faqs', SchoolFAQViewSet, basename='schoolfaq')
 
 urlpatterns = [
+    path(
+        'claims/schools/<uuid:school_id>/register/',
+        SchoolClaimAccountCreateView.as_view(),
+        name='school-claim-account-create',
+    ),
     path(
         'claims/schools/<uuid:school_id>/availability/',
         SchoolClaimAvailabilityView.as_view(),

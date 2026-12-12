@@ -2,6 +2,7 @@ import mimetypes
 from pathlib import Path
 
 from django.db import transaction
+from django.db.utils import IntegrityError
 from django.conf import settings
 from django.http import FileResponse
 from django.shortcuts import get_object_or_404
@@ -11,16 +12,20 @@ from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
+from rest_framework.exceptions import ValidationError
 
+from apps.notifications.otp import OtpError, issue_otp
 from apps.users.models import User
 from apps.users.permissions import IsSuperAdmin
 
 from .claim_serializers import (
+    SchoolClaimAccountCreateSerializer,
     SchoolClaimCreateSerializer,
     SchoolClaimDocumentSerializer,
     SchoolClaimStatusSerializer,
 )
 from .claims import (
+    ClaimDeliveryUnavailable,
     create_claim,
     issue_claim_code,
     revoke_ownership,
@@ -47,7 +52,34 @@ class SchoolClaimAvailabilityView(APIView):
             school=school,
             status=SchoolOwnership.STATUS_ACTIVE,
         ).exists() or school.school_admin_profiles.exists()
-        return Response({"school_id": str(school.pk), "is_claimed": claimed})
+        active_claim = (
+            SchoolClaimRequest.objects.filter(
+                school=school,
+                status__in=[
+                    SchoolClaimRequest.STATUS_PENDING,
+                    SchoolClaimRequest.STATUS_NEEDS_INFO,
+                ],
+            )
+            .order_by("-submitted_at")
+            .values_list("status", flat=True)
+            .first()
+        )
+        claim_status = (
+            "VERIFIED"
+            if claimed
+            else "ADDITIONAL_INFORMATION_REQUIRED"
+            if active_claim == SchoolClaimRequest.STATUS_NEEDS_INFO
+            else "PENDING"
+            if active_claim
+            else "UNCLAIMED"
+        )
+        return Response(
+            {
+                "school_id": str(school.pk),
+                "is_claimed": claimed,
+                "claim_status": claim_status,
+            }
+        )
 
 
 class SchoolClaimCreateView(APIView):
@@ -111,6 +143,64 @@ class SchoolClaimCreateView(APIView):
 
         return Response(
             SchoolClaimStatusSerializer(claim).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class SchoolClaimAccountCreateView(APIView):
+    permission_classes = [permissions.AllowAny]
+    authentication_classes = []
+    parser_classes = [FormParser, MultiPartParser]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "school_claim_submission"
+
+    def post(self, request, school_id):
+        school = get_object_or_404(School.objects.filter(status=True), pk=school_id)
+        serializer = SchoolClaimAccountCreateSerializer(
+            data=request.data,
+            context={"request": request},
+        )
+        serializer.is_valid(raise_exception=True)
+        validated = dict(serializer.validated_data)
+        username = validated.pop("username")
+        password = validated.pop("password")
+        validated.pop("password_confirm")
+        applicant_name = validated["applicant_name"]
+        official_email = validated["official_email"]
+        first_name, _, last_name = applicant_name.partition(" ")
+
+        try:
+            with transaction.atomic():
+                applicant = User.objects.create_user(
+                    username=username,
+                    email=official_email,
+                    first_name=first_name,
+                    last_name=last_name,
+                    phone=validated["mobile_number"],
+                    password=password,
+                    role=User.ROLE_SCHOOL_CLAIMANT,
+                    is_email_verified=False,
+                )
+                issue_otp(
+                    applicant,
+                    "register",
+                    client_ip=request.META.get("REMOTE_ADDR", ""),
+                )
+        except OtpError as error:
+            raise ClaimDeliveryUnavailable() from error
+        except IntegrityError as error:
+            raise ValidationError(
+                {"detail": "Unable to create a claim account with those details. Please check the username and email or sign in to your existing claim account."}
+            ) from error
+
+        return Response(
+            {
+                "detail": "Claim account created. Verify your email, then complete the claim application.",
+                "otp_required": True,
+                "purpose": "register",
+                "email": applicant.email,
+                "school_id": str(school.pk),
+            },
             status=status.HTTP_201_CREATED,
         )
 

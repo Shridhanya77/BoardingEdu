@@ -6,9 +6,9 @@ The console is `frontend/components/school-admin/SchoolAdminConsole.tsx` at `/da
 
 ## Claim an existing listing
 
-An authenticated parent or current school-admin account can apply from an eligible school profile using **Claim This School**. The application is tied to that existing school ID and requires an authorization letter; optional institutional-affiliation proof may also be attached. Applicants can track their own request at `/dashboard/school-claims/`, verify the submitted official email, and upload additional requested documents.
+An authorized representative starts from the **Claim Your School** section directly below the location card on an eligible existing school profile. Its copy, visibility, and palette use the Website Settings Managed Text controls. The dedicated claim route creates a `SCHOOL_CLAIMANT` account using the existing user and OTP systems; after email verification, the representative submits the application and private authorization documents for the selected school ID. This is separate from parent signup and new-school registration. Applicants can track their own request at `/dashboard/school-claims/` and upload additional requested documents.
 
-Email/domain checks and optional configured SMS verification do not grant school access. A Super Admin must review and approve the claim. Approval associates the representative with the existing school and grants the existing `SCHOOL_ADMIN` role/profile; it does not duplicate or edit the school listing and does not purchase or activate a subscription. Subsequent school edits continue through the existing approval workflow. Revocation by a Super Admin removes dashboard access.
+Claimant accounts have no parent or school-admin permissions while pending. Email/domain checks and optional configured SMS verification do not grant school access. A Super Admin must review and approve the claim. Approval associates the representative with the existing school and promotes the account to the existing `SCHOOL_ADMIN` role/profile; it does not duplicate or edit the school listing and does not purchase or activate a subscription. Subsequent school edits continue through the existing approval workflow. Revocation by a Super Admin removes dashboard access and restores the pre-approval claim-only role.
 
 ## Login
 

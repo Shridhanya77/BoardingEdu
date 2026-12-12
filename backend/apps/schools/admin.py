@@ -2335,19 +2335,17 @@ class SchoolOwnershipRevocationForm(forms.Form):
 
 @admin.register(SchoolClaimRequest)
 class SchoolClaimRequestAdmin(admin.ModelAdmin):
+    change_list_template = "admin/schools/school_claim_request/change_list.html"
     list_display = (
-        "review_link",
-        "school",
-        "school_category",
-        "applicant_name",
-        "designation",
-        "official_email",
-        "mobile_number",
-        "status",
-        "conflict_detected",
+        "school_identity",
+        "applicant_identity",
+        "contact_summary",
+        "status_badge",
+        "conflict_badge",
         "submitted_at",
+        "review_link",
     )
-    list_filter = ("status", "conflict_detected", "submitted_at")
+    list_filter = ("status", "conflict_detected")
     search_fields = (
         "school__school_name",
         "applicant_name",
@@ -2355,8 +2353,22 @@ class SchoolClaimRequestAdmin(admin.ModelAdmin):
         "mobile_number",
     )
     list_select_related = ("school", "applicant", "reviewed_by")
+    list_per_page = 20
+    date_hierarchy = "submitted_at"
     readonly_fields = tuple(field.name for field in SchoolClaimRequest._meta.fields)
     ordering = ("status", "-submitted_at")
+
+    def changelist_view(self, request, extra_context=None):
+        extra_context = dict(extra_context or {})
+        if self.has_view_permission(request):
+            extra_context["claim_queue_counts"] = SchoolClaimRequest.objects.aggregate(
+                total=Count("pk"),
+                pending=Count("pk", filter=Q(status=SchoolClaimRequest.STATUS_PENDING)),
+                needs_info=Count("pk", filter=Q(status=SchoolClaimRequest.STATUS_NEEDS_INFO)),
+                approved=Count("pk", filter=Q(status=SchoolClaimRequest.STATUS_APPROVED)),
+                rejected=Count("pk", filter=Q(status=SchoolClaimRequest.STATUS_REJECTED)),
+            )
+        return super().changelist_view(request, extra_context=extra_context)
 
     def get_urls(self):
         custom = [
@@ -2373,16 +2385,65 @@ class SchoolClaimRequestAdmin(admin.ModelAdmin):
         ]
         return custom + super().get_urls()
 
+    @admin.display(description="School", ordering="school__school_name")
+    def school_identity(self, obj):
+        return format_html(
+            '<strong class="claim-queue__primary">{}</strong>'
+            '<small class="claim-queue__secondary">Listing ID: {}</small>',
+            obj.school.school_name,
+            obj.school_id,
+        )
+
+    @admin.display(description="Applicant", ordering="applicant_name")
+    def applicant_identity(self, obj):
+        return format_html(
+            '<strong class="claim-queue__primary">{}</strong>'
+            '<small class="claim-queue__secondary">{}</small>',
+            obj.applicant_name,
+            obj.get_designation_display(),
+        )
+
+    @admin.display(description="Contact")
+    def contact_summary(self, obj):
+        return format_html(
+            '<a class="claim-queue__email" href="mailto:{}">{}</a>'
+            '<small class="claim-queue__secondary">{}</small>',
+            obj.official_email,
+            obj.official_email,
+            obj.mobile_number,
+        )
+
+    @admin.display(description="Claim status", ordering="status")
+    def status_badge(self, obj):
+        status_styles = {
+            SchoolClaimRequest.STATUS_PENDING: "pending",
+            SchoolClaimRequest.STATUS_NEEDS_INFO: "needs-info",
+            SchoolClaimRequest.STATUS_APPROVED: "approved",
+            SchoolClaimRequest.STATUS_REJECTED: "rejected",
+        }
+        return format_html(
+            '<span class="school-claim-status school-claim-status--{}">{}</span>',
+            status_styles.get(obj.status, "unknown"),
+            obj.get_status_display(),
+        )
+
+    @admin.display(description="Conflict", ordering="conflict_detected")
+    def conflict_badge(self, obj):
+        if obj.conflict_detected:
+            return format_html(
+                '<span class="school-claim-conflict">Conflict flagged</span>',
+            )
+        return format_html(
+            '<span class="school-claim-clear">{}</span>',
+            "No conflict",
+        )
+
     @admin.display(description="Review")
     def review_link(self, obj):
         return format_html(
-            '<a href="{}">Review application</a>',
+            '<a class="school-claim-review-link" href="{}">Review application <span aria-hidden="true">&rarr;</span></a>',
             reverse("admin:schools_schoolclaimrequest_review", args=[obj.pk]),
         )
-
-    @admin.display(description="School category")
-    def school_category(self, obj):
-        return ", ".join(obj.school.school_types.values_list("type_name", flat=True)) or "—"
 
     def review_view(self, request, claim_id):
         if not self.has_view_permission(request):

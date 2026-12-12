@@ -22,6 +22,7 @@ This documents test presence, not successful execution in every environment.
 | Search suggestions | Implemented but requires testing | Meilisearch optional; SQL fallback |
 | Location/board/category browsing | Implemented and verified in code | Geography and school filters |
 | School detail/fees/photos/facilities | Implemented and verified in code | Multiple serializers and routes |
+| Claim an existing school listing | Implemented but requires deployment checks | Dedicated claim-only account creation and shared OTP verification precede the claim application. Claim section copy and visibility use Managed Text; public claim states, private documents, and Super Admin approval are implemented. Local focused tests pass. Live provider and production integration checks remain outstanding |
 | Comparison | Implemented but requires testing | Frontend compare page and engagement call need end-to-end verification |
 | Shortlist | Implemented and verified in code | Parent dashboard and model constraints |
 | Saved searches | Implemented and verified in code | User models and dashboard routes |
