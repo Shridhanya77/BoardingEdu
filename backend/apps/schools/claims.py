@@ -485,7 +485,11 @@ def revoke_ownership(*, ownership_id, actor, note):
             .select_related("school", "user")
             .get(pk=ownership_id)
         )
-        if ownership.status != SchoolOwnership.STATUS_ACTIVE:
+        previous_status = ownership.status
+        if previous_status not in {
+            SchoolOwnership.STATUS_ACTIVE,
+            SchoolOwnership.STATUS_SUSPENDED,
+        }:
             raise ValidationError({"detail": "This ownership is not active."})
         ownership.status = SchoolOwnership.STATUS_REVOKED
         ownership.revoked_by = actor
@@ -504,10 +508,17 @@ def revoke_ownership(*, ownership_id, actor, note):
             ownership=ownership,
             actor=actor,
             action="REVOKED",
-            previous_status=SchoolOwnership.STATUS_ACTIVE,
+            previous_status=previous_status,
             new_status=SchoolOwnership.STATUS_REVOKED,
             note=note.strip(),
         )
+        user_update_fields = ["role", "updated_at"]
+        if (
+            previous_status == SchoolOwnership.STATUS_SUSPENDED
+            and ownership.suspended_account_was_active
+        ):
+            ownership.user.is_active = True
+            user_update_fields.append("is_active")
         profile = SchoolAdminProfile.objects.filter(
             user=ownership.user,
             school=ownership.school,
@@ -520,7 +531,9 @@ def revoke_ownership(*, ownership_id, actor, note):
                 if ownership.approval_source == "CLAIM"
                 else User.ROLE_PARENT
             )
-            ownership.user.save(update_fields=["role", "updated_at"])
+            ownership.user.save(update_fields=user_update_fields)
+        elif "is_active" in user_update_fields:
+            ownership.user.save(update_fields=["is_active", "updated_at"])
         event = SchoolClaimAuditEvent.objects.filter(
             claim__applicant=ownership.user,
             claim__school=ownership.school,
@@ -536,6 +549,99 @@ def revoke_ownership(*, ownership_id, actor, note):
                 note=note.strip(),
             )
         transaction.on_commit(lambda: _notify_revocation(ownership, note.strip()))
+        return ownership
+
+
+def suspend_ownership(*, ownership_id, actor, reason):
+    if not _is_super_admin(actor):
+        raise ValidationError({"detail": "Only a Super Admin can suspend school administrator access."})
+    if not isinstance(reason, str) or not reason.strip() or len(reason.strip()) > 1000:
+        raise ValidationError({"reason": "A suspension reason of 1 to 1000 characters is required."})
+
+    with transaction.atomic():
+        ownership = (
+            SchoolOwnership.objects.select_for_update()
+            .select_related("school", "user")
+            .get(pk=ownership_id)
+        )
+        if ownership.status != SchoolOwnership.STATUS_ACTIVE:
+            raise ValidationError({"detail": "Only active school administrator access can be suspended."})
+
+        previous_status = ownership.status
+        ownership.status = SchoolOwnership.STATUS_SUSPENDED
+        ownership.suspended_by = actor
+        ownership.suspended_at = timezone.now()
+        ownership.suspension_reason = reason.strip()
+        ownership.suspended_account_was_active = ownership.user.is_active
+        ownership.user.is_active = False
+        ownership.user.auth_token_version += 1
+        ownership.user.save(
+            update_fields=["is_active", "auth_token_version", "updated_at"]
+        )
+        from rest_framework_simplejwt.token_blacklist.models import (
+            BlacklistedToken,
+            OutstandingToken,
+        )
+
+        for token in OutstandingToken.objects.filter(user=ownership.user):
+            BlacklistedToken.objects.get_or_create(token=token)
+        ownership.save(
+            update_fields=[
+                "status",
+                "suspended_by",
+                "suspended_at",
+                "suspension_reason",
+                "suspended_account_was_active",
+                "updated_at",
+            ]
+        )
+        SchoolOwnershipAuditEvent.objects.create(
+            ownership=ownership,
+            actor=actor,
+            action="SUSPENDED",
+            previous_status=previous_status,
+            new_status=ownership.status,
+            note=reason.strip(),
+        )
+        transaction.on_commit(lambda: _notify_ownership_suspended(ownership, reason.strip()))
+        return ownership
+
+
+def reinstate_ownership(*, ownership_id, actor, note=""):
+    if not _is_super_admin(actor):
+        raise ValidationError({"detail": "Only a Super Admin can reinstate school administrator access."})
+    if not isinstance(note, str) or len(note.strip()) > 1000:
+        raise ValidationError({"note": "The reinstatement note cannot exceed 1000 characters."})
+
+    with transaction.atomic():
+        ownership = (
+            SchoolOwnership.objects.select_for_update()
+            .select_related("school", "user")
+            .get(pk=ownership_id)
+        )
+        if ownership.status != SchoolOwnership.STATUS_SUSPENDED:
+            raise ValidationError({"detail": "Only suspended school administrator access can be reinstated."})
+
+        previous_status = ownership.status
+        ownership.status = SchoolOwnership.STATUS_ACTIVE
+        ownership.reinstated_by = actor
+        ownership.reinstated_at = timezone.now()
+        if ownership.suspended_account_was_active:
+            ownership.user.is_active = True
+            ownership.user.save(update_fields=["is_active", "updated_at"])
+        ownership.save(
+            update_fields=["status", "reinstated_by", "reinstated_at", "updated_at"]
+        )
+        audit_note = note.strip() or "School administrator access reinstated."
+        SchoolOwnershipAuditEvent.objects.create(
+            ownership=ownership,
+            actor=actor,
+            action="REINSTATED",
+            previous_status=previous_status,
+            new_status=ownership.status,
+            note=audit_note,
+        )
+        transaction.on_commit(lambda: _notify_ownership_reinstated(ownership, audit_note))
         return ownership
 
 
@@ -585,6 +691,53 @@ def _notify_revocation(ownership, note):
         notification_type="school_claim_ownership_revoked",
         heading="School administrator access revoked",
         body=f"Your access to manage {ownership.school.school_name} has been revoked. {note}".strip(),
+    )
+
+
+def _notify_ownership_suspended(ownership, reason):
+    from apps.notifications.models import ParentNotification
+
+    body = (
+        f"Your school administrator access for {ownership.school.school_name} has been "
+        f"suspended. Reason: {reason}. You can no longer sign in to manage this school. "
+        "Contact BoardingEdu support if you believe this decision needs review."
+    )
+    ParentNotification.objects.create(
+        user=ownership.user,
+        title="School administrator access suspended",
+        body=body,
+        kind="school_claim",
+    )
+    queue_email(
+        recipient=ownership.user.email,
+        subject=f"School administrator access suspended: {ownership.school.school_name}",
+        notification_type="school_admin_access_suspended",
+        heading="School administrator access suspended",
+        body=body,
+    )
+
+
+def _notify_ownership_reinstated(ownership, note):
+    from apps.notifications.models import ParentNotification
+
+    body = (
+        f"Your school administrator access for {ownership.school.school_name} has been "
+        f"reinstated. {note}".strip()
+    )
+    ParentNotification.objects.create(
+        user=ownership.user,
+        title="School administrator access reinstated",
+        body=body,
+        kind="school_claim",
+    )
+    queue_email(
+        recipient=ownership.user.email,
+        subject=f"School administrator access reinstated: {ownership.school.school_name}",
+        notification_type="school_admin_access_reinstated",
+        heading="School administrator access reinstated",
+        body=body,
+        action_label="Open School Admin",
+        action_url=f"{settings.FRONTEND_URL.rstrip('/')}/dashboard/school/",
     )
 
 

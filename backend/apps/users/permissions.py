@@ -80,19 +80,9 @@ class IsVerifiedSchoolAdmin(BasePermission):
     def has_permission(self, request, view):
         if not _is_authenticated_role(request, User.ROLE_SCHOOL_ADMIN):
             return False
-        try:
-            profile = request.user.school_admin_profile
-        except ObjectDoesNotExist:
-            return False
-        if profile.school is None:
-            return False
-        if profile.school.verification_status == "VERIFIED":
-            return True
-        return profile.school.ownership_records.filter(
-            user=request.user,
-            status="ACTIVE",
-            approval_source="CLAIM",
-        ).exists()
+        from apps.users.school_admin_scope import school_admin_is_approved
+
+        return school_admin_is_approved(request.user)
 
 
 class IsSchoolAdmin(BasePermission):
@@ -107,7 +97,11 @@ class IsSchoolAdmin(BasePermission):
             return True
         if _is_authenticated_role(request, User.ROLE_STAFF_ADMIN):
             return True
-        return _is_authenticated_role(request, User.ROLE_SCHOOL_ADMIN)
+        if not _is_authenticated_role(request, User.ROLE_SCHOOL_ADMIN):
+            return False
+        from apps.users.school_admin_scope import school_admin_is_approved
+
+        return school_admin_is_approved(request.user)
 
 class IsParent(BasePermission):
     """Grants PARENT + all higher roles view-level access."""
@@ -172,6 +166,10 @@ class IsOwnSchoolOrHigher(BasePermission):
         if _is_authenticated_role(request, User.ROLE_STAFF_ADMIN):
             return True
         if _is_authenticated_role(request, User.ROLE_SCHOOL_ADMIN):
+            from apps.users.school_admin_scope import school_admin_is_approved
+
+            if not school_admin_is_approved(request.user):
+                return False
             user_schools = {str(s) for s in self._user_school_ids(request.user)}
             if not user_schools:
                 return False

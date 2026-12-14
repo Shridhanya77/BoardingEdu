@@ -199,7 +199,7 @@ export function SchoolClaimPrompt({ school }: { school: SchoolDetail }) {
   const claimPath = `/claim-school/${encodeURIComponent(school.school_id)}/`;
   const statusHeading = claimStatus === "VERIFIED"
     ? cmsText(config, "profile.claim.verified", "This school has already been claimed by an authorized representative.")
-    : cmsText(config, "profile.claim.pending", "Your school's claim application is currently under review. Please contact BoardingEdu for assistance.");
+    : cmsText(config, "profile.claim.pending", "Your school's claim application is currently under review.");
 
   return (
     <div className="school-claim-prompt-wrap">
@@ -248,10 +248,6 @@ export function SchoolClaimPrompt({ school }: { school: SchoolDetail }) {
             </span>
             <h2>{statusHeading}</h2>
           </div>
-          <Link className="school-claim-prompt__button" href="/contact/">
-            <CmsText token="profile.claim.contact" fallback="Contact BoardingEdu" />
-            <ArrowRight size={17} aria-hidden="true" />
-          </Link>
         </section>
       )}
       {claimStatus === "VERIFIED" && (
@@ -265,10 +261,6 @@ export function SchoolClaimPrompt({ school }: { school: SchoolDetail }) {
             </span>
             <h2>{statusHeading}</h2>
           </div>
-          <Link className="school-claim-prompt__button" href="/contact/">
-            <CmsText token="profile.claim.contact" fallback="Contact BoardingEdu" />
-            <ArrowRight size={17} aria-hidden="true" />
-          </Link>
         </section>
       )}
       {claimAvailabilityError && (
@@ -287,10 +279,6 @@ export function SchoolClaimPrompt({ school }: { school: SchoolDetail }) {
               />
             </h2>
           </div>
-          <Link className="school-claim-prompt__button" href="/contact/">
-            <CmsText token="profile.claim.contact" fallback="Contact BoardingEdu" />
-            <ArrowRight size={17} aria-hidden="true" />
-          </Link>
         </section>
       )}
     </div>

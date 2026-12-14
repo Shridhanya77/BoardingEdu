@@ -2,13 +2,113 @@
 export const DEFAULT_SCHOOL_DETAIL_URL_PATTERN = "/{slug}/{city}/{state}/{country}/";
 
 let configuredSchoolDetailUrlPattern = DEFAULT_SCHOOL_DETAIL_URL_PATTERN;
+let configuredCategoryProfilePatterns: Record<string, {
+  pattern: string;
+  categorySlug: string;
+  seoTitle: string;
+  metaDescription: string;
+}> = {};
 
 export function configureSchoolDetailUrlPattern(pattern?: string | null) {
   configuredSchoolDetailUrlPattern = pattern?.trim() || DEFAULT_SCHOOL_DETAIL_URL_PATTERN;
 }
 
-export function activeSchoolDetailUrlPattern() {
-  return configuredSchoolDetailUrlPattern;
+export function configureSchoolCategoryProfilePatterns(
+  categories?: Array<{
+    category_key?: string;
+    profile_url_pattern?: string;
+    listing_slug?: string;
+    seo_title?: string;
+    meta_description?: string;
+  }> | null,
+) {
+  configuredCategoryProfilePatterns = {};
+  for (const category of categories ?? []) {
+    const key = category.category_key?.trim();
+    const pattern = category.profile_url_pattern?.trim();
+    if (key) {
+      configuredCategoryProfilePatterns[key] = {
+        pattern: pattern ?? "",
+        categorySlug: toSeoSlug(category.listing_slug ?? ""),
+        seoTitle: category.seo_title?.trim() ?? "",
+        metaDescription: category.meta_description?.trim() ?? "",
+      };
+    }
+  }
+}
+
+export function schoolCategorySeo(categoryKey?: string | null) {
+  return categoryKey ? configuredCategoryProfilePatterns[categoryKey] : undefined;
+}
+
+function routeParamsForPattern(
+  pattern: string,
+  segments: string[],
+  categorySlug?: string,
+): Record<string, string> | null {
+  const candidates = pattern.includes("/{locality}/")
+    ? [pattern, pattern.replace("/{locality}/", "/")]
+    : [pattern];
+  for (const candidate of candidates) {
+    const params = routeParamsForConcretePattern(candidate, segments, categorySlug);
+    if (params) return params;
+  }
+  return null;
+}
+
+function routeParamsForConcretePattern(
+  pattern: string,
+  segments: string[],
+  categorySlug?: string,
+): Record<string, string> | null {
+  const patternSegments = pattern.split("/").filter(Boolean);
+  if (patternSegments.length !== segments.length) return null;
+  const params: Record<string, string> = {};
+  for (let index = 0; index < patternSegments.length; index += 1) {
+    const token = /^\{([a-z][a-z0-9_]*)\}$/.exec(patternSegments[index] ?? "")?.[1];
+    const value = toSeoSlug(segments[index] ?? "");
+    if (!token) {
+      if (toSeoSlug(patternSegments[index] ?? "") !== value) return null;
+      continue;
+    }
+    if (token === "category" && categorySlug !== undefined && value !== categorySlug) return null;
+    params[token] = value;
+  }
+  return params;
+}
+
+export type SchoolProfileRouteParams = Record<string, string> & {
+  categoryKey: string;
+  slug?: string;
+  country?: string;
+  state?: string;
+  city?: string;
+  locality?: string;
+};
+
+export function schoolCategoryProfileRouteParams(
+  segments: string[],
+): SchoolProfileRouteParams | null {
+  for (const [categoryKey, category] of Object.entries(configuredCategoryProfilePatterns)) {
+    if (!category.pattern) continue;
+    const params = routeParamsForPattern(category.pattern, segments, category.categorySlug);
+    if (params) return { ...params, categoryKey };
+  }
+  return null;
+}
+
+export function schoolProfileRouteParams(segments: string[]): SchoolProfileRouteParams | null {
+  const categoryParams = schoolCategoryProfileRouteParams(segments);
+  if (categoryParams) return categoryParams;
+  const params = routeParamsForPattern(configuredSchoolDetailUrlPattern, segments);
+  return params ? { ...params, categoryKey: "" } : null;
+}
+
+export function activeSchoolDetailUrlPattern(categoryKey?: string | null) {
+  return (
+    (categoryKey && configuredCategoryProfilePatterns[categoryKey]?.pattern)
+    || configuredSchoolDetailUrlPattern
+  );
 }
 
 export function toSeoSlug(value: string): string {
@@ -43,6 +143,31 @@ export function canonicalSchoolSlug(slug: string, schoolName = ""): string {
   return cleaned;
 }
 
+function inferredUrlCategory(
+  primaryUrlCategory: string | undefined,
+  schoolTypes: { type_code?: string; slug?: string; type_name?: string }[] | undefined,
+) {
+  if (primaryUrlCategory) return primaryUrlCategory;
+  const codes = (schoolTypes ?? []).map((type) =>
+    `${type.type_code ?? ""} ${type.slug ?? ""} ${type.type_name ?? ""}`.toLowerCase(),
+  );
+  if (codes.some((value) => value.includes("day-boarding") || value.includes("day boarding"))) {
+    return "DAY_BOARDING_SCHOOLS";
+  }
+  if (codes.some((value) => value.includes("full-boarding") || value.includes("boarding-school"))) {
+    return "BOARDING_SCHOOLS";
+  }
+  if (codes.some((value) => value.includes("day"))) return "DAY_SCHOOLS";
+  return "";
+}
+
+export function schoolUrlCategoryKey(
+  primaryUrlCategory?: string,
+  schoolTypes?: { type_code?: string; slug?: string; type_name?: string }[],
+) {
+  return inferredUrlCategory(primaryUrlCategory, schoolTypes);
+}
+
 /**
  * Canonical school profile path: /{country}/{state}/{city}/{school}/.
  * Day and boarding schools share the same shape — the school type is never a
@@ -52,9 +177,12 @@ export function schoolProfilePathFromSlugs({
   countrySlug,
   stateSlug,
   citySlug,
+  localitySlug,
   schoolSlug,
   schoolName,
   urlPattern,
+  primaryUrlCategory,
+  schoolTypes,
 }: {
   countrySlug: string;
   stateSlug: string;
@@ -65,16 +193,24 @@ export function schoolProfilePathFromSlugs({
   schoolTypes?: { type_code?: string; slug?: string; type_name?: string }[];
   schoolTypeName?: string | null;
   schoolTypeNames?: string[];
+  primaryUrlCategory?: string;
   /** Override the active CMS `school_detail` pattern for this path. */
   urlPattern?: string;
 }) {
-  let path = urlPattern?.trim() || configuredSchoolDetailUrlPattern;
+  const categoryKey = inferredUrlCategory(primaryUrlCategory, schoolTypes);
+  const categoryProfile = configuredCategoryProfilePatterns[categoryKey];
+  let path = categoryProfile?.pattern || urlPattern?.trim() || configuredSchoolDetailUrlPattern;
   const replacements: Record<string, string> = {
     country: countrySlug,
     state: stateSlug,
     city: citySlug,
+    locality: localitySlug ?? "",
     slug: canonicalSchoolSlug(schoolSlug, schoolName),
+    category: categoryProfile?.categorySlug ?? "",
   };
+  if (!localitySlug && path.includes("/{locality}/")) {
+    path = path.replace("/{locality}/", "/");
+  }
   for (const [token, raw] of Object.entries(replacements)) {
     path = path.split(`{${token}}`).join(toSeoSlug(raw));
   }

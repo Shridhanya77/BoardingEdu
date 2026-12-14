@@ -378,6 +378,7 @@ export type SchoolListItem = {
   school_photos?: SchoolPhotoListItem[];
   videos_count?: number;
   slug: string;
+  primary_url_category?: string;
   country_id: string; country_name: string;
   state_id: string;   state_name: string;
   city_id: string;    city_name: string;
@@ -1197,6 +1198,7 @@ export type ParentRecentSchool = {
   city_slug: string;
   location_slug: string | null;
   school_types_detail: SchoolTypeListItem[];
+  primary_url_category?: string;
 };
 
 export const GUIDE_CONTENT_REVALIDATE_SECONDS = 60 * 60;
@@ -1643,6 +1645,9 @@ export type WebsiteCategory = {
   is_active: boolean;
   canonical_path: string;
   listing_slug?: string;
+  profile_url_pattern?: string;
+  seo_title?: string;
+  meta_description?: string;
   cta_text?: string;
   cta_url?: string;
   title?: string;
@@ -1695,6 +1700,7 @@ export type WebsiteConfiguration = {
   banners: WebsiteBanner[];
   texts: WebsiteText[];
   categories: WebsiteCategory[];
+  cms_pages?: Array<{ slug: string; url_pattern: string }>;
   social_links: WebsiteSocialLink[];
   url_templates: WebsiteUrlTemplate[];
   seo: { items: Array<Record<string, unknown>> };
@@ -1936,6 +1942,7 @@ export type SchoolDashboardData = {
     school_name: string;
     school_code: string;
     slug: string;
+    primary_url_category?: string;
     verification_status: VerificationStatus;
     status: boolean;
     city_name: string;
@@ -2106,6 +2113,7 @@ export type ParentDashboardData = {
     school_id: string;
     school_name: string;
     slug: string;
+    primary_url_category?: string;
     verification_status: VerificationStatus;
     city_name: string;
     state_name: string;

@@ -50,7 +50,10 @@ class SchoolClaimAvailabilityView(APIView):
         school = get_object_or_404(School.objects.filter(status=True), pk=school_id)
         claimed = SchoolOwnership.objects.filter(
             school=school,
-            status=SchoolOwnership.STATUS_ACTIVE,
+            status__in=[
+                SchoolOwnership.STATUS_ACTIVE,
+                SchoolOwnership.STATUS_SUSPENDED,
+            ],
         ).exists() or school.school_admin_profiles.exists()
         active_claim = (
             SchoolClaimRequest.objects.filter(
@@ -376,6 +379,40 @@ class SchoolOwnershipRevokeView(APIView):
         ownership = get_object_or_404(SchoolOwnership, pk=ownership_id)
         revoke_ownership(ownership_id=ownership.pk, actor=request.user, note=note)
         return Response({"detail": "School administrator access was revoked."})
+
+
+class SchoolOwnershipSuspendView(APIView):
+    permission_classes = [IsSuperAdmin]
+
+    def post(self, request, ownership_id):
+        reason = str(request.data.get("reason") or "").strip()
+        if not reason:
+            return Response({"reason": "A suspension reason is required."}, status=400)
+        ownership = get_object_or_404(SchoolOwnership, pk=ownership_id)
+        from .claims import suspend_ownership
+
+        suspend_ownership(
+            ownership_id=ownership.pk,
+            actor=request.user,
+            reason=reason,
+        )
+        return Response({"detail": "School administrator access was suspended."})
+
+
+class SchoolOwnershipReinstateView(APIView):
+    permission_classes = [IsSuperAdmin]
+
+    def post(self, request, ownership_id):
+        note = str(request.data.get("note") or "").strip()
+        ownership = get_object_or_404(SchoolOwnership, pk=ownership_id)
+        from .claims import reinstate_ownership
+
+        reinstate_ownership(
+            ownership_id=ownership.pk,
+            actor=request.user,
+            note=note,
+        )
+        return Response({"detail": "School administrator access was reinstated."})
 
 
 class SchoolClaimDocumentDownloadView(APIView):

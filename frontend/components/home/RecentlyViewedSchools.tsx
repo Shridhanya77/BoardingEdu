@@ -28,6 +28,7 @@ type RecentSchoolCard = {
   citySlug: string;
   locationSlug: string | null;
   schoolTypes: SchoolDetail["school_types_detail"];
+  primaryUrlCategory?: string;
   imageUrl?: string;
   recentViewId?: string;
 };
@@ -45,6 +46,7 @@ function localSchoolCard(school: SchoolDetail): RecentSchoolCard {
     citySlug: school.city_detail.slug,
     locationSlug: school.location_detail?.slug ?? null,
     schoolTypes: school.school_types_detail,
+    primaryUrlCategory: school.primary_url_category,
     imageUrl: school.school_image_url || undefined,
   };
 }
@@ -62,6 +64,7 @@ function parentSchoolCard(school: ParentRecentSchool): RecentSchoolCard {
     citySlug: school.city_slug,
     locationSlug: school.location_slug,
     schoolTypes: school.school_types_detail,
+    primaryUrlCategory: school.primary_url_category,
     recentViewId: school.recent_view_id,
   };
 }
@@ -196,6 +199,7 @@ export default function RecentlyViewedSchools() {
               schoolSlug: school.slug,
               schoolName: school.schoolName,
               schoolTypes: school.schoolTypes,
+              primaryUrlCategory: school.primaryUrlCategory,
               urlPattern: profileUrlPattern,
             });
             return (

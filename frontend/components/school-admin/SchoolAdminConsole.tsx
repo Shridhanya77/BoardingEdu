@@ -236,6 +236,7 @@ export default function SchoolAdminConsole() {
         schoolSlug: school.slug,
         schoolName: school.school_name,
         schoolTypes: school.school_types_detail,
+        primaryUrlCategory: school.primary_url_category,
         urlPattern: profileUrlPattern,
       }), SITE_URL).toString()
     : SITE_URL;

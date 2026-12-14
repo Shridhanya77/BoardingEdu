@@ -34,7 +34,17 @@ export default function CMSPageRenderer({
         (section as { effective_background_color?: string }).effective_background_color || section.background_color,
     }));
 
-  if (!sections.length) return <>{fallback}</>;
+  if (!sections.length) {
+    if (fallback) return <>{fallback}</>;
+    return (
+      <main className="info-page">
+        <section className="info-page__content">
+          <h1>{page.title}</h1>
+          {page.description && <p>{page.description}</p>}
+        </section>
+      </main>
+    );
+  }
 
   return (
     <div className="info-page cms-page-sections">

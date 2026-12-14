@@ -574,10 +574,16 @@ class SchoolViewSet(ReadWriteModelViewSet):
     def mine(self, request):
         """School admins read and update only the school assigned to them."""
         from django.core.exceptions import ObjectDoesNotExist
+        from apps.users.school_admin_scope import school_admin_is_approved
 
         if getattr(request.user, "role", None) != "SCHOOL_ADMIN":
             return Response(
                 {"detail": "This action is for school administrators."},
+                status=403,
+            )
+        if not school_admin_is_approved(request.user):
+            return Response(
+                {"detail": "School administrator access is suspended or not approved."},
                 status=403,
             )
         try:

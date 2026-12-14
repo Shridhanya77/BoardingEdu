@@ -478,6 +478,25 @@ class SchoolWorkspaceSelectionTests(TestCase):
     def setUp(self):
         self.client.force_login(self.admin_user)
 
+    def test_primary_url_category_change_redirects_the_existing_profile(self):
+        from apps.website.models import RedirectRule
+        from apps.website.services import school_profile_path_for_school
+
+        school = self.school
+        previous_path = school_profile_path_for_school(school, category_key="")
+        school.primary_url_category = "BOARDING_SCHOOLS"
+        school.save(update_fields=["primary_url_category"])
+        current_path = school_profile_path_for_school(school)
+
+        self.assertNotEqual(previous_path, current_path)
+        self.assertTrue(
+            RedirectRule.objects.filter(
+                source_path=previous_path,
+                destination_path=current_path,
+                enabled=True,
+            ).exists(),
+        )
+
     def test_platform_admin_can_select_school_and_view_facilities(self):
         selector = self.client.get(
             reverse(

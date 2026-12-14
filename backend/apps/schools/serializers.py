@@ -430,6 +430,7 @@ class SchoolListSerializer(
             'school_photos',
             'videos_count',
             'slug',
+            'primary_url_category',
             'average_rating',
             'actual_average_rating',
             'display_rating',
@@ -499,6 +500,7 @@ class SchoolListSerializer(
         read_only_fields = [
             'school_id',
             'slug',
+            'primary_url_category',
             'published_at',
         ]
 
@@ -765,6 +767,7 @@ class SchoolDetailSerializer(
         read_only_fields = [
             'school_id',
             'slug',
+            'primary_url_category',
             'verification_status',
             'published_at',
             'created_at',

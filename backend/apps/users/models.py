@@ -38,6 +38,7 @@ class User(AbstractUser):
     phone = models.CharField(validators=[phone_regex], max_length=17, blank=True)
     is_email_verified = models.BooleanField(default=True)
     email_verified_at = models.DateTimeField(null=True, blank=True)
+    auth_token_version = models.PositiveIntegerField(default=0, editable=False)
 
     # Enterprise audit fields
     is_active = models.BooleanField(default=True)

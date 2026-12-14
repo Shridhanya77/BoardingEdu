@@ -18,6 +18,7 @@ export type SchoolPathFields = {
   city_slug: string;
   location_slug?: string | null;
   slug: string;
+  primary_url_category?: string;
   school_types_detail: { type_code: string; slug: string; type_name: string }[];
 };
 
@@ -33,6 +34,7 @@ export function schoolListPath(
     schoolSlug: school.slug,
     schoolName: school.school_name,
     schoolTypes: school.school_types_detail,
+    primaryUrlCategory: school.primary_url_category,
     urlPattern,
   });
 }

@@ -14,4 +14,6 @@ class VerifiedEmailJWTAuthentication(JWTAuthentication):
         user, token = result
         if user.role in OTP_ROLES and not user.is_email_verified:
             raise AuthenticationFailed("Verify your email before continuing.")
+        if token.get("auth_token_version", 0) != user.auth_token_version:
+            raise AuthenticationFailed("Your session has expired. Sign in again.")
         return user, token

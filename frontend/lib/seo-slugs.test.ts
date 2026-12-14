@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   canonicalSchoolSlug,
   configureSchoolDetailUrlPattern,
+  configureSchoolCategoryProfilePatterns,
   DEFAULT_SCHOOL_DETAIL_URL_PATTERN,
   homeSchoolCategories,
   homeSchoolCategoryFromValue,
@@ -78,7 +79,10 @@ describe("canonicalSchoolSlug", () => {
 });
 
 describe("schoolProfilePathFromSlugs", () => {
-  afterEach(() => configureSchoolDetailUrlPattern(DEFAULT_SCHOOL_DETAIL_URL_PATTERN));
+  afterEach(() => {
+    configureSchoolDetailUrlPattern(DEFAULT_SCHOOL_DETAIL_URL_PATTERN);
+    configureSchoolCategoryProfilePatterns([]);
+  });
 
   it("builds a school-first profile path with a trailing slash", () => {
     expect(
@@ -101,6 +105,38 @@ describe("schoolProfilePathFromSlugs", () => {
         schoolSlug: "Green Valley School",
       }),
     ).toBe("/india/maharashtra/pune/green-valley-school/");
+  });
+
+  it("uses the admin-selected category profile pattern and category SEO", () => {
+    configureSchoolCategoryProfilePatterns([{
+      category_key: "BOARDING_SCHOOLS",
+      listing_slug: "boarding-schools",
+      profile_url_pattern: "/{category}/{country}/{state}/{city}/{slug}/",
+      seo_title: "Boarding SEO title",
+      meta_description: "Boarding SEO description",
+    }]);
+    expect(schoolProfilePathFromSlugs({
+      countrySlug: "India",
+      stateSlug: "Maharashtra",
+      citySlug: "Pune",
+      schoolSlug: "Green Valley",
+      primaryUrlCategory: "BOARDING_SCHOOLS",
+    })).toBe("/boarding-schools/india/maharashtra/pune/green-valley/");
+  });
+
+  it("omits an optional locality segment when a school has no location", () => {
+    configureSchoolCategoryProfilePatterns([{
+      category_key: "BOARDING_SCHOOLS",
+      listing_slug: "boarding-schools",
+      profile_url_pattern: "/{category}/{country}/{state}/{locality}/{city}/{slug}/",
+    }]);
+    expect(schoolProfilePathFromSlugs({
+      countrySlug: "India",
+      stateSlug: "Maharashtra",
+      citySlug: "Pune",
+      schoolSlug: "Green Valley",
+      primaryUrlCategory: "BOARDING_SCHOOLS",
+    })).toBe("/boarding-schools/india/maharashtra/pune/green-valley/");
   });
 });
 

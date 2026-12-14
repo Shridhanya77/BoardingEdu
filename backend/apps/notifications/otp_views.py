@@ -5,9 +5,9 @@ from django.utils import timezone
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
-from rest_framework_simplejwt.tokens import RefreshToken
 
 from apps.users.models import User
+from apps.users.serializers import EmailOrUsernameTokenObtainPairSerializer
 
 from .otp import OTP_ROLES, OtpError, issue_otp, verify_otp
 
@@ -24,7 +24,7 @@ def _user_for_email(email):
 
 
 def _tokens(user):
-    refresh = RefreshToken.for_user(user)
+    refresh = EmailOrUsernameTokenObtainPairSerializer.get_token(user)
     return {"access": str(refresh.access_token), "refresh": str(refresh)}
 
 

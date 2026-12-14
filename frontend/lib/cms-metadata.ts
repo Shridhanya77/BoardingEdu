@@ -1,23 +1,75 @@
 import type { Metadata } from "next";
 import { website, type WebsiteConfiguration } from "@/lib/api";
 import { SITE_NAME, SITE_URL } from "@/lib/site";
-import { configureSchoolDetailUrlPattern } from "@/lib/seo-slugs";
+import {
+  configureSchoolCategoryProfilePatterns,
+  configureSchoolDetailUrlPattern,
+} from "@/lib/seo-slugs";
 
 const DEFAULT_TITLE = "Find the Right School for Your Child | BoardingEdu";
 const DEFAULT_DESCRIPTION =
   "Explore day, day boarding, and boarding schools in India. Compare locations, boards, fees, and facilities, then contact schools directly.";
 
-export async function loadPublicWebsiteConfig(): Promise<WebsiteConfiguration | null> {
-  try {
-    const config = await website.publicConfig();
-    configureSchoolDetailUrlPattern(
-      config.url_templates.find((item) => item.key === "school_detail")?.pattern,
-    );
-    return config;
-  } catch (reason) {
-    console.error("Could not load public website configuration.", reason);
-    return null;
+let cachedConfig: WebsiteConfiguration | null = null;
+let cachedAt = 0;
+let pendingConfig: Promise<WebsiteConfiguration | null> | null = null;
+const CONFIG_CACHE_TTL_MS = 15_000;
+
+const STATIC_TEMPLATE_KEYS: Record<string, string> = {
+  "/": "homepage",
+  "/schools/": "school_directory",
+  "/schools/boarding-schools/": "boarding_listing",
+  "/schools/day-schools/": "day_listing",
+  "/blogs/": "blog_listing",
+  "/about/": "about",
+  "/contact/": "contact",
+  "/counselling/": "counselling",
+  "/compare/": "compare",
+  "/reviews/": "reviews",
+  "/fee-calculator/": "fee_calculator",
+  "/colleges/engineering/": "engineering_listing",
+  "/colleges/management/": "management_listing",
+  "/guides/": "guides",
+  "/grievance/": "grievance",
+  "/cookies/": "cookies",
+};
+
+function configuredTemplatePath(config: WebsiteConfiguration | null, path: string) {
+  const key = STATIC_TEMPLATE_KEYS[path];
+  if (!key) return path;
+  const pattern = config?.url_templates.find((item) => item.key === key)?.pattern;
+  if (!pattern) return path;
+  if (key === "boarding_listing" || key === "day_listing") {
+    const categoryKey = key === "boarding_listing" ? "BOARDING_SCHOOLS" : "DAY_SCHOOLS";
+    const slug = config?.categories.find((category) => category.category_key === categoryKey)?.listing_slug;
+    return slug ? pattern.split("{listing_slug}").join(slug) : pattern;
   }
+  if (key === "engineering_listing" || key === "management_listing") {
+    const category = key === "engineering_listing" ? "engineering" : "management";
+    return pattern.split("{category}").join(category);
+  }
+  return pattern;
+}
+
+export async function loadPublicWebsiteConfig(): Promise<WebsiteConfiguration | null> {
+  if (cachedConfig && Date.now() - cachedAt < CONFIG_CACHE_TTL_MS) return cachedConfig;
+  if (!pendingConfig) {
+    pendingConfig = website.publicConfig().then((config) => {
+      cachedConfig = config;
+      cachedAt = Date.now();
+      configureSchoolDetailUrlPattern(
+        config.url_templates.find((item) => item.key === "school_detail")?.pattern,
+      );
+      configureSchoolCategoryProfilePatterns(config.categories);
+      return config;
+    }).catch((reason: unknown) => {
+      console.error("Could not load public website configuration.", reason);
+      return null;
+    }).finally(() => {
+      pendingConfig = null;
+    });
+  }
+  return pendingConfig;
 }
 
 function textSetting(value: unknown) {
@@ -29,7 +81,8 @@ function record(value: unknown) {
 }
 
 export function metadataFromWebsiteConfig(config: WebsiteConfiguration | null): Metadata {
-  const seo = config?.seo.items.find((item) => item.path === "/") ?? {};
+  const homepagePath = configuredTemplatePath(config, "/");
+  const seo = config?.seo.items.find((item) => item.path === homepagePath || item.path === "/") ?? {};
   const openGraph = record(seo.open_graph);
   const twitter = record(seo.twitter_card);
   const branding = config?.branding ?? {};
@@ -43,7 +96,7 @@ export function metadataFromWebsiteConfig(config: WebsiteConfiguration | null): 
     || textSetting(branding.open_graph_image)
     || textSetting(openGraph.image)
     || `${SITE_URL}/BoardingEdu_LOGO.jpeg`;
-  const canonical = textSetting(seo.canonical_url) || "/";
+  const canonical = textSetting(seo.canonical_url) || homepagePath;
   const robots = textSetting(seo.robots) || "index,follow";
   const index = !robots.includes("noindex");
   const follow = !robots.includes("nofollow");
@@ -88,7 +141,10 @@ export function metadataFromWebsiteConfigForPath(
   fallbacks?: { title?: string; description?: string; keywords?: string[] },
 ): Metadata {
   const normalized = path.startsWith("/") ? path : `/${path}`;
-  const seo = config?.seo.items.find((item) => item.path === normalized) ?? {};
+  const canonicalPath = configuredTemplatePath(config, normalized);
+  const seo = config?.seo.items.find(
+    (item) => item.path === canonicalPath || item.path === normalized,
+  ) ?? {};
   const openGraph = record((seo as { open_graph?: unknown }).open_graph ?? seo.open_graph);
   const twitter = record((seo as { twitter_card?: unknown }).twitter_card ?? seo.twitter_card);
   const branding = config?.branding ?? {};
@@ -111,7 +167,7 @@ export function metadataFromWebsiteConfigForPath(
     textSetting(branding.social_sharing_image)
     || textSetting(openGraph.image)
     || `${SITE_URL}/BoardingEdu_LOGO.jpeg`;
-  const canonical = textSetting((seo as { canonical_url?: string }).canonical_url) || normalized;
+  const canonical = textSetting((seo as { canonical_url?: string }).canonical_url) || canonicalPath;
   const robots = textSetting((seo as { robots?: string }).robots) || "index,follow";
   const index = !robots.includes("noindex");
   const follow = !robots.includes("nofollow");

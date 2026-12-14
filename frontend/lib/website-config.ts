@@ -2,7 +2,10 @@
 
 import { useEffect, useState } from "react";
 import { website, type WebsiteConfiguration } from "@/lib/api";
-import { configureSchoolDetailUrlPattern } from "@/lib/seo-slugs";
+import {
+  configureSchoolCategoryProfilePatterns,
+  configureSchoolDetailUrlPattern,
+} from "@/lib/seo-slugs";
 
 export {
   cmsColor,
@@ -30,6 +33,7 @@ export function loadWebsiteConfig() {
       configureSchoolDetailUrlPattern(
         config.url_templates.find((item) => item.key === "school_detail")?.pattern,
       );
+      configureSchoolCategoryProfilePatterns(config.categories);
       return config;
     }).catch((error) => {
       pending = null;

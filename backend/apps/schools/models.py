@@ -2,7 +2,7 @@ import uuid
 from django.core.exceptions import ValidationError
 from django.conf import settings
 from django.core.validators import MaxValueValidator, MinValueValidator
-from django.db import models
+from django.db import models, transaction
 from django.db.models import Q
 from django.utils.text import slugify
 from django.utils import timezone
@@ -146,6 +146,11 @@ class SchoolFAQ(models.Model):
 class School(models.Model):
     GENDER_CHOICES = [('COED', 'Co-Ed'), ('BOYS', 'Boys Only'), ('GIRLS', 'Girls Only')]
     VERIFICATION_CHOICES = [('UNVERIFIED', 'Unverified'), ('PENDING', 'Pending Verification'), ('VERIFIED', 'Verified')]
+    URL_CATEGORY_CHOICES = [
+        ("DAY_SCHOOLS", "Day Schools"),
+        ("BOARDING_SCHOOLS", "Boarding Schools"),
+        ("DAY_BOARDING_SCHOOLS", "Day Boarding Schools"),
+    ]
 
     school_id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     school_code = models.CharField(max_length=64, unique=True, null=False)  # SCH001 / MIGRATE-FULL-BOARDING
@@ -154,6 +159,13 @@ class School(models.Model):
     school_logo_url = models.URLField(max_length=500, blank=True)
     school_image_url = models.URLField(max_length=500, blank=True)
     slug = models.SlugField(max_length=300, unique=True, null=False)
+    primary_url_category = models.CharField(
+        max_length=40,
+        choices=URL_CATEGORY_CHOICES,
+        blank=True,
+        db_index=True,
+        help_text="Primary category used for the canonical public profile URL when this school has multiple types.",
+    )
     seo_title = models.CharField(max_length=300, blank=True)
     seo_description = models.TextField(max_length=10000, blank=True)
 
@@ -287,16 +299,22 @@ class School(models.Model):
                     "phone": "Enter a country code followed by exactly 10 phone number digits.",
                 })
 
+    @transaction.atomic
     def save(self, *args, **kwargs):
         from .slug_utils import seo_slug
         from .utils import next_school_code, unique_school_slug
         import re
 
         previous_slug = None
+        previous_primary_category = None
         if self.pk:
-            previous_slug = (
-                type(self).objects.filter(pk=self.pk).values_list("slug", flat=True).first()
-            )
+            previous = type(self).objects.filter(pk=self.pk).values(
+                "slug",
+                "primary_url_category",
+            ).first()
+            if previous:
+                previous_slug = previous["slug"]
+                previous_primary_category = previous["primary_url_category"]
 
         if not self.school_code:
             self.school_code = next_school_code()
@@ -312,10 +330,19 @@ class School(models.Model):
         elif normalized != self.slug:
             self.slug = unique_school_slug(self.slug, self.school_id if self.pk else None)
         super().save(*args, **kwargs)
-        if previous_slug and seo_slug(previous_slug) != self.slug:
-            from apps.website.services import ensure_school_slug_redirect
+        slug_changed = bool(previous_slug and seo_slug(previous_slug) != self.slug)
+        category_changed = (
+            previous_primary_category is not None
+            and previous_primary_category != self.primary_url_category
+        )
+        if slug_changed or category_changed:
+            from apps.website.services import ensure_school_profile_redirect
 
-            ensure_school_slug_redirect(self, previous_slug)
+            ensure_school_profile_redirect(
+                self,
+                previous_slug or self.slug,
+                previous_primary_category or "",
+            )
 
     def __str__(self):
         return f"{self.school_code} - {self.school_name}"
@@ -896,9 +923,11 @@ class SchoolOwnership(models.Model):
     """A Super Admin-approved school administrator association."""
 
     STATUS_ACTIVE = "ACTIVE"
+    STATUS_SUSPENDED = "SUSPENDED"
     STATUS_REVOKED = "REVOKED"
     STATUS_CHOICES = [
         (STATUS_ACTIVE, "Active"),
+        (STATUS_SUSPENDED, "Suspended"),
         (STATUS_REVOKED, "Revoked"),
     ]
 
@@ -934,6 +963,24 @@ class SchoolOwnership(models.Model):
     )
     revoked_at = models.DateTimeField(null=True, blank=True)
     revocation_note = models.TextField(blank=True, max_length=1000)
+    suspended_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="suspended_school_ownerships",
+    )
+    suspended_at = models.DateTimeField(null=True, blank=True)
+    suspension_reason = models.TextField(blank=True, max_length=1000)
+    suspended_account_was_active = models.BooleanField(default=True)
+    reinstated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="reinstated_school_ownerships",
+    )
+    reinstated_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

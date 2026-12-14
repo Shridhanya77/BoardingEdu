@@ -17,6 +17,7 @@ export function schoolCanonicalPath(school: SchoolDetail): string {
     localitySlug: school.location_detail?.slug,
     schoolSlug: school.slug,
     schoolTypes: school.school_types_detail,
+    primaryUrlCategory: school.primary_url_category,
   });
 }
 

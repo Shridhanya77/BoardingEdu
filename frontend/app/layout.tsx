@@ -16,6 +16,7 @@ import { loadPublicWebsiteConfig, metadataFromWebsiteConfig } from "@/lib/cms-me
 import MaintenanceGate from "@/components/site/MaintenanceGate";
 import CmsFocusHighlighter from "@/components/site/CmsFocusHighlighter";
 import { ListingSlugProvider } from "@/lib/listing-slug-context";
+import { SchoolPageContactProvider } from "@/components/site/SchoolPageContactContext";
 import { Suspense } from "react";
 
 const inter = Inter({
@@ -69,20 +70,22 @@ export default function RootLayout({
         <AuthProvider>
           <SearchExperienceProvider>
             <ListingSlugProvider>
-            <ToastProvider>
-              <JsonLd data={organizationJsonLd()} />
-              <JsonLd data={websiteJsonLd()} />
-              <NavBar />
-              <Suspense fallback={null}>
-                <CmsFocusHighlighter />
-              </Suspense>
-              <CategoryContactStrip />
-              <GlobalSearchPalette />
-              <MaintenanceGate>{children}</MaintenanceGate>
-              <SearchAnalyticsConsent />
-              <PublicSiteFooter />
-              <MobileTabBar />
-            </ToastProvider>
+              <SchoolPageContactProvider>
+                <ToastProvider>
+                  <JsonLd data={organizationJsonLd()} />
+                  <JsonLd data={websiteJsonLd()} />
+                  <NavBar />
+                  <Suspense fallback={null}>
+                    <CmsFocusHighlighter />
+                  </Suspense>
+                  <CategoryContactStrip />
+                  <GlobalSearchPalette />
+                  <MaintenanceGate>{children}</MaintenanceGate>
+                  <SearchAnalyticsConsent />
+                  <PublicSiteFooter />
+                  <MobileTabBar />
+                </ToastProvider>
+              </SchoolPageContactProvider>
             </ListingSlugProvider>
           </SearchExperienceProvider>
         </AuthProvider>

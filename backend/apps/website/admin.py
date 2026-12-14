@@ -116,14 +116,16 @@ class PageSectionInline(admin.TabularInline):
 
 @admin.register(WebsitePage)
 class WebsitePageAdmin(SuperAdminOnlyMixin, admin.ModelAdmin):
-    list_display = ("title", "slug", "status", "is_homepage", "updated_at")
+    list_display = ("title", "slug", "url_pattern", "status", "is_homepage", "updated_at")
     list_filter = ("status", "is_homepage", "page_type")
     search_fields = ("title", "slug", "description")
     prepopulated_fields = {"slug": ("title",)}
     inlines = [PageSectionInline]
     readonly_fields = ("live_preview_link",)
     fieldsets = (
-        ("Page", {"fields": ("title", "slug", "page_type", "description", "is_homepage")}),
+        ("Page", {"fields": (
+            "title", "slug", "url_pattern", "page_type", "description", "is_homepage",
+        )}),
         ("Publication", {"fields": ("status", "publish_at", "published_at")}),
         ("Search and sharing", {"fields": (
             "seo_title", "seo_description", "seo_keywords", "canonical_url", "robots",
@@ -142,7 +144,9 @@ class WebsitePageAdmin(SuperAdminOnlyMixin, admin.ModelAdmin):
 
         from .services import build_live_preview_url
 
-        path = "/" if obj.is_homepage else f"/{obj.slug.strip('/')}/"
+        path = obj.url_pattern.replace("{slug}", obj.slug) if obj.url_pattern else ""
+        if not path:
+            return "Set a public URL pattern before opening the live preview."
         url = build_live_preview_url(path, cms_section=obj.slug)
         if not url:
             return "Set Site settings → Frontend base URL (or PUBLIC_FRONTEND_URL) to your deployed website."
@@ -483,12 +487,13 @@ class InstitutionCategoryConfigAdmin(SuperAdminOnlyMixin, admin.ModelAdmin):
                 "fields": (
                     "listing_url_placeholder_reference",
                     "listing_slug",
+                    "profile_url_pattern",
                     "canonical_path",
                 ),
                 "description": (
                     "Listing slug replaces {listing_slug} in place and directory URLs, e.g. "
                     "/india/maharashtra/pune/{listing_slug}/ or /schools/{listing_slug}/. "
-                    "School profiles use {slug} on the institution SEO screen. "
+                    "The profile URL pattern is scoped to this category. "
                     "Legacy slugs redirect automatically."
                 ),
             },
@@ -575,12 +580,18 @@ class UrlTemplateAdmin(SuperAdminOnlyMixin, admin.ModelAdmin):
 
     @admin.display(description="Patterns the site can serve")
     def supported_patterns(self, obj):
-        from .services import SUPPORTED_URL_PATTERNS
+        from .services import URL_PATTERN_REQUIRED_TOKENS, URL_PATTERN_TOKENS
 
-        allowed = SUPPORTED_URL_PATTERNS.get(obj.key) if obj else None
-        if not allowed:
+        if not obj or obj.key not in URL_PATTERN_TOKENS:
             return "This template key is not mapped to a live route yet."
-        return " · ".join(sorted(allowed))
+        required = URL_PATTERN_REQUIRED_TOKENS.get(obj.key, set())
+        optional = URL_PATTERN_TOKENS[obj.key] - required
+        required_text = ", ".join("{" + token + "}" for token in sorted(required)) or "none"
+        optional_text = ", ".join("{" + token + "}" for token in sorted(optional)) or "none"
+        return (
+            f"Choose any unique absolute path. Required placeholders: {required_text}. "
+            f"Optional placeholders: {optional_text}."
+        )
 
     @admin.display(description="Predefined placeholders")
     def placeholder_reference(self, obj):

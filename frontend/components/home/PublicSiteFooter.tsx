@@ -10,28 +10,15 @@ import type {
   LocationListItem,
   StateListItem,
 } from "@/lib/api";
-import { isSchoolProfileSegmentPath } from "@/lib/school-profile-route";
-import { isListingCategorySegment } from "@/lib/listing-slugs";
-import { useListingSlugConfig } from "@/lib/listing-slug-context";
+import { useSchoolPageContact } from "@/components/site/SchoolPageContactContext";
 import SiteFooterSeo from "./SiteFooterSeo";
 
 export default function PublicSiteFooter() {
   const pathname = usePathname();
-  const listingSlugs = useListingSlugConfig();
-  const schoolSegments = pathname.split("/").filter(Boolean);
-  const schoolPathWithoutEnquiry =
-    schoolSegments.at(-1)?.toLowerCase() === "enquiry"
-      ? schoolSegments.slice(0, -1)
-      : schoolSegments;
-  const lastSchoolSegment = schoolPathWithoutEnquiry.at(-1)?.toLowerCase().replace(/_/g, "-");
-  const isSchoolListingCategory = isListingCategorySegment(lastSchoolSegment, listingSlugs);
-  const isLegacyTypedSchoolProfile =
-    schoolPathWithoutEnquiry.length === 6 &&
-    isSchoolProfileSegmentPath(schoolPathWithoutEnquiry);
-  const isSchoolDetailPage =
-    isSchoolProfileSegmentPath(schoolPathWithoutEnquiry) &&
-    (!isSchoolListingCategory || isLegacyTypedSchoolProfile);
-  const showCallbackDock = !isSchoolDetailPage;
+  const { marker } = useSchoolPageContact();
+  const showCallbackDock = Boolean(
+    marker && marker.pathname === pathname && marker.categoryKey !== null,
+  );
   const [cities, setCities] = useState<CityListItem[]>([]);
   const [boards, setBoards] = useState<BoardListItem[]>([]);
   const [countries, setCountries] = useState<CountryListItem[]>([]);

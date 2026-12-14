@@ -631,6 +631,7 @@ class SchoolAdmin(AssignedSchoolAdminMixin, admin.ModelAdmin):
                     "short_name",
                     "school_code",
                     "slug",
+                    "primary_url_category",
                     "established_year",
                 )
             },
@@ -1015,6 +1016,7 @@ class SchoolAdmin(AssignedSchoolAdminMixin, admin.ModelAdmin):
             for name in (
                 "school_code",
                 "slug",
+                "primary_url_category",
                 "status",
                 "is_featured",
                 "verification_status",
@@ -2333,6 +2335,25 @@ class SchoolOwnershipRevocationForm(forms.Form):
     )
 
 
+class SchoolOwnershipSuspensionForm(forms.Form):
+    reason = forms.CharField(
+        min_length=1,
+        max_length=1000,
+        strip=True,
+        widget=forms.Textarea(attrs={"rows": 4}),
+        label="Suspension reason",
+    )
+
+
+class SchoolOwnershipReinstatementForm(forms.Form):
+    note = forms.CharField(
+        required=False,
+        max_length=1000,
+        widget=forms.Textarea(attrs={"rows": 4}),
+        label="Internal reinstatement note",
+    )
+
+
 @admin.register(SchoolClaimRequest)
 class SchoolClaimRequestAdmin(admin.ModelAdmin):
     change_list_template = "admin/schools/school_claim_request/change_list.html"
@@ -2536,7 +2557,15 @@ class SchoolClaimRequestAdmin(admin.ModelAdmin):
 
 @admin.register(SchoolOwnership)
 class SchoolOwnershipAdmin(admin.ModelAdmin):
-    list_display = ("school", "user", "designation", "status", "approved_by", "approved_at", "revoke_link")
+    list_display = (
+        "school",
+        "user",
+        "designation",
+        "status",
+        "approved_by",
+        "approved_at",
+        "access_actions",
+    )
     list_filter = ("status", "approval_source")
     search_fields = ("school__school_name", "user__email", "user__username")
     list_select_related = ("school", "user", "approved_by")
@@ -2545,6 +2574,16 @@ class SchoolOwnershipAdmin(admin.ModelAdmin):
     def get_urls(self):
         custom = [
             path(
+                "<uuid:ownership_id>/suspend/",
+                self.admin_site.admin_view(self.suspend_view),
+                name="schools_schoolownership_suspend",
+            ),
+            path(
+                "<uuid:ownership_id>/reinstate/",
+                self.admin_site.admin_view(self.reinstate_view),
+                name="schools_schoolownership_reinstate",
+            ),
+            path(
                 "<uuid:ownership_id>/revoke/",
                 self.admin_site.admin_view(self.revoke_view),
                 name="schools_schoolownership_revoke",
@@ -2552,13 +2591,96 @@ class SchoolOwnershipAdmin(admin.ModelAdmin):
         ]
         return custom + super().get_urls()
 
-    @admin.display(description="Access")
-    def revoke_link(self, obj):
-        if obj.status != SchoolOwnership.STATUS_ACTIVE:
-            return "—"
-        return format_html(
-            '<a href="{}">Revoke access</a>',
-            reverse("admin:schools_schoolownership_revoke", args=[obj.pk]),
+    @admin.display(description="Access actions")
+    def access_actions(self, obj):
+        if obj.status == SchoolOwnership.STATUS_ACTIVE:
+            return format_html(
+                '<a href="{}">Suspend</a> · <a href="{}">Revoke</a>',
+                reverse("admin:schools_schoolownership_suspend", args=[obj.pk]),
+                reverse("admin:schools_schoolownership_revoke", args=[obj.pk]),
+            )
+        if obj.status == SchoolOwnership.STATUS_SUSPENDED:
+            return format_html(
+                '<a href="{}">Reinstate</a> · <a href="{}">Revoke</a>',
+                reverse("admin:schools_schoolownership_reinstate", args=[obj.pk]),
+                reverse("admin:schools_schoolownership_revoke", args=[obj.pk]),
+            )
+        return "—"
+
+    def suspend_view(self, request, ownership_id):
+        if not self.has_view_permission(request):
+            return HttpResponseForbidden()
+        ownership = get_object_or_404(
+            SchoolOwnership.objects.select_related("school", "user"),
+            pk=ownership_id,
+        )
+        form = SchoolOwnershipSuspensionForm(request.POST or None)
+        if request.method == "POST" and form.is_valid():
+            from .claims import suspend_ownership
+
+            try:
+                suspend_ownership(
+                    ownership_id=ownership.pk,
+                    actor=request.user,
+                    reason=form.cleaned_data["reason"],
+                )
+            except (APIException, IntegrityError, SchoolOwnership.DoesNotExist) as error:
+                messages.error(request, str(error))
+            else:
+                messages.success(request, "School administrator access was suspended.")
+                return redirect(reverse("admin:schools_schoolownership_changelist"))
+        context = {
+            **self.admin_site.each_context(request),
+            "title": f"Suspend access: {ownership.user}",
+            "opts": self.model._meta,
+            "ownership": ownership,
+            "form": form,
+            "warning": "The administrator will immediately lose access to this school. Its public profile and data will not be changed.",
+            "submit_label": "Suspend access",
+            "submit_class": "deletelink",
+        }
+        return TemplateResponse(
+            request,
+            "admin/schools/school_claim_request/ownership_access.html",
+            context,
+        )
+
+    def reinstate_view(self, request, ownership_id):
+        if not self.has_view_permission(request):
+            return HttpResponseForbidden()
+        ownership = get_object_or_404(
+            SchoolOwnership.objects.select_related("school", "user"),
+            pk=ownership_id,
+        )
+        form = SchoolOwnershipReinstatementForm(request.POST or None)
+        if request.method == "POST" and form.is_valid():
+            from .claims import reinstate_ownership
+
+            try:
+                reinstate_ownership(
+                    ownership_id=ownership.pk,
+                    actor=request.user,
+                    note=form.cleaned_data["note"],
+                )
+            except (APIException, IntegrityError, SchoolOwnership.DoesNotExist) as error:
+                messages.error(request, str(error))
+            else:
+                messages.success(request, "School administrator access was reinstated.")
+                return redirect(reverse("admin:schools_schoolownership_changelist"))
+        context = {
+            **self.admin_site.each_context(request),
+            "title": f"Reinstate access: {ownership.user}",
+            "opts": self.model._meta,
+            "ownership": ownership,
+            "form": form,
+            "warning": "This administrator will regain access to the existing school workspace.",
+            "submit_label": "Reinstate access",
+            "submit_class": "default",
+        }
+        return TemplateResponse(
+            request,
+            "admin/schools/school_claim_request/ownership_access.html",
+            context,
         )
 
     def revoke_view(self, request, ownership_id):

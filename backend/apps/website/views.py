@@ -441,7 +441,7 @@ class UrlTemplateViewSet(CMSViewSetMixin, viewsets.ModelViewSet):
         proposed = request.data.get("pattern") or ""
         if request.data.get("confirm") is not True:
             return Response({"detail": "Set confirm to true after reviewing the dry run."}, status=400)
-        validate_url_pattern(template.key, proposed)
+        validate_url_pattern(template.key, proposed, exclude_id=template.pk)
         preview = url_dry_run(template, proposed)
         template.pattern = proposed
         template.save(update_fields=["pattern", "updated_at"])
@@ -498,6 +498,11 @@ class PublicWebsiteConfigurationView(viewsets.ViewSet):
                 many=True,
                 context={"request": request},
             ).data,
+            "cms_pages": list(
+                WebsitePage.objects.filter(status=WebsitePage.STATUS_PUBLISHED)
+                .exclude(url_pattern="")
+                .values("slug", "url_pattern")
+            ),
             "social_links": SocialProfileSerializer(
                 SocialProfile.objects.filter(is_active=True),
                 many=True,

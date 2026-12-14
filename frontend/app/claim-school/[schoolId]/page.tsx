@@ -213,10 +213,9 @@ export default function ClaimSchoolPage() {
                   </h2>
                   <p>
                     {claimStatus === "VERIFIED"
-                      ? "Contact BoardingEdu if you believe you are the rightful representative."
-                      : "A claim is already active for this school. Please contact BoardingEdu for assistance."}
+                      ? "This listing is linked to an approved representative."
+                      : "A claim is already active for this school. Check your claim dashboard for its latest status."}
                   </p>
-                  <Link className="primary-button" href="/contact/">Contact BoardingEdu</Link>
                 </div>
               ) : (
               <form className="account-form account-form--grid" onSubmit={submit} noValidate>

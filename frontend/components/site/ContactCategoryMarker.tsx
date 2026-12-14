@@ -1,15 +1,17 @@
 "use client";
 
 import { useEffect } from "react";
-
-export const CONTACT_CATEGORY_EVENT = "boardingedu:contact-category";
+import { usePathname } from "next/navigation";
+import { useSchoolPageContact } from "./SchoolPageContactContext";
 
 export default function ContactCategoryMarker({ categoryKey }: { categoryKey: string | null }) {
+  const pathname = usePathname();
+  const { setMarker, clearMarker } = useSchoolPageContact();
   useEffect(() => {
-    window.dispatchEvent(new CustomEvent(CONTACT_CATEGORY_EVENT, { detail: categoryKey }));
+    setMarker({ categoryKey, pathname });
     return () => {
-      window.dispatchEvent(new CustomEvent(CONTACT_CATEGORY_EVENT, { detail: null }));
+      clearMarker(pathname);
     };
-  }, [categoryKey]);
+  }, [categoryKey, pathname, setMarker, clearMarker]);
   return null;
 }

@@ -208,6 +208,13 @@ class WebsitePageSerializer(serializers.ModelSerializer):
     def validate_slug(self, value):
         return value.strip().lower()
 
+    def validate_url_pattern(self, value):
+        if not value:
+            return ""
+        from .services import validate_cms_page_pattern
+
+        return validate_cms_page_pattern(value, exclude_id=getattr(self.instance, "pk", None))
+
     def to_representation(self, instance):
         data = super().to_representation(instance)
         request = self.context.get("request")
@@ -444,7 +451,7 @@ class InstitutionCategoryConfigSerializer(serializers.ModelSerializer):
     def validate(self, attrs):
         attrs = super().validate(attrs)
         from .models import InstitutionCategoryConfig
-        from .services import validate_listing_slug
+        from .services import validate_category_profile_pattern, validate_listing_slug
 
         listing_slug = attrs.get(
             "listing_slug",
@@ -456,6 +463,22 @@ class InstitutionCategoryConfigSerializer(serializers.ModelSerializer):
         if qs.filter(listing_slug=slug).exists():
             raise serializers.ValidationError({"listing_slug": "This URL segment is already used by another category."})
         attrs["listing_slug"] = slug
+        profile_pattern = attrs.get(
+            "profile_url_pattern",
+            getattr(self.instance, "profile_url_pattern", ""),
+        )
+        if profile_pattern:
+            try:
+                attrs["profile_url_pattern"] = validate_category_profile_pattern(
+                    profile_pattern,
+                    category_key=str(category_key or ""),
+                    listing_slug=slug,
+                    exclude_id=getattr(self.instance, "pk", None),
+                )
+            except serializers.ValidationError as error:
+                raise serializers.ValidationError(
+                    {"profile_url_pattern": str(error.detail)}
+                ) from error
         return attrs
 
 
@@ -487,7 +510,11 @@ class UrlTemplateSerializer(serializers.ModelSerializer):
         key = getattr(self.instance, "key", self.initial_data.get("key"))
         if not getattr(self.instance, "applicable", True):
             raise serializers.ValidationError("This route is not served by the website yet.")
-        return validate_url_pattern(key, value)
+        return validate_url_pattern(
+            key,
+            value,
+            exclude_id=getattr(self.instance, "pk", None),
+        )
 
 
 class EmailTemplateVersionSerializer(serializers.ModelSerializer):

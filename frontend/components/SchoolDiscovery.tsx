@@ -212,6 +212,7 @@ function schoolHref(school: SchoolListItem, urlPattern?: string) {
     schoolSlug: school.slug,
     schoolName: school.school_name,
     schoolTypes: school.school_types_detail,
+    primaryUrlCategory: school.primary_url_category,
     urlPattern,
   });
 }
@@ -1760,7 +1761,7 @@ export default function SchoolDiscovery({ initialFilter, relatedSearches, breadc
       ? "DAY_SCHOOLS"
       : homeCategory === "residential-school"
         ? "BOARDING_SCHOOLS"
-        : null;
+        : "ALL_SCHOOLS";
   const cmsCategory = websiteConfig?.categories?.find((item) => item.category_key === contactCategoryKey);
   const listingCategoryLabel = cmsCategory?.display_name
     ? cmsCategory.display_name.replace(/s$/i, "")

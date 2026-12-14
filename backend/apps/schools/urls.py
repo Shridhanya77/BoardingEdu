@@ -27,7 +27,9 @@ from .claim_views import (
     SchoolClaimEmailCodeView,
     SchoolClaimMobileCodeView,
     SchoolClaimReviewView,
+    SchoolOwnershipReinstateView,
     SchoolOwnershipRevokeView,
+    SchoolOwnershipSuspendView,
 )
 
 app_name = 'schools'
@@ -93,6 +95,16 @@ urlpatterns = [
         'claims/ownership/<uuid:ownership_id>/revoke/',
         SchoolOwnershipRevokeView.as_view(),
         name='school-ownership-revoke',
+    ),
+    path(
+        'claims/ownership/<uuid:ownership_id>/suspend/',
+        SchoolOwnershipSuspendView.as_view(),
+        name='school-ownership-suspend',
+    ),
+    path(
+        'claims/ownership/<uuid:ownership_id>/reinstate/',
+        SchoolOwnershipReinstateView.as_view(),
+        name='school-ownership-reinstate',
     ),
     path(
         'engagement/management/',

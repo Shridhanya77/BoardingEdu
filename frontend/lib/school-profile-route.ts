@@ -1,7 +1,10 @@
 import type { SchoolDetail } from "@/lib/api";
 import {
   activeSchoolDetailUrlPattern,
+  DEFAULT_SCHOOL_DETAIL_URL_PATTERN,
   schoolSlugFromName,
+  schoolCategoryProfileRouteParams,
+  schoolProfileRouteParams,
   toSeoSlug,
 } from "@/lib/seo-slugs";
 
@@ -44,24 +47,21 @@ export function schoolSlugFromProfileSegments(segments: string[]): string | null
   ) {
     return toSeoSlug(normalized[normalized.length - 1] ?? "") || null;
   }
+  const categoryParams = schoolCategoryProfileRouteParams(normalized);
+  if (categoryParams?.slug) return categoryParams.slug;
+  const configuredParams = schoolProfileRouteParams(normalized);
+  if (
+    configuredParams?.slug &&
+    activeSchoolDetailUrlPattern() !== DEFAULT_SCHOOL_DETAIL_URL_PATTERN
+  ) return configuredParams.slug;
   if (normalized.length !== 4 && normalized.length !== 5) return null;
 
   const first = toSeoSlug(normalized[0] ?? "");
   const last = toSeoSlug(normalized[normalized.length - 1] ?? "");
+  if (ROOT_COUNTRY_SLUGS.has(last) && !ROOT_COUNTRY_SLUGS.has(first)) return first || null;
+  if (ROOT_COUNTRY_SLUGS.has(first) && !ROOT_COUNTRY_SLUGS.has(last)) return last || null;
 
-  if (ROOT_COUNTRY_SLUGS.has(last) && !ROOT_COUNTRY_SLUGS.has(first)) {
-    return first || null;
-  }
-  if (ROOT_COUNTRY_SLUGS.has(first) && !ROOT_COUNTRY_SLUGS.has(last)) {
-    return last || null;
-  }
-  const tokens = activeSchoolDetailUrlPattern()
-    .split("/")
-    .filter(Boolean);
-  const slugIndex = tokens.indexOf("{slug}");
-  if (tokens.length === normalized.length && slugIndex !== -1) {
-    return toSeoSlug(normalized[slugIndex] ?? "") || null;
-  }
+  if (configuredParams?.slug) return configuredParams.slug;
   return null;
 }
 
@@ -93,6 +93,29 @@ export function schoolFirstProfileGeo(segments: string[]) {
 
   const first = toSeoSlug(normalized[0] ?? "");
   const last = toSeoSlug(normalized[normalized.length - 1] ?? "");
+  const categoryParams = schoolCategoryProfileRouteParams(normalized);
+  if (categoryParams?.country && categoryParams.state && categoryParams.city) {
+    return {
+      localitySlug: categoryParams.locality || null,
+      citySlug: categoryParams.city,
+      stateSlug: categoryParams.state,
+      countrySlug: categoryParams.country,
+    };
+  }
+  const configuredParams = schoolProfileRouteParams(normalized);
+  if (
+    configuredParams?.country &&
+    configuredParams.state &&
+    configuredParams.city &&
+    activeSchoolDetailUrlPattern() !== DEFAULT_SCHOOL_DETAIL_URL_PATTERN
+  ) {
+    return {
+      localitySlug: configuredParams.locality || null,
+      citySlug: configuredParams.city,
+      stateSlug: configuredParams.state,
+      countrySlug: configuredParams.country,
+    };
+  }
   if (ROOT_COUNTRY_SLUGS.has(last) && !ROOT_COUNTRY_SLUGS.has(first)) {
     if (normalized.length === 5) {
       return {
@@ -110,21 +133,16 @@ export function schoolFirstProfileGeo(segments: string[]) {
     };
   }
   if (ROOT_COUNTRY_SLUGS.has(first)) return null;
-
-  const tokens = activeSchoolDetailUrlPattern().split("/").filter(Boolean);
-  if (tokens.length !== normalized.length) return null;
-  const indexOf = (token: string) => tokens.indexOf(`{${token}}`);
-  const countryIndex = indexOf("country");
-  const stateIndex = indexOf("state");
-  const cityIndex = indexOf("city");
-  if (countryIndex === -1 || stateIndex === -1 || cityIndex === -1) return null;
-  const localityIndex = indexOf("locality");
-  return {
-    localitySlug: localityIndex === -1 ? null : toSeoSlug(normalized[localityIndex] ?? ""),
-    citySlug: toSeoSlug(normalized[cityIndex] ?? ""),
-    stateSlug: toSeoSlug(normalized[stateIndex] ?? ""),
-    countrySlug: toSeoSlug(normalized[countryIndex] ?? ""),
-  };
+  const params = configuredParams;
+  if (params?.country && params.state && params.city) {
+    return {
+      localitySlug: params.locality || null,
+      citySlug: params.city,
+      stateSlug: params.state,
+      countrySlug: params.country,
+    };
+  }
+  return null;
 }
 
 export function schoolGeographyMatchesProfilePath(

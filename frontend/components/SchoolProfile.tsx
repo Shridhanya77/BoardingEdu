@@ -95,6 +95,7 @@ export function schoolProfilePath(school: SchoolDetail) {
     schoolSlug: school.slug,
     schoolName: school.school_name,
     schoolTypes: school.school_types_detail,
+    primaryUrlCategory: school.primary_url_category,
   });
 }
 
@@ -107,6 +108,7 @@ function listItemPath(school: SchoolListItem) {
     schoolSlug: school.slug,
     schoolName: school.school_name,
     schoolTypes: school.school_types_detail,
+    primaryUrlCategory: school.primary_url_category,
   });
 }
 
@@ -395,7 +397,7 @@ export default async function SchoolProfile({
               ? "DAY_BOARDING_SCHOOLS"
               : school.school_types_detail.some((type) => homeSchoolCategory(type.type_code, type.slug, type.type_name) === "day-school")
                 ? "DAY_SCHOOLS"
-                : null
+                : "ALL_SCHOOLS"
         } />
         <Link className="school-detail__back" href="/schools"><ArrowLeft size={15} /> <CmsText token="profile.back_link" fallback="Back to schools" /></Link>
 

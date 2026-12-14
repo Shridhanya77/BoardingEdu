@@ -1,30 +1,26 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { Phone } from "lucide-react";
-import { CONTACT_CATEGORY_EVENT } from "@/components/site/ContactCategoryMarker";
 import { useWebsiteConfig } from "@/lib/website-config";
+import { useSchoolPageContact } from "./SchoolPageContactContext";
 
 export default function CategoryContactStrip() {
   const pathname = usePathname();
   const config = useWebsiteConfig();
-  const [categoryKey, setCategoryKey] = useState<string | null>(null);
-
-  useEffect(() => {
-    function onCategory(event: Event) {
-      const detail = (event as CustomEvent<string | null>).detail;
-      setCategoryKey(detail || null);
-    }
-    window.addEventListener(CONTACT_CATEGORY_EVENT, onCategory);
-    return () => window.removeEventListener(CONTACT_CATEGORY_EVENT, onCategory);
-  }, []);
-
+  const { marker } = useSchoolPageContact();
+  const categoryKey = marker?.pathname === pathname ? marker.categoryKey : null;
+  const excludedPaths = ["/login", "/signup", "/register", "/claim-school"];
   const hidden =
-    pathname.startsWith("/dashboard") || pathname === "/" || pathname === "";
+    pathname === "/" ||
+    pathname === "" ||
+    pathname.startsWith("/dashboard") ||
+    excludedPaths.some((path) => pathname === path || pathname.startsWith(`${path}/`)) ||
+    categoryKey === null;
   if (hidden || !config?.settings || config.settings.show_contact_strip === false) return null;
 
-  const category = config.categories?.find((item) => item.category_key === categoryKey && item.show_contact);
+  const category = config.categories?.find((item) => item.category_key === categoryKey);
+  if (category?.show_contact === false) return null;
   const phone = category?.contact_phone || String(config.settings.support_phone || config.footer?.phone || "");
   if (!phone) return null;
   const digits = phone.replace(/\D/g, "");

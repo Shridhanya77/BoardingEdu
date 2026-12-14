@@ -377,6 +377,7 @@ function RecentSchoolsPanel({
               schoolSlug: school.slug,
               schoolName: school.school_name,
               schoolTypes: school.school_types_detail,
+              primaryUrlCategory: school.primary_url_category,
               urlPattern: profileUrlPattern,
             })}
           >
@@ -690,6 +691,7 @@ function Shortlist({
                   localitySlug: item.location_slug,
                   schoolSlug: item.slug,
                   schoolTypes: item.school_types_detail,
+                  primaryUrlCategory: item.primary_url_category,
                   urlPattern: profileUrlPattern,
                 })}
                 >

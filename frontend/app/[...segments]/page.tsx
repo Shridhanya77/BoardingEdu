@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
-import { ApiError, fetchAllPages, geography, schools } from "@/lib/api";
+import { ApiError, fetchAllPages, geography, schools, website } from "@/lib/api";
 import type { BoardListItem, CityListItem, CountryListItem, LocationListItem, SchoolDetail, SchoolTypeListItem, StateListItem } from "@/lib/api";
 import {
   homeSchoolCategoryFromValue,
@@ -8,11 +8,16 @@ import {
   schoolTypeCategory,
   schoolTypeLabel,
   schoolProfilePathFromSlugs,
+  schoolCategorySeo,
+  schoolUrlCategoryKey,
   toSeoSlug,
   withTrailingSlash,
   type HomeSchoolCategory,
 } from "@/lib/seo-slugs";
-import { loadPublicWebsiteConfig } from "@/lib/cms-metadata";
+import {
+  loadPublicWebsiteConfig,
+  metadataFromWebsiteConfigForPath,
+} from "@/lib/cms-metadata";
 import { schoolDetailUrlPattern } from "@/lib/cms-helpers";
 import {
   canonicalTypedListingRedirect,
@@ -30,6 +35,7 @@ import { breadcrumbJsonLd } from "@/lib/structured-data";
 import JsonLd from "@/components/JsonLd";
 import { indiaRegionBySlug } from "@/lib/india-regions";
 import { publicSchoolImageUrl } from "@/lib/school-media";
+import CMSPageRenderer from "@/components/CMSPageRenderer";
 import {
   isSchoolProfileSegmentPath,
   profileSegmentsWithoutTypeSuffix,
@@ -49,6 +55,29 @@ type Props = {
     home_category?: string;
   };
 };
+
+function configuredCmsPageForPath(
+  segments: string[],
+  config: Awaited<ReturnType<typeof loadPublicWebsiteConfig>>,
+) {
+  if (!config) return null;
+  const requestedPath = withTrailingSlash(`/${segments.join("/")}`);
+  return config.cms_pages?.find(({ slug, url_pattern }) => {
+    const route = withTrailingSlash(url_pattern.split("{slug}").join(toSeoSlug(slug)));
+    return route === requestedPath;
+  }) ?? null;
+}
+
+function listingSeo(category?: HomeSchoolCategory | "day-boarding-school" | null) {
+  const categoryKey = category === "day-school"
+    ? "DAY_SCHOOLS"
+    : category === "day-boarding-school"
+      ? "DAY_BOARDING_SCHOOLS"
+      : category === "residential-school"
+        ? "BOARDING_SCHOOLS"
+        : "";
+  return schoolCategorySeo(categoryKey);
+}
 
 function placeBreadcrumbs(
   place: Place,
@@ -372,21 +401,28 @@ function schoolPageMetadata(
   const cms = school.cms_seo;
   const customTitle = cms?.seo_title?.trim() || school.seo_title?.trim();
   const customDescription = cms?.meta_description?.trim() || school.seo_description?.trim();
+  const categorySeo = schoolCategorySeo(
+    schoolUrlCategoryKey(school.primary_url_category, school.school_types_detail),
+  );
   const profilePath = schoolProfilePathFromSlugs({
     countrySlug: school.country_detail.slug,
     stateSlug: school.state_detail.slug,
     citySlug: school.city_detail.slug,
+    localitySlug: school.location_detail?.slug,
     schoolSlug: school.slug,
     schoolName: school.school_name,
     schoolTypes: school.school_types_detail,
+    primaryUrlCategory: school.primary_url_category,
     urlPattern,
   });
   const canonicalPath = cms?.canonical_path?.trim() || schoolSectionPath(profilePath, section);
   const robots = cms?.robots?.trim();
   const index = robots ? !robots.includes("noindex") : true;
   return pageMetadata({
-    title: section ? sectionCopy.title : (customTitle || sectionCopy.title),
-    description: section ? sectionCopy.description : (customDescription || sectionCopy.description),
+    title: section ? sectionCopy.title : (customTitle || categorySeo?.seoTitle || sectionCopy.title),
+    description: section
+      ? sectionCopy.description
+      : (customDescription || categorySeo?.metaDescription || sectionCopy.description),
     path: canonicalPath,
     index,
     image: publicSchoolImageUrl(school.school_image_url),
@@ -410,6 +446,7 @@ function unavailableMetadata(title: string): Metadata {
 export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
   const segments = params.segments ?? [];
   const listingSlugs = await loadListingSlugs();
+  const siteConfig = await loadPublicWebsiteConfig();
   const enquiryRoute = segments[segments.length - 1]?.toLowerCase() === "enquiry";
   if (segments[segments.length - 1]?.toLowerCase() === "sitemap.xml") {
     return { title: "Sitemap | BoardingEdu", robots: { index: false, follow: true } };
@@ -509,9 +546,10 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
     if (directoryCategory && directoryCategory !== "day-boarding-school") {
       const label = directoryCategory === "day-school" ? "Day School" : "Boarding School";
       const copy = listingCopy({ categoryLabel: label, place: "India" });
+      const seo = listingSeo(directoryCategory);
       return pageMetadata({
-        title: copy.title,
-        description: copy.description,
+        title: seo?.seoTitle || copy.title,
+        description: seo?.metaDescription || copy.description,
         path: schoolDirectoryPath(directoryCategory, listingSlugs),
         keywords: [copy.heading, label, "schools in India"],
       });
@@ -574,6 +612,7 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
       categoryLabel: label,
       place: metadataRegion.label,
     });
+    const seo = listingSeo(category);
     const regionSubject = [
       boardName,
       label === "Day School"
@@ -585,8 +624,8 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
             : "schools",
     ].filter(Boolean).join(" ");
     return pageMetadata({
-      title: copy.title,
-      description: `Browse ${regionSubject} across ${metadataRegion.label}. Compare fees, education boards, facilities, and admission information on BoardingEdu.`,
+      title: seo?.seoTitle || copy.title,
+      description: seo?.metaDescription || `Browse ${regionSubject} across ${metadataRegion.label}. Compare fees, education boards, facilities, and admission information on BoardingEdu.`,
       path: boards.length
         ? indiaRegionBoardListingPath(metadataRegion.id, boards.map((board) => board.slug), category, listingSlugs)
         : indiaRegionListingPath(metadataRegion.id, category, listingSlugs),
@@ -598,7 +637,6 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
   const profileSlug = schoolSlugFromProfileSegments(schoolSegments);
   if (profileSlug) {
     try {
-      const siteConfig = await loadPublicWebsiteConfig();
       const urlPattern = schoolDetailUrlPattern(siteConfig);
       return schoolPageMetadata(await schools.bySlug(profileSlug), schoolSection, urlPattern);
     } catch (error) {
@@ -609,11 +647,35 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
   }
   if (schoolSegments.length === 4 && ["boarding", "dayschool", "fullboarding"].includes(schoolSegments[2] ?? "")) {
     try {
-      const siteConfig = await loadPublicWebsiteConfig();
       const urlPattern = schoolDetailUrlPattern(siteConfig);
       return schoolPageMetadata(await schools.bySlug(schoolSegments[3]!), schoolSection, urlPattern);
     } catch {
       return unavailableMetadata("School profile | BoardingEdu");
+    }
+  }
+  const cmsRoute = configuredCmsPageForPath(segments, siteConfig);
+  if (cmsRoute) {
+    try {
+      const page = await website.page(cmsRoute.slug);
+      const configured = metadataFromWebsiteConfigForPath(siteConfig, `/${segments.join("/")}`, {
+        title: page.seo_title || page.title,
+        description: page.seo_description || page.description,
+        keywords: page.seo_keywords?.split(",").map((keyword) => keyword.trim()).filter(Boolean),
+      });
+      return {
+        ...configured,
+        title: page.seo_title || page.title,
+        description: page.seo_description || page.description,
+        alternates: { canonical: page.canonical_url || `/${segments.join("/")}/` },
+        robots: page.robots
+          ? {
+              index: !page.robots.includes("noindex"),
+              follow: !page.robots.includes("nofollow"),
+            }
+          : configured.robots,
+      };
+    } catch {
+      return unavailableMetadata("Page | BoardingEdu");
     }
   }
   const trailingCategory = homeSchoolCategoryFromListingSlug(segments[segments.length - 1], listingSlugs);
@@ -634,9 +696,10 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
           ? "Day Boarding School"
           : "Boarding School";
       const copy = listingCopy({ categoryLabel: label, place: location });
+      const seo = listingSeo(listingCategory);
       return pageMetadata({
-        title: copy.title,
-        description: copy.description,
+        title: seo?.seoTitle || copy.title,
+        description: seo?.metaDescription || copy.description,
         path: placeListingHref(place, listingCategory, listingSlugs),
         keywords: [copy.heading, location, label],
       });
@@ -666,9 +729,10 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
     }
     const label = category === "day-school" ? "Day School" : "Boarding School";
     const copy = listingCopy({ categoryLabel: label, place: location });
+    const seo = listingSeo(category);
     return pageMetadata({
-      title: copy.title,
-      description: copy.description,
+      title: seo?.seoTitle || copy.title,
+      description: seo?.metaDescription || copy.description,
       path: base,
       keywords: [copy.heading, location, label],
     });
@@ -765,6 +829,7 @@ export default async function LocationRoute({ params, searchParams }: Props) {
       );
     }
   }
+  const routeConfig = await loadPublicWebsiteConfig();
   if (isSchoolProfileSegmentPath(schoolSegments) || isLegacySchoolPathWithTypeSuffix(schoolSegments)) {
     const profileSegments = profileSegmentsWithoutTypeSuffix(schoolSegments);
     const school = await loadSchoolProfileForRequest(
@@ -1078,6 +1143,8 @@ export default async function LocationRoute({ params, searchParams }: Props) {
 
   // Place landing pages: /home/country, /country/state[/city[/locality]],
   // optionally suffixed with a school-category path segment.
+  const cmsRoute = configuredCmsPageForPath(segments, routeConfig);
+  if (cmsRoute) return <CMSPageRenderer slug={cmsRoute.slug} fallback={null} />;
   const isHomePrefix = segments[0] === "home";
   const rawSlugs = isHomePrefix ? segments.slice(1) : segments;
   const trailingListed = homeSchoolCategoryFromListingSlug(rawSlugs[rawSlugs.length - 1], listingSlugs);

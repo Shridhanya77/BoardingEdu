@@ -187,7 +187,7 @@ class WebsiteControlCenterTests(TestCase):
         self.assertEqual(new_pattern.status_code, 200)
         self.assertEqual(new_pattern.json()["slugs_that_would_change"], 0)
         self.assertEqual(new_pattern.json()["redirects_that_would_be_created"], 0)
-        self.assertIn("without redirects", new_pattern.json()["detail"])
+        self.assertIn("permanent redirect", new_pattern.json()["detail"])
         response = self.client.post(
             "/api/website/url-templates/school_detail/dry-run/",
             {"pattern": "/{country}/{state}/{city}/{slug}/"},
@@ -201,6 +201,43 @@ class WebsiteControlCenterTests(TestCase):
             format="json",
         )
         self.assertEqual(rejected.status_code, 400)
+
+    def test_cms_page_route_changes_create_a_redirect_without_empty_destinations(self):
+        from .models import RedirectRule
+
+        page = WebsitePage.objects.create(
+            title="Admissions",
+            slug="admissions",
+            url_pattern="/information/{slug}/",
+        )
+        page.slug = "admissions-guide"
+        page.url_pattern = "/guides/{slug}/"
+        page.save()
+
+        redirect = RedirectRule.objects.get(source_path="/information/admissions/")
+        self.assertEqual(redirect.destination_path, "/guides/admissions-guide/")
+        self.assertTrue(redirect.enabled)
+
+        page.url_pattern = ""
+        page.save()
+        self.assertFalse(
+            RedirectRule.objects.filter(
+                source_path="/guides/admissions-guide/",
+                destination_path="",
+            ).exists()
+        )
+
+    def test_url_template_changes_create_templated_redirects(self):
+        from .models import RedirectRule, UrlTemplate
+
+        template = UrlTemplate.objects.get(key="school_detail")
+        previous = template.pattern
+        template.pattern = "/{country}/{state}/{city}/{slug}/"
+        template.save()
+
+        redirect = RedirectRule.objects.get(source_path=previous)
+        self.assertEqual(redirect.destination_path, template.pattern)
+        self.assertTrue(redirect.enabled)
 
     def test_email_template_rejects_unknown_variables(self):
         self.client.force_authenticate(self.super_admin)
@@ -405,11 +442,22 @@ class WebsiteControlCenterTests(TestCase):
         school.country = Mock(slug="india", country_name="India")
         school.state = Mock(slug="uttarakhand", state_name="Uttarakhand")
         school.city = Mock(slug="dehradun", city_name="Dehradun")
+        school.location = None
+        school.primary_url_category = ""
+        school.school_types.all.return_value = []
         path = school_profile_path_for_school(
             school,
             pattern="/{country}/{state}/{city}/{slug}/",
         )
         self.assertEqual(path, "/india/uttarakhand/dehradun/doon-school/")
+        path_without_location = school_profile_path_for_school(
+            school,
+            pattern="/{country}/{state}/{locality}/{city}/{slug}/",
+        )
+        self.assertEqual(
+            path_without_location,
+            "/india/uttarakhand/dehradun/doon-school/",
+        )
 
     def test_school_slug_change_creates_profile_redirect(self):
         from apps.schools.models import School
@@ -435,6 +483,41 @@ class WebsiteControlCenterTests(TestCase):
         )
         school.slug = previous
         school.save()
+
+    def test_primary_school_category_change_redirects_the_existing_profile(self):
+        from apps.schools.models import School
+
+        from .models import RedirectRule
+        from .services import school_profile_path_for_school
+
+        school = School.objects.select_related(
+            "country",
+            "state",
+            "city",
+        ).first()
+        if not school:
+            self.skipTest("No school in database.")
+
+        previous_category = school.primary_url_category
+        if previous_category == "BOARDING_SCHOOLS":
+            school.primary_url_category = "DAY_SCHOOLS"
+        else:
+            school.primary_url_category = "BOARDING_SCHOOLS"
+        school.save(update_fields=["primary_url_category"])
+
+        expected_new = school_profile_path_for_school(school)
+        expected_old = school_profile_path_for_school(
+            school,
+            category_key=previous_category,
+        )
+        self.assertNotEqual(expected_old, expected_new)
+        self.assertTrue(
+            RedirectRule.objects.filter(
+                source_path=expected_old,
+                destination_path=expected_new,
+                enabled=True,
+            ).exists(),
+        )
 
     def test_institution_seo_override_exposes_url_placeholders(self):
         from apps.schools.models import School

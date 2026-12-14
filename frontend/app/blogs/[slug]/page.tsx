@@ -8,6 +8,8 @@ import { ApiError, blogs, type BlogArticle } from "@/lib/api";
 import { formatBlogDate, readingTimeLabel } from "@/lib/blog-dates";
 import { absoluteUrl, pageMetadata } from "@/lib/seo";
 import { blogPostingJsonLd, breadcrumbJsonLd } from "@/lib/structured-data";
+import { loadPublicWebsiteConfig } from "@/lib/cms-metadata";
+import { withTrailingSlash } from "@/lib/seo-slugs";
 
 type ArticlePageProps = { params: { slug: string } };
 
@@ -20,13 +22,24 @@ async function loadArticle(slug: string): Promise<BlogArticle | null> {
   }
 }
 
+function configuredBlogPath(slug: string, pattern?: string) {
+  return withTrailingSlash((pattern || "/blogs/{slug}/").replace("{slug}", slug));
+}
+
 export async function generateMetadata({ params }: ArticlePageProps): Promise<Metadata> {
-  const article = await loadArticle(params.slug);
+  const [article, config] = await Promise.all([
+    loadArticle(params.slug),
+    loadPublicWebsiteConfig(),
+  ]);
+  const configuredPath = configuredBlogPath(
+    params.slug,
+    config?.url_templates.find((item) => item.key === "blog_detail")?.pattern,
+  );
   if (!article) {
     return pageMetadata({
       title: "Article not found | BoardingEdu",
       description: "This BoardingEdu article is not available.",
-      path: `/blogs/${params.slug}`,
+      path: configuredPath,
       index: false,
     });
   }
@@ -36,7 +49,10 @@ export async function generateMetadata({ params }: ArticlePageProps): Promise<Me
   return pageMetadata({
     title,
     description: article.meta_description,
-    path: article.canonical_url || `/blogs/${article.slug}`,
+    path: article.canonical_url || configuredBlogPath(
+      article.slug,
+      config?.url_templates.find((item) => item.key === "blog_detail")?.pattern,
+    ),
     keywords: [article.category.name, article.title],
     image: article.cover_image_url,
     openGraphType: "article",
@@ -46,9 +62,15 @@ export async function generateMetadata({ params }: ArticlePageProps): Promise<Me
 }
 
 export default async function BlogArticlePage({ params }: ArticlePageProps) {
-  const article = await loadArticle(params.slug);
+  const [article, config] = await Promise.all([
+    loadArticle(params.slug),
+    loadPublicWebsiteConfig(),
+  ]);
   if (!article) notFound();
-  const path = `/blogs/${article.slug}`;
+  const path = configuredBlogPath(
+    article.slug,
+    config?.url_templates.find((item) => item.key === "blog_detail")?.pattern,
+  );
   const breadcrumbs = [
     { name: "Home", url: "/" },
     { name: "Blogs", url: "/blogs" },

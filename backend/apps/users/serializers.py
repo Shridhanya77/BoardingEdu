@@ -22,6 +22,12 @@ UserModel = get_user_model()
 
 
 class EmailOrUsernameTokenObtainPairSerializer(TokenObtainPairSerializer):
+    @classmethod
+    def get_token(cls, user):
+        token = super().get_token(user)
+        token["auth_token_version"] = user.auth_token_version
+        return token
+
     def validate(self, attrs):
         request = self.context.get("request")
         if request is not None:

@@ -8,10 +8,9 @@ from django import forms
 from django.contrib.admin.forms import AdminAuthenticationForm
 from django.contrib.auth import get_user_model
 from django.contrib.auth.forms import AuthenticationForm
-from django.core.exceptions import ObjectDoesNotExist
 from django.utils.translation import gettext_lazy as _
 
-from apps.users.models import User
+from apps.users.models import SchoolAdminProfile, User
 
 
 def assigned_school_id(user):
@@ -21,32 +20,42 @@ def assigned_school_id(user):
         return None
     if getattr(user, "role", None) != User.ROLE_SCHOOL_ADMIN:
         return None
-    try:
-        return user.school_admin_profile.school_id
-    except ObjectDoesNotExist:
-        return None
+    return SchoolAdminProfile.objects.filter(user_id=user.pk).values_list(
+        "school_id", flat=True
+    ).first()
 
 
 def school_admin_is_approved(user):
     if not getattr(user, "is_authenticated", False):
         return False
+    if not getattr(user, "is_active", False):
+        return False
     if getattr(user, "role", None) != User.ROLE_SCHOOL_ADMIN:
         return False
-    try:
-        school = user.school_admin_profile.school
-        if school.verification_status == "VERIFIED":
-            return True
-        return school.ownership_records.filter(
-            user=user,
-            status="ACTIVE",
-            approval_source="CLAIM",
-        ).exists()
-    except ObjectDoesNotExist:
+    profile = (
+        SchoolAdminProfile.objects.select_related("school")
+        .filter(user_id=user.pk)
+        .first()
+    )
+    if profile is None:
         return False
+    school = profile.school
+    ownership = school.ownership_records.filter(user_id=user.pk).first()
+    if ownership is not None:
+        if ownership.status != "ACTIVE":
+            return False
+        return (
+            ownership.approval_source == "CLAIM"
+            or school.verification_status == "VERIFIED"
+        )
+    return school.verification_status == "VERIFIED"
 
 
 def manages_own_school(user):
-    return assigned_school_id(user) is not None
+    return (
+        assigned_school_id(user) is not None
+        and school_admin_is_approved(user)
+    )
 
 
 class BoardingEduAdminAuthenticationForm(AdminAuthenticationForm):

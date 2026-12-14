@@ -1,8 +1,10 @@
 import uuid
 
 from django.conf import settings
-from django.db import models
+from django.core.exceptions import ValidationError
+from django.db import models, transaction
 from django.utils import timezone
+from rest_framework.exceptions import ValidationError as DRFValidationError
 
 
 class SingletonModel(models.Model):
@@ -149,6 +151,11 @@ class WebsitePage(PublishableModel):
     page_id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     title = models.CharField(max_length=200)
     slug = models.SlugField(max_length=200, unique=True)
+    url_pattern = models.CharField(
+        max_length=500,
+        blank=True,
+        help_text="Public route for this page. Use {slug} for the page slug; leave blank to keep it unrouted.",
+    )
     page_type = models.CharField(max_length=80, default="CONTENT")
     description = models.TextField(blank=True)
     is_homepage = models.BooleanField(default=False)
@@ -165,10 +172,47 @@ class WebsitePage(PublishableModel):
     class Meta:
         ordering = ["title"]
 
+    def clean(self):
+        if not self.url_pattern:
+            return
+        from .services import validate_cms_page_pattern
+
+        try:
+            self.url_pattern = validate_cms_page_pattern(
+                self.url_pattern,
+                exclude_id=self.pk,
+            )
+        except DRFValidationError as error:
+            raise ValidationError({"url_pattern": str(error.detail)}) from error
+
+    @transaction.atomic
     def save(self, *args, **kwargs):
+        previous = None
+        if self.pk:
+            previous = type(self).objects.filter(pk=self.pk).values("slug", "url_pattern").first()
         if self.is_homepage:
             WebsitePage.objects.exclude(pk=self.pk).update(is_homepage=False)
         super().save(*args, **kwargs)
+        if (
+            previous
+            and previous["url_pattern"]
+            and self.url_pattern
+            and (
+                previous["url_pattern"] != self.url_pattern
+                or previous["slug"] != self.slug
+            )
+        ):
+            old_path = previous["url_pattern"].replace("{slug}", previous["slug"])
+            new_path = self.url_pattern.replace("{slug}", self.slug)
+            if old_path != new_path:
+                RedirectRule.objects.update_or_create(
+                    source_path=old_path,
+                    defaults={
+                        "destination_path": new_path,
+                        "status_code": 301,
+                        "enabled": True,
+                    },
+                )
 
 
 class PageSection(PublishableModel):
@@ -413,6 +457,11 @@ class InstitutionCategoryConfig(models.Model):
     seo_title = models.CharField(max_length=180, blank=True)
     meta_description = models.CharField(max_length=300, blank=True)
     canonical_path = models.CharField(max_length=300, blank=True)
+    profile_url_pattern = models.CharField(
+        max_length=500,
+        blank=True,
+        help_text="Optional school-profile route for this category. Use {country}, {state}, {city}, and {slug}.",
+    )
     listing_slug = models.SlugField(
         max_length=48,
         blank=True,
@@ -442,19 +491,35 @@ class InstitutionCategoryConfig(models.Model):
     def __str__(self):
         return self.display_name
 
+    @transaction.atomic
     def save(self, *args, **kwargs):
-        from .services import default_listing_slug_for_category, validate_listing_slug
+        from .services import (
+            default_listing_slug_for_category,
+            render_url_pattern,
+            validate_category_profile_pattern,
+            validate_listing_slug,
+        )
 
         previous_slug = None
+        previous_profile_pattern = ""
         if self.pk:
-            previous_slug = (
-                InstitutionCategoryConfig.objects.filter(pk=self.pk)
-                .values_list("listing_slug", flat=True)
-                .first()
-            )
+            previous = InstitutionCategoryConfig.objects.filter(pk=self.pk).values(
+                "listing_slug",
+                "profile_url_pattern",
+            ).first()
+            if previous:
+                previous_slug = previous["listing_slug"]
+                previous_profile_pattern = previous["profile_url_pattern"]
         if not self.listing_slug:
             self.listing_slug = default_listing_slug_for_category(self.category_key)
         self.listing_slug = validate_listing_slug(self.listing_slug, self.category_key)
+        if self.profile_url_pattern:
+            self.profile_url_pattern = validate_category_profile_pattern(
+                self.profile_url_pattern,
+                category_key=self.category_key,
+                listing_slug=self.listing_slug,
+                exclude_id=self.pk,
+            )
         super().save(*args, **kwargs)
         if previous_slug and previous_slug != self.listing_slug:
             RedirectRule.objects.update_or_create(
@@ -465,6 +530,27 @@ class InstitutionCategoryConfig(models.Model):
                     "enabled": True,
                 },
             )
+        if previous_profile_pattern and self.profile_url_pattern and (
+            previous_profile_pattern != self.profile_url_pattern
+            or previous_slug != self.listing_slug
+        ):
+            source = render_url_pattern(
+                previous_profile_pattern,
+                {"category": previous_slug},
+            )
+            destination = render_url_pattern(
+                self.profile_url_pattern,
+                {"category": self.listing_slug},
+            )
+            if source != destination:
+                RedirectRule.objects.update_or_create(
+                    source_path=source,
+                    defaults={
+                        "destination_path": destination,
+                        "status_code": 301,
+                        "enabled": True,
+                    },
+                )
 
 
 class InstitutionSEOOverride(models.Model):
@@ -518,7 +604,10 @@ class UrlTemplate(models.Model):
     template_id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     key = models.SlugField(max_length=80, unique=True)
     name = models.CharField(max_length=160)
-    pattern = models.CharField(max_length=300)
+    pattern = models.CharField(
+        max_length=500,
+        help_text="Edit the route path using this template's documented placeholders.",
+    )
     notes = models.TextField(blank=True)
     applicable = models.BooleanField(default=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -529,14 +618,37 @@ class UrlTemplate(models.Model):
         verbose_name_plural = "URL templates"
 
     def clean(self):
-        from django.core.exceptions import ValidationError
         from .services import SUPPORTED_URL_PATTERNS
+        from .services import validate_url_pattern
 
         if not self.applicable:
             return
-        allowed = SUPPORTED_URL_PATTERNS.get(self.key) or set()
-        if self.pattern not in allowed:
-            raise ValidationError({"pattern": "This URL pattern is not served by the current website routes."})
+        if self.key not in SUPPORTED_URL_PATTERNS:
+            raise ValidationError({"key": "This URL template has no active frontend route handler."})
+        try:
+            self.pattern = validate_url_pattern(
+                self.key,
+                self.pattern,
+                exclude_id=self.pk,
+            )
+        except DRFValidationError as error:
+            raise ValidationError({"pattern": str(error.detail)}) from error
+
+    @transaction.atomic
+    def save(self, *args, **kwargs):
+        previous = None
+        if self.pk:
+            previous = type(self).objects.filter(pk=self.pk).values_list("pattern", flat=True).first()
+        super().save(*args, **kwargs)
+        if previous and previous != self.pattern and self.applicable:
+            RedirectRule.objects.update_or_create(
+                source_path=previous,
+                defaults={
+                    "destination_path": self.pattern,
+                    "status_code": 301,
+                    "enabled": True,
+                },
+            )
 
     def __str__(self):
         return f"{self.name}: {self.pattern}"

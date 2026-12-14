@@ -8,6 +8,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
 from django.urls import reverse
 from rest_framework.test import APIClient
+from rest_framework_simplejwt.tokens import RefreshToken
 
 from apps.geography.models import City, Country, State
 from apps.users.models import ParentProfile, SchoolAdminProfile, User
@@ -552,6 +553,161 @@ class SchoolClaimApiTests(TestCase):
         self.assertEqual(self.applicant.role, User.ROLE_SCHOOL_CLAIMANT)
         self.assertFalse(SchoolAdminProfile.objects.filter(user=self.applicant).exists())
         self.assertTrue(SchoolOwnershipAuditEvent.objects.filter(action="REVOKED").exists())
+
+    def test_super_admin_can_suspend_and_reinstate_school_admin_access(self):
+        self.applicant.role = User.ROLE_SCHOOL_ADMIN
+        self.applicant.save(update_fields=["role"])
+        SchoolAdminProfile.objects.create(user=self.applicant, school=self.school)
+        ownership = SchoolOwnership.objects.create(
+            school=self.school,
+            user=self.applicant,
+            designation="Principal",
+            role_before_approval=User.ROLE_SCHOOL_CLAIMANT,
+            approval_source="CLAIM",
+        )
+        refresh_token = RefreshToken.for_user(self.applicant)
+        access_token = str(refresh_token.access_token)
+        self.client.force_authenticate(user=self.super_admin)
+
+        missing_reason = self.client.post(
+            f"/api/schools/claims/ownership/{ownership.pk}/suspend/",
+            {"reason": "  "},
+            format="json",
+        )
+        self.assertEqual(missing_reason.status_code, 400)
+
+        suspended = self.client.post(
+            f"/api/schools/claims/ownership/{ownership.pk}/suspend/",
+            {"reason": "Representative is no longer authorized."},
+            format="json",
+        )
+        self.assertEqual(suspended.status_code, 200, suspended.data)
+        ownership.refresh_from_db()
+        self.applicant.refresh_from_db()
+        self.assertEqual(ownership.status, SchoolOwnership.STATUS_SUSPENDED)
+        self.assertEqual(
+            ownership.suspension_reason,
+            "Representative is no longer authorized.",
+        )
+        self.assertFalse(self.applicant.is_active)
+        self.assertTrue(
+            SchoolOwnershipAuditEvent.objects.filter(
+                ownership=ownership,
+                action="SUSPENDED",
+                actor=self.super_admin,
+                note=ownership.suspension_reason,
+            ).exists()
+        )
+
+        from apps.users.permissions import IsVerifiedSchoolAdmin
+
+        self.assertFalse(
+            IsVerifiedSchoolAdmin().has_permission(
+                SimpleNamespace(user=self.applicant),
+                None,
+            )
+        )
+        token_client = APIClient()
+        token_client.credentials(HTTP_AUTHORIZATION=f"Bearer {access_token}")
+        self.assertEqual(
+            token_client.get("/api/schools/schools/mine/").status_code,
+            401,
+        )
+
+        reinstated = self.client.post(
+            f"/api/schools/claims/ownership/{ownership.pk}/reinstate/",
+            {"note": "The representative's authority was confirmed."},
+            format="json",
+        )
+        self.assertEqual(reinstated.status_code, 200, reinstated.data)
+        ownership.refresh_from_db()
+        self.applicant.refresh_from_db()
+        self.assertEqual(ownership.status, SchoolOwnership.STATUS_ACTIVE)
+        self.assertTrue(self.applicant.is_active)
+        self.assertTrue(
+            SchoolOwnershipAuditEvent.objects.filter(
+                ownership=ownership,
+                action="REINSTATED",
+                actor=self.super_admin,
+            ).exists()
+        )
+        token_client.credentials(HTTP_AUTHORIZATION=f"Bearer {access_token}")
+        self.assertEqual(
+            token_client.get("/api/schools/schools/mine/").status_code,
+            401,
+        )
+        self.assertEqual(
+            token_client.post(
+                "/api/auth/jwt/token/refresh/",
+                {"refresh": str(refresh_token)},
+                format="json",
+            ).status_code,
+            401,
+        )
+        from apps.notifications.otp_views import _tokens
+
+        new_access_token = _tokens(self.applicant)["access"]
+        token_client.credentials(HTTP_AUTHORIZATION=f"Bearer {new_access_token}")
+        self.assertEqual(
+            token_client.get("/api/schools/schools/mine/").status_code,
+            200,
+        )
+
+    def test_school_verification_creates_access_record_for_registered_admin(self):
+        registered_admin = self.second_applicant
+        registered_admin.role = User.ROLE_SCHOOL_ADMIN
+        registered_admin.save(update_fields=["role"])
+        SchoolAdminProfile.objects.create(user=registered_admin, school=self.school)
+
+        from apps.schools.services import set_school_verification_status
+        from apps.users.school_admin_scope import school_admin_is_approved
+
+        set_school_verification_status(
+            school_id=self.school.pk,
+            actor=self.super_admin,
+            new_status="VERIFIED",
+            note="School registration approved.",
+        )
+        ownership = SchoolOwnership.objects.get(
+            school=self.school,
+            user=registered_admin,
+        )
+        registered_admin.refresh_from_db()
+        self.school.refresh_from_db()
+        self.assertEqual(ownership.approval_source, "REGISTRATION")
+        self.assertEqual(ownership.status, SchoolOwnership.STATUS_ACTIVE)
+        self.assertTrue(self.school.status)
+        self.assertEqual(self.school.verification_status, "VERIFIED")
+        self.assertTrue(registered_admin.is_active)
+        self.assertTrue(school_admin_is_approved(registered_admin))
+
+    def test_super_admin_ownership_dashboard_exposes_review_controls(self):
+        self.applicant.role = User.ROLE_SCHOOL_ADMIN
+        self.applicant.save(update_fields=["role"])
+        SchoolAdminProfile.objects.create(user=self.applicant, school=self.school)
+        ownership = SchoolOwnership.objects.create(
+            school=self.school,
+            user=self.applicant,
+            designation="Principal",
+            role_before_approval=User.ROLE_SCHOOL_CLAIMANT,
+            approval_source="CLAIM",
+        )
+        self.client.force_login(self.super_admin)
+
+        dashboard = self.client.get(
+            reverse("admin:schools_schoolownership_changelist")
+        )
+        self.assertEqual(dashboard.status_code, 200)
+        self.assertContains(dashboard, "Suspend")
+        self.assertContains(
+            dashboard,
+            reverse("admin:schools_schoolownership_suspend", args=[ownership.pk]),
+        )
+        form_page = self.client.get(
+            reverse("admin:schools_schoolownership_suspend", args=[ownership.pk])
+        )
+        self.assertEqual(form_page.status_code, 200)
+        self.assertContains(form_page, "Suspension reason")
 
     def test_mobile_code_is_unavailable_without_sms_configuration(self):
         submitted = self.submit_claim()

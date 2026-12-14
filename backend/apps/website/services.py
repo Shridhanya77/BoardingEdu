@@ -15,8 +15,9 @@ TEMPLATE_TOKEN = re.compile(r"\{([a-z][a-z0-9_]*)\}")
 APPROVED_FONTS = {"Inter", "Georgia", "Source Serif 4"}
 PHONE_DIGITS = re.compile(r"\D+")
 
-# Patterns the Next.js app already serves. Anything else is rejected so a
-# settings change cannot point visitors at a route the frontend does not have.
+# Route keys that have a concrete page handler in the frontend. The patterns
+# below are the defaults; each handler accepts a configurable path shape using
+# its documented placeholders.
 SUPPORTED_URL_PATTERNS = {
     "homepage": {"/"},
     "school_directory": {"/schools/"},
@@ -43,6 +44,38 @@ SUPPORTED_URL_PATTERNS = {
     "cookies": {"/cookies/"},
 }
 
+URL_PATTERN_TOKENS = {
+    "homepage": set(),
+    "school_directory": {"listing_slug"},
+    "boarding_listing": {"listing_slug"},
+    "day_listing": {"listing_slug"},
+    "state_page": {"country", "state", "listing_slug"},
+    "city_page": {"country", "state", "city", "locality", "listing_slug"},
+    "school_detail": {"country", "state", "city", "locality", "slug", "category"},
+    "blog_listing": set(),
+    "blog_detail": {"slug"},
+    "about": set(),
+    "contact": set(),
+    "counselling": set(),
+    "compare": set(),
+    "reviews": set(),
+    "fee_calculator": set(),
+    "engineering_listing": {"category"},
+    "management_listing": {"category"},
+    "guides": set(),
+    "grievance": set(),
+    "cookies": set(),
+}
+
+URL_PATTERN_REQUIRED_TOKENS = {
+    "state_page": {"country", "state"},
+    "city_page": {"country", "state", "city"},
+    "school_detail": {"country", "state", "city", "slug"},
+    "blog_detail": {"slug"},
+}
+
+CMS_PAGE_URL_TOKENS = {"slug"}
+
 SAMPLE_URL_VALUES = {
     "country": "india",
     "state": "uttarakhand",
@@ -63,6 +96,12 @@ URL_PLACEHOLDER_CATALOG: dict[str, list[tuple[str, str]]] = {
     ],
     "school_directory": [
         ("{listing_slug}", "Institution category listing slug (from category URLs settings)"),
+    ],
+    "boarding_listing": [
+        ("{listing_slug}", "Boarding category listing slug"),
+    ],
+    "day_listing": [
+        ("{listing_slug}", "Day-school category listing slug"),
     ],
     "state_page": [
         ("{country}", "Country segment"),
@@ -85,6 +124,7 @@ URL_PLACEHOLDER_CATALOG: dict[str, list[tuple[str, str]]] = {
     "boarding_listing": [("{listing_slug}", "Boarding schools category listing slug")],
     "day_listing": [("{listing_slug}", "Day schools category listing slug")],
     "blog_detail": [("{slug}", "Blog post slug")],
+    "cms_page": [("{slug}", "CMS page slug")],
     "engineering_listing": [("{category}", "College category segment")],
     "management_listing": [("{category}", "College category segment")],
 }
@@ -312,14 +352,166 @@ def section_effective_content(section) -> dict:
     return merged
 
 
-def validate_url_pattern(key, pattern):
-    allowed = SUPPORTED_URL_PATTERNS.get(key)
-    if not allowed or pattern not in allowed:
-        supported = ", ".join(sorted(allowed)) if allowed else "none — this route is not served by the website yet"
+def validate_route_pattern(pattern, *, allowed_tokens, required_tokens=()):
+    value = (pattern or "").strip()
+    if not value.startswith("/") or not value.endswith("/") or "?" in value or "#" in value:
         raise DRFValidationError(
-            f"The website can serve {supported}. Other URL structures are not applied."
+            "Use an absolute path that starts and ends with /, without a query string or fragment."
         )
-    return pattern
+    if value != "/" and ("//" in value or any(part in {".", ".."} for part in value.split("/")[1:-1])):
+        raise DRFValidationError("The route cannot contain empty, . or .. path segments.")
+    if "{" in value or "}" in value:
+        tokens = TEMPLATE_TOKEN.findall(value)
+        if value.count("{") != len(tokens) or value.count("}") != len(tokens):
+            raise DRFValidationError("Placeholders must use the form {token_name}.")
+    else:
+        tokens = []
+    if len(tokens) != len(set(tokens)):
+        raise DRFValidationError("Each placeholder can appear only once in a route.")
+    unknown = set(tokens) - set(allowed_tokens)
+    if unknown:
+        raise DRFValidationError(
+            "Unsupported placeholder(s): " + ", ".join(sorted(unknown)) + "."
+        )
+    missing = set(required_tokens) - set(tokens)
+    if missing:
+        raise DRFValidationError(
+            "This route must include " + ", ".join(f"{{{name}}}" for name in sorted(missing)) + "."
+        )
+    for segment in value.strip("/").split("/") if value != "/" else []:
+        if "{" in segment and not TEMPLATE_TOKEN.fullmatch(segment):
+            raise DRFValidationError("Each placeholder must occupy a complete URL segment.")
+    return value
+
+
+def route_patterns_overlap(first, second):
+    first_parts = (first or "").strip("/").split("/") if first != "/" else []
+    second_parts = (second or "").strip("/").split("/") if second != "/" else []
+    if len(first_parts) != len(second_parts):
+        return False
+    for left, right in zip(first_parts, second_parts):
+        if left.startswith("{") and left.endswith("}"):
+            continue
+        if right.startswith("{") and right.endswith("}"):
+            continue
+        if left != right:
+            return False
+    return True
+
+
+def render_url_pattern(pattern, values):
+    rendered = pattern
+    for token, value in values.items():
+        rendered = rendered.replace("{" + token + "}", str(value))
+    return rendered
+
+
+def _validate_unique_route(pattern, queryset):
+    for existing in queryset:
+        if existing and route_patterns_overlap(pattern, existing):
+            raise DRFValidationError(
+                f"This route conflicts with an existing route pattern: {existing}"
+            )
+
+
+def validate_url_pattern(key, pattern, *, exclude_id=None):
+    allowed_tokens = URL_PATTERN_TOKENS.get(key)
+    if allowed_tokens is None:
+        raise DRFValidationError(
+            "This URL template has no active frontend route handler."
+        )
+    value = validate_route_pattern(
+        pattern,
+        allowed_tokens=allowed_tokens,
+        required_tokens=URL_PATTERN_REQUIRED_TOKENS.get(key, ()),
+    )
+    from .models import InstitutionCategoryConfig, UrlTemplate, WebsitePage
+
+    templates = UrlTemplate.objects.filter(applicable=True)
+    if exclude_id is not None:
+        templates = templates.exclude(pk=exclude_id)
+    _validate_unique_route(value, templates.values_list("pattern", flat=True))
+    _validate_unique_route(
+        value,
+        WebsitePage.objects.exclude(url_pattern="").values_list("url_pattern", flat=True),
+    )
+    if key == "school_detail":
+        for category in InstitutionCategoryConfig.objects.exclude(profile_url_pattern=""):
+            concrete = render_url_pattern(
+                category.profile_url_pattern,
+                {"category": category.listing_slug},
+            )
+            if route_patterns_overlap(value, concrete):
+                raise DRFValidationError(
+                    f"This route conflicts with the profile route for {category.display_name}."
+                )
+    return value
+
+
+def validate_cms_page_pattern(pattern, *, exclude_id=None):
+    value = validate_route_pattern(
+        pattern,
+        allowed_tokens=CMS_PAGE_URL_TOKENS,
+        required_tokens={"slug"},
+    )
+    from .models import InstitutionCategoryConfig, UrlTemplate, WebsitePage
+
+    templates = UrlTemplate.objects.filter(applicable=True).values_list("pattern", flat=True)
+    pages = WebsitePage.objects.exclude(url_pattern="").exclude(pk=exclude_id)
+    _validate_unique_route(value, templates)
+    _validate_unique_route(value, pages.values_list("url_pattern", flat=True))
+    for category in InstitutionCategoryConfig.objects.exclude(profile_url_pattern=""):
+        concrete = render_url_pattern(
+            category.profile_url_pattern,
+            {"category": category.listing_slug},
+        )
+        if route_patterns_overlap(value, concrete):
+            raise DRFValidationError(
+                f"This route conflicts with the profile route for {category.display_name}."
+            )
+    return value
+
+
+def validate_category_profile_pattern(
+    pattern,
+    *,
+    category_key,
+    listing_slug,
+    exclude_id=None,
+):
+    value = validate_route_pattern(
+        pattern,
+        allowed_tokens={"country", "state", "city", "locality", "slug", "category"},
+        required_tokens={"country", "state", "city", "slug"},
+    )
+    from .models import InstitutionCategoryConfig, UrlTemplate, WebsitePage
+
+    concrete = render_url_pattern(value, {"category": listing_slug})
+    for existing in (
+        UrlTemplate.objects.filter(key="school_detail", applicable=True)
+        .values_list("pattern", flat=True)
+    ):
+        if route_patterns_overlap(concrete, existing):
+            raise DRFValidationError(
+                f"This profile route conflicts with the active school URL template: {existing}"
+            )
+    categories = InstitutionCategoryConfig.objects.exclude(pk=exclude_id).exclude(
+        profile_url_pattern="",
+    )
+    for category in categories:
+        existing = render_url_pattern(
+            category.profile_url_pattern,
+            {"category": category.listing_slug},
+        )
+        if route_patterns_overlap(concrete, existing):
+            raise DRFValidationError(
+                f"This profile route conflicts with category {category.display_name}."
+            )
+    _validate_unique_route(
+        concrete,
+        WebsitePage.objects.exclude(url_pattern="").values_list("url_pattern", flat=True),
+    )
+    return value
 
 
 def preview_pattern(pattern):
@@ -329,8 +521,15 @@ def preview_pattern(pattern):
     return rendered
 
 
-def active_school_detail_pattern() -> str:
-    from .models import UrlTemplate
+def active_school_detail_pattern(category_key: str | None = None) -> str:
+    from .models import InstitutionCategoryConfig, UrlTemplate
+
+    if category_key:
+        category = InstitutionCategoryConfig.objects.filter(
+            category_key=category_key,
+        ).first()
+        if category and category.profile_url_pattern:
+            return category.profile_url_pattern
 
     row = UrlTemplate.objects.filter(key="school_detail", applicable=True).first()
     if row and row.pattern:
@@ -338,17 +537,54 @@ def active_school_detail_pattern() -> str:
     return "/{slug}/{city}/{state}/{country}/"
 
 
-def school_profile_path_for_school(school, *, slug: str | None = None, pattern: str | None = None) -> str:
+def school_profile_path_for_school(
+    school,
+    *,
+    slug: str | None = None,
+    pattern: str | None = None,
+    category_key: str | None = None,
+) -> str:
     from apps.schools.slug_utils import seo_slug
+    from .models import InstitutionCategoryConfig
 
-    pattern = pattern or active_school_detail_pattern()
+    category_key = (
+        category_key
+        if category_key is not None
+        else getattr(school, "primary_url_category", "")
+    )
+    if not category_key:
+        type_codes = {
+            (school_type.type_code or "").strip().upper().replace("_", "-")
+            for school_type in school.school_types.all()
+        }
+        category_key = (
+            "DAY_BOARDING_SCHOOLS"
+            if "DAY-BOARDING" in type_codes
+            else "BOARDING_SCHOOLS"
+            if type_codes.intersection({"FULL-BOARDING", "BOARDING"})
+            else "DAY_SCHOOLS"
+            if "DAY" in type_codes
+            else ""
+        )
+    category = InstitutionCategoryConfig.objects.filter(category_key=category_key).first() if category_key else None
+    pattern = pattern or (
+        category.profile_url_pattern if category and category.profile_url_pattern
+        else active_school_detail_pattern()
+    )
     path = pattern
     values = {
         "country": seo_slug(getattr(school.country, "slug", None) or school.country.country_name),
         "state": seo_slug(getattr(school.state, "slug", None) or school.state.state_name),
         "city": seo_slug(getattr(school.city, "slug", None) or school.city.city_name),
         "slug": seo_slug(slug or school.slug),
+        "locality": seo_slug(
+            getattr(getattr(school, "location", None), "slug", None)
+            or getattr(getattr(school, "location", None), "location_name", "")
+        ),
+        "category": seo_slug(category.listing_slug) if category else "",
     }
+    if not values["locality"] and "/{locality}/" in path:
+        path = path.replace("/{locality}/", "/")
     for token, value in values.items():
         path = path.replace("{" + token + "}", value)
     if not path.startswith("/"):
@@ -358,16 +594,22 @@ def school_profile_path_for_school(school, *, slug: str | None = None, pattern: 
     return path
 
 
-def ensure_school_slug_redirect(school, previous_slug: str) -> None:
+def ensure_school_profile_redirect(
+    school,
+    previous_slug: str,
+    previous_category_key: str,
+) -> None:
     from apps.schools.slug_utils import seo_slug
     from .models import RedirectRule
 
-    old_key = seo_slug(previous_slug)
-    new_key = seo_slug(school.slug)
-    if not old_key or old_key == new_key:
-        return
-    old_path = school_profile_path_for_school(school, slug=previous_slug)
+    old_path = school_profile_path_for_school(
+        school,
+        slug=previous_slug,
+        category_key=previous_category_key,
+    )
     new_path = school_profile_path_for_school(school)
+    if old_path == new_path:
+        return
     RedirectRule.objects.update_or_create(
         source_path=old_path,
         defaults={
@@ -376,14 +618,17 @@ def ensure_school_slug_redirect(school, previous_slug: str) -> None:
             "enabled": True,
         },
     )
-    RedirectRule.objects.update_or_create(
-        source_path=f"/schools/{old_key}/",
-        defaults={
-            "destination_path": new_path,
-            "status_code": 301,
-            "enabled": True,
-        },
-    )
+    old_key = seo_slug(previous_slug)
+    new_key = seo_slug(school.slug)
+    if old_key and old_key != new_key:
+        RedirectRule.objects.update_or_create(
+            source_path=f"/schools/{old_key}/",
+            defaults={
+                "destination_path": new_path,
+                "status_code": 301,
+                "enabled": True,
+            },
+        )
 
 
 def url_placeholder_help_html(template_key: str) -> str:
@@ -403,7 +648,11 @@ def url_placeholder_help_html(template_key: str) -> str:
 def url_dry_run(template, proposed_pattern):
     from apps.schools.models import School
 
-    validate_url_pattern(template.key, proposed_pattern)
+    validate_url_pattern(
+        template.key,
+        proposed_pattern,
+        exclude_id=template.pk,
+    )
     changed = proposed_pattern != template.pattern
     return {
         "key": template.key,
@@ -413,12 +662,12 @@ def url_dry_run(template, proposed_pattern):
         "proposed_preview": preview_pattern(proposed_pattern),
         "existing_school_records": School.objects.count(),
         "slugs_that_would_change": 0,
-        "redirects_that_would_be_created": 0,
+        "redirects_that_would_be_created": int(changed),
         "existing_slugs_unchanged": True,
         "confirmation_required": changed,
         "detail": (
-            "Changing this template updates generated profile URLs without rewriting school slugs. "
-            "Previously supported profile paths continue to work without redirects."
+            "Changing this template updates generated URLs without rewriting record slugs. "
+            "A permanent redirect from the previous route pattern will be created."
         ),
     }
 

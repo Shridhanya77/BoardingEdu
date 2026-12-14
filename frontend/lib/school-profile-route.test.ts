@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import {
   configureSchoolDetailUrlPattern,
+  configureSchoolCategoryProfilePatterns,
   DEFAULT_SCHOOL_DETAIL_URL_PATTERN,
   schoolProfilePathFromSlugs,
 } from "@/lib/seo-slugs";
@@ -11,7 +12,10 @@ import {
 } from "@/lib/school-profile-route";
 
 describe("school profile route patterns", () => {
-  afterEach(() => configureSchoolDetailUrlPattern(DEFAULT_SCHOOL_DETAIL_URL_PATTERN));
+  afterEach(() => {
+    configureSchoolDetailUrlPattern(DEFAULT_SCHOOL_DETAIL_URL_PATTERN);
+    configureSchoolCategoryProfilePatterns([]);
+  });
 
   it("extracts a school slug and geography from the school-first path", () => {
     const segments = ["green-valley-school", "pune", "maharashtra", "india"];
@@ -47,6 +51,22 @@ describe("school profile route patterns", () => {
       citySlug: "toronto",
       stateSlug: "ontario",
       countrySlug: "canada",
+    });
+  });
+
+  it("extracts the school slug and geography from a category-specific profile pattern", () => {
+    configureSchoolCategoryProfilePatterns([{
+      category_key: "BOARDING_SCHOOLS",
+      listing_slug: "boarding-schools",
+      profile_url_pattern: "/{category}/{country}/{state}/{locality}/{city}/{slug}/",
+    }]);
+    const segments = ["boarding-schools", "india", "maharashtra", "pune", "green-valley"];
+    expect(schoolSlugFromProfileSegments(segments)).toBe("green-valley");
+    expect(schoolFirstProfileGeo(segments)).toEqual({
+      localitySlug: null,
+      citySlug: "pune",
+      stateSlug: "maharashtra",
+      countrySlug: "india",
     });
   });
 });

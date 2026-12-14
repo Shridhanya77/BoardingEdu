@@ -1,7 +1,12 @@
 from django.db import transaction
 from django.utils import timezone
 
-from .models import School, SchoolVerificationEvent
+from .models import (
+    School,
+    SchoolOwnership,
+    SchoolOwnershipAuditEvent,
+    SchoolVerificationEvent,
+)
 
 
 class SchoolVerificationError(ValueError):
@@ -49,4 +54,26 @@ def set_school_verification_status(*, school_id, actor, new_status, note):
         note=note.strip(),
         actor=actor,
     )
+    if new_status == "VERIFIED":
+        for profile in school.school_admin_profiles.select_related("user").all():
+            ownership, created = SchoolOwnership.objects.get_or_create(
+                school=school,
+                user=profile.user,
+                defaults={
+                    "designation": (profile.designation or "School Administrator")[:40],
+                    "role_before_approval": "PARENT",
+                    "status": SchoolOwnership.STATUS_ACTIVE,
+                    "approval_source": "REGISTRATION",
+                    "approved_by": actor,
+                    "approved_at": timezone.now(),
+                },
+            )
+            if created:
+                SchoolOwnershipAuditEvent.objects.create(
+                    ownership=ownership,
+                    actor=actor,
+                    action="APPROVED",
+                    new_status=SchoolOwnership.STATUS_ACTIVE,
+                    note=note.strip(),
+                )
     return school, event

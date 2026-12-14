@@ -364,7 +364,7 @@ export default function SchoolClaimsPage() {
                     </div>
                   )}
                   {claim.status === "REJECTED" && (
-                    <p className="claim-rejected-note">The application was not approved. Contact BoardingEdu support if you believe this decision needs review.</p>
+                    <p className="claim-rejected-note">The application was not approved. Review the claim history for the recorded decision and any notes.</p>
                   )}
                 </article>
               );
