@@ -19877,10 +19877,9 @@ select:focus-visible {
 }
 
 .school-gallery__lightbox img {
-  max-width: min(1400px, 100%);
-  max-height: 82vh;
-  width: min(100%, 1400px);
-  height: min(82vh, 900px);
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
   object-fit: contain;
   border-radius: 12px;
 }
@@ -28503,7 +28502,7 @@ select:focus-visible {
 }
 
 .school-gallery__lightbox-figure {
-  width: min(100%, 560px);
+  width: min(100%, 1400px);
   max-height: 100%;
   margin: 0;
   display: grid;
@@ -28514,11 +28513,12 @@ select:focus-visible {
 
 .school-gallery__lightbox-figure img {
   display: block;
-  width: min(100%, 520px);
-  height: min(72vh, 650px);
+  width: auto;
+  height: auto;
   max-width: 100%;
-  aspect-ratio: 4 / 5;
+  max-height: min(82vh, calc(100vh - 190px));
   object-fit: contain;
+  aspect-ratio: auto;
   animation: none;
   transition: none;
 }
@@ -28690,7 +28690,7 @@ select:focus-visible {
   }
 
   .school-gallery__lightbox-figure img {
-    height: min(64dvh, 500px);
+    max-height: min(80dvh, calc(100dvh - 140px));
   }
 
   .school-gallery__lightbox-figure figcaption {
