@@ -1416,6 +1416,42 @@ class SchoolClassificationTests(TestCase):
         self.assertTrue(school_filter.is_valid(), school_filter.errors)
         self.assertSetEqual(set(school_filter.qs), {offered})
 
+    def test_academic_year_filter_requires_a_published_fee_structure_for_that_year(self):
+        year = AcademicYear.objects.create(
+            year_code="2026-27",
+            year_name="Academic Year 2026-27",
+            start_date=date(2026, 4, 1),
+            end_date=date(2027, 3, 31),
+        )
+        matching = self.create_school("YEAR-MATCH")
+        unpublished = self.create_school("YEAR-UNPUBLISHED")
+        FeeStructure.objects.create(
+            structure_code="YEAR-MATCH-2026",
+            structure_name="2026-27 fees",
+            school=matching,
+            academic_year=year,
+            effective_from=date(2026, 4, 1),
+            status=True,
+            published=True,
+        )
+        FeeStructure.objects.create(
+            structure_code="YEAR-UNPUBLISHED-2026",
+            structure_name="2026-27 fees",
+            school=unpublished,
+            academic_year=year,
+            effective_from=date(2026, 4, 1),
+            status=True,
+            published=False,
+        )
+
+        school_filter = SchoolFilter(
+            QueryDict("academic_year=2026-27"),
+            queryset=School.objects.all(),
+        )
+
+        self.assertTrue(school_filter.is_valid(), school_filter.errors)
+        self.assertSetEqual(set(school_filter.qs), {matching})
+
     def test_school_list_without_grade_filter_returns_school_records(self):
         self.create_school('LIST-A')
         self.create_school('LIST-B')

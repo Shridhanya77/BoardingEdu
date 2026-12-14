@@ -4,6 +4,7 @@ import { SITE_NAME, SITE_URL } from "@/lib/site";
 import {
   configureSchoolCategoryProfilePatterns,
   configureSchoolDetailUrlPattern,
+  withTrailingSlash,
 } from "@/lib/seo-slugs";
 
 const DEFAULT_TITLE = "Find the Right School for Your Child | BoardingEdu";
@@ -70,6 +71,37 @@ export async function loadPublicWebsiteConfig(): Promise<WebsiteConfiguration | 
     });
   }
   return pendingConfig;
+}
+
+export type SchoolListingSEO = {
+  path: string;
+  listing_category: "DAY_SCHOOLS" | "BOARDING_SCHOOLS" | "DAY_BOARDING_SCHOOLS";
+  listing_board?: string | null;
+  listing_gender?: "COED" | "BOYS" | "GIRLS";
+  listing_academic_year_code?: string;
+  listing_ordering?: "-review_count" | "-average_rating" | "-is_featured" | "annual_fee" | "-annual_fee" | "";
+};
+
+function isSchoolListingSEO(value: Record<string, unknown>): value is Record<string, unknown> & SchoolListingSEO {
+  return (
+    typeof value.path === "string" &&
+    ["DAY_SCHOOLS", "BOARDING_SCHOOLS", "DAY_BOARDING_SCHOOLS"].includes(
+      String(value.listing_category),
+    )
+  );
+}
+
+export function schoolListingSEOForPath(
+  config: WebsiteConfiguration | null,
+  path: string,
+): SchoolListingSEO | null {
+  const normalizedPath = withTrailingSlash(path.startsWith("/") ? path : `/${path}`);
+  const listing = config?.seo.items.find(
+    (item) =>
+      isSchoolListingSEO(item) &&
+      withTrailingSlash(item.path.startsWith("/") ? item.path : `/${item.path}`) === normalizedPath,
+  );
+  return listing && isSchoolListingSEO(listing) ? listing : null;
 }
 
 function textSetting(value: unknown) {

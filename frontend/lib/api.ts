@@ -552,6 +552,7 @@ export type SchoolFilters = {
   min_fee?: number;
   max_fee?: number;
   gender?: "COED" | "BOYS" | "GIRLS";
+  academic_year?: string;
   status?: boolean;
   is_featured?: boolean;
   is_sponsored?: boolean;

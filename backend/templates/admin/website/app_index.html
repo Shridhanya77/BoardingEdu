@@ -1,0 +1,44 @@
+{% extends "admin/base_site.html" %}
+{% load i18n admin_website %}
+
+{% block content %}
+<div id="content-main" class="be-website-app-index">
+  <p class="be-website-app-index__intro">
+    Website administration is grouped below. All available sections are kept in the list.
+  </p>
+  {% website_admin_sections app_list as website_sections %}
+  <div class="be-website-app-index__sections">
+    {% for section in website_sections %}
+      <details class="be-website-app-section" {% if forloop.first %}open{% endif %}>
+        <summary>
+          <span>{{ section.label }}</span>
+          <small>{{ section.models|length }} section{{ section.models|length|pluralize }}</small>
+        </summary>
+        <div class="be-website-app-section__items">
+          {% for model in section.models %}
+            <article class="be-website-app-section__item">
+              <h2>
+                {% if model.admin_url %}
+                  <a href="{{ model.admin_url }}">{{ model.name }}</a>
+                {% else %}
+                  {{ model.name }}
+                {% endif %}
+              </h2>
+              <div>
+                {% if model.admin_url %}
+                  <a href="{{ model.admin_url }}">View / manage</a>
+                {% endif %}
+                {% if model.add_url %}
+                  <a href="{{ model.add_url }}">Add</a>
+                {% endif %}
+              </div>
+            </article>
+          {% endfor %}
+        </div>
+      </details>
+    {% empty %}
+      <p>No website administration sections are available for this account.</p>
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}

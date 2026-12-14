@@ -36,19 +36,43 @@ class AdminDashboardTrendTests(SimpleTestCase):
 
 
 class AdminDashboardTemplateTests(SimpleTestCase):
-    def test_admin_home_has_school_analytics_and_no_lead_desks(self):
+    def test_admin_home_shows_essential_operational_counts(self):
         source = get_template("admin/index.html").template.source
 
-        self.assertIn('class="be-enquiry-chart"', source)
-        self.assertIn('class="be-segmented-chart"', source)
-        self.assertIn('class="be-role-chart"', source)
+        self.assertIn("s.school_total", source)
+        self.assertIn("s.verification.verified", source)
+        self.assertIn("s.verification.pending", source)
+        self.assertIn("s.featured_schools", source)
+        self.assertIn("s.claimed_schools", source)
+        self.assertIn("s.pending_reviews", source)
+        self.assertIn("s.enquiry_new", source)
+        self.assertNotIn('class="be-admin-analytics"', source)
         self.assertNotIn("Counselling lead desk", source)
         self.assertNotIn("Admission enquiry desk", source)
         self.assertIn("s.pending_schools", source)
         self.assertIn("review_action", source)
-        self.assertIn("s.featured_schools", source)
         self.assertIn("s.popular_schools", source)
         self.assertIn("s.section_users", source)
+
+    def test_admin_sidebar_groups_school_and_moderation_workflows(self):
+        source = get_template("admin/platform_base.html").template.source
+
+        for label in (
+            "All schools",
+            "Approved schools",
+            "Featured schools",
+            "Pending schools",
+            "Claimed schools",
+            "School claim requests",
+            "Pending reviews",
+            "All reviews",
+            "School views",
+            "SEO &amp; listing URLs",
+            "SEO titles, descriptions &amp; listing URLs",
+        ):
+            with self.subTest(label=label):
+                self.assertIn(label, source)
+        self.assertIn('class="be-side__group"', source)
 
 
 class SchoolAllRecordsTemplateTests(SimpleTestCase):

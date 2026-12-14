@@ -4105,3 +4105,100 @@ body.be-school-admin .be-table-wrap {
     transition: none;
   }
 }
+
+.be-website-app-index {
+  max-width: 1100px;
+}
+
+.be-website-app-index__intro {
+  margin: 0 0 18px;
+  color: #536579;
+}
+
+.be-website-app-index__sections {
+  display: grid;
+  gap: 12px;
+}
+
+.be-website-app-section {
+  overflow: hidden;
+  border: 1px solid #dfe7ef;
+  border-radius: 10px;
+  background: #fff;
+}
+
+.be-website-app-section > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 18px;
+  color: #17324b;
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+  list-style: none;
+}
+
+.be-website-app-section > summary::-webkit-details-marker {
+  display: none;
+}
+
+.be-website-app-section > summary::after {
+  content: "▸";
+  order: 1;
+  margin-left: auto;
+  color: #60758a;
+}
+
+.be-website-app-section[open] > summary::after {
+  content: "▾";
+}
+
+.be-website-app-section > summary small {
+  order: 2;
+  color: #60758a;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.be-website-app-section__items {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 10px;
+  padding: 0 14px 14px;
+}
+
+.be-website-app-section__item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 64px;
+  padding: 12px 14px;
+  border: 1px solid #e8edf2;
+  border-radius: 8px;
+  background: #f9fbfd;
+}
+
+.be-website-app-section__item h2 {
+  margin: 0;
+  font-size: 14px;
+}
+
+.be-website-app-section__item h2 a {
+  color: #17456b;
+}
+
+.be-website-app-section__item > div {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 10px;
+  font-size: 12px;
+}
+
+@media (max-width: 600px) {
+  .be-website-app-section__items {
+    grid-template-columns: 1fr;
+  }
+}

@@ -285,6 +285,25 @@ class LegalDocument(PublishableModel):
 
 
 class SEOSettings(models.Model):
+    LISTING_CATEGORY_CHOICES = [
+        ("DAY_SCHOOLS", "Day schools"),
+        ("BOARDING_SCHOOLS", "Boarding schools"),
+        ("DAY_BOARDING_SCHOOLS", "Day boarding schools"),
+    ]
+    LISTING_GENDER_CHOICES = [
+        ("COED", "Co-ed"),
+        ("BOYS", "Boys"),
+        ("GIRLS", "Girls"),
+    ]
+    LISTING_ORDERING_CHOICES = [
+        ("", "Default"),
+        ("-review_count", "Most reviewed"),
+        ("-average_rating", "Highest rated"),
+        ("-is_featured", "Featured first"),
+        ("annual_fee", "Lowest annual fee"),
+        ("-annual_fee", "Highest annual fee"),
+    ]
+
     seo_id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     path = models.CharField(max_length=500, unique=True)
     title = models.CharField(max_length=200, blank=True)
@@ -296,7 +315,55 @@ class SEOSettings(models.Model):
     open_graph = models.JSONField(default=dict, blank=True)
     twitter_card = models.JSONField(default=dict, blank=True)
     structured_data = models.JSONField(default=dict, blank=True)
+    listing_category = models.CharField(
+        max_length=32,
+        choices=LISTING_CATEGORY_CHOICES,
+        blank=True,
+    )
+    listing_board = models.ForeignKey(
+        "schools.Board",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
+    listing_gender = models.CharField(
+        max_length=10,
+        choices=LISTING_GENDER_CHOICES,
+        blank=True,
+    )
+    listing_academic_year = models.ForeignKey(
+        "fees.AcademicYear",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
+    listing_ordering = models.CharField(
+        max_length=24,
+        choices=LISTING_ORDERING_CHOICES,
+        blank=True,
+    )
     updated_at = models.DateTimeField(auto_now=True)
+
+    def save(self, *args, **kwargs):
+        previous_path = None
+        if self.pk:
+            previous_path = (
+                SEOSettings.objects.filter(pk=self.pk)
+                .values_list("path", flat=True)
+                .first()
+            )
+        super().save(*args, **kwargs)
+        if previous_path and previous_path != self.path:
+            RedirectRule.objects.update_or_create(
+                source_path=previous_path,
+                defaults={
+                    "destination_path": self.path,
+                    "status_code": 301,
+                    "enabled": True,
+                },
+            )
 
 
 class RedirectRule(models.Model):

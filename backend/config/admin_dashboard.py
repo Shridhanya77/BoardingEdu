@@ -356,6 +356,7 @@ def build_stats():
     from apps.reviews.models import Review
     from apps.schools.models import (
         School,
+        SchoolClaimRequest,
         SchoolContentChange,
         SchoolPopularity,
         SchoolProfileChange,
@@ -615,6 +616,10 @@ def build_stats():
         "new_counselling": counselling["new"],
         "popularity_rows": SchoolPopularity.objects.count(),
         "featured_schools": School.objects.filter(is_featured=True).count(),
+        "claimed_schools": SchoolClaimRequest.objects.filter(
+            status=SchoolClaimRequest.STATUS_APPROVED
+        ).values("school_id").distinct().count(),
+        "pending_reviews": reviews["pending"],
         "school_total": schools["total"],
         "enquiry_new": enquiries["new"],
         "recent_enquiries": recent_enquiries,

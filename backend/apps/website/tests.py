@@ -6,10 +6,12 @@ from django.test.utils import override_settings
 from django.urls import reverse
 from rest_framework.test import APIClient
 
+from apps.fees.models import AcademicYear
+from apps.schools.models import Board
 from apps.users.models import User
 from .models import (
     BrandingSettings, HomepageBanner, LegalDocument, MediaAsset, PageSection, SiteSettings,
-    WebsitePage,
+    RedirectRule, SEOSettings, WebsitePage,
 )
 
 
@@ -29,6 +31,85 @@ class WebsiteControlCenterTests(TestCase):
             role=User.ROLE_STAFF_ADMIN,
             is_staff=True,
         )
+
+    def test_listing_seo_admin_saves_filters_and_redirects_changed_urls(self):
+        board = Board.objects.create(
+            board_code="SEO-CBSE",
+            board_name="SEO CBSE",
+            slug="seo-cbse",
+        )
+        academic_year = AcademicYear.objects.create(
+            year_code="2026-27",
+            year_name="Academic Year 2026-27",
+            start_date="2026-04-01",
+            end_date="2027-03-31",
+        )
+        admin_client = Client()
+        admin_client.force_login(self.super_admin)
+        data = {
+            "path": "/best-boys-boarding-schools-2026-27/",
+            "title": "Best Boys Boarding Schools 2026-27",
+            "description": "Compare boys boarding schools for 2026-27.",
+            "keywords": "boys boarding schools, 2026-27",
+            "canonical_url": "",
+            "robots": "index,follow",
+            "sitemap_include": "on",
+            "open_graph": "{}",
+            "twitter_card": "{}",
+            "structured_data": "{}",
+            "listing_category": "BOARDING_SCHOOLS",
+            "listing_board": str(board.pk),
+            "listing_gender": "BOYS",
+            "listing_academic_year": str(academic_year.pk),
+            "listing_ordering": "-review_count",
+            "_save": "Save",
+        }
+
+        response = admin_client.post(
+            reverse("admin:website_seosettings_add"),
+            data,
+        )
+        self.assertEqual(response.status_code, 302)
+        setting = SEOSettings.objects.get(path=data["path"])
+        self.assertEqual(setting.listing_board_id, board.pk)
+        self.assertEqual(setting.listing_gender, "BOYS")
+        self.assertEqual(setting.listing_academic_year_id, academic_year.pk)
+
+        data["path"] = "/top-boys-boarding-schools-2026-27/"
+        response = admin_client.post(
+            reverse("admin:website_seosettings_change", args=(setting.pk,)),
+            data,
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(
+            RedirectRule.objects.filter(
+                source_path="/best-boys-boarding-schools-2026-27/",
+                destination_path=data["path"],
+                status_code=301,
+                enabled=True,
+            ).exists(),
+        )
+
+    def test_website_admin_index_groups_every_available_model(self):
+        admin_client = Client()
+        admin_client.force_login(self.super_admin)
+
+        response = admin_client.get("/admin/website/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTemplateUsed(response, "admin/website/app_index.html")
+        for section in (
+            "Site setup",
+            "Pages &amp; content",
+            "SEO &amp; URLs",
+            "Operations &amp; history",
+        ):
+            with self.subTest(section=section):
+                self.assertContains(response, section)
+        self.assertEqual(len(response.context["app_list"]), 1)
+        for model in response.context["app_list"][0]["models"]:
+            with self.subTest(model=model["object_name"]):
+                self.assertContains(response, model["name"])
 
     def test_public_configuration_and_legal_document_are_readable(self):
         response = self.client.get("/api/website/public/config/")

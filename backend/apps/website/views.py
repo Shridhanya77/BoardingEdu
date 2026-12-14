@@ -515,7 +515,10 @@ class PublicWebsiteConfigurationView(viewsets.ViewSet):
             ).data,
             "seo": {
                 "items": SEOSettingsSerializer(
-                    SEOSettings.objects.all(),
+                    SEOSettings.objects.select_related(
+                        "listing_board",
+                        "listing_academic_year",
+                    ),
                     many=True,
                     context={"request": request},
                 ).data,

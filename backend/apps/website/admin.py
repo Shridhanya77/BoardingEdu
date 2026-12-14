@@ -1,3 +1,6 @@
+from urllib.parse import urlsplit
+
+from django import forms
 from django.contrib import admin
 from django.utils import timezone
 from django.utils.html import format_html_join
@@ -201,8 +204,150 @@ class MediaAssetAdmin(SuperAdminOnlyMixin, admin.ModelAdmin):
 
 @admin.register(SEOSettings)
 class SEOSettingsAdmin(SuperAdminOnlyMixin, admin.ModelAdmin):
-    list_display = ("path", "title", "robots", "sitemap_include", "updated_at")
+    class Form(forms.ModelForm):
+        class Meta:
+            model = SEOSettings
+            fields = "__all__"
+
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            self.fields["path"].label = "Public URL path"
+            self.fields["path"].help_text = (
+                "Enter the public URL for this page, e.g. "
+                "/best-boys-boarding-schools-2026-27/."
+            )
+            self.fields["title"].label = "Meta title"
+            self.fields["description"].label = "Meta description"
+            self.fields["keywords"].label = "Meta keywords"
+
+        def clean(self):
+            cleaned_data = super().clean()
+            listing_category = cleaned_data.get("listing_category")
+            listing_filters = (
+                cleaned_data.get("listing_board"),
+                cleaned_data.get("listing_gender"),
+                cleaned_data.get("listing_academic_year"),
+                cleaned_data.get("listing_ordering"),
+            )
+            path = (cleaned_data.get("path") or "").strip()
+            if listing_category:
+                parts = urlsplit(path)
+                if (
+                    parts.scheme
+                    or parts.netloc
+                    or parts.query
+                    or parts.fragment
+                ):
+                    self.add_error(
+                        "path",
+                        "Enter a site-relative URL path without a query string or fragment.",
+                    )
+                elif not path.strip("/"):
+                    self.add_error("path", "A listing page needs its own URL path.")
+                else:
+                    cleaned_data["path"] = f"/{path.strip('/')}/"
+            elif any(listing_filters):
+                self.add_error(
+                    "listing_category",
+                    "Choose a listing category before setting listing filters.",
+                )
+            return cleaned_data
+
+    form = Form
+    list_display = (
+        "path",
+        "title",
+        "listing_category",
+        "listing_board",
+        "listing_gender",
+        "listing_academic_year",
+        "robots",
+        "sitemap_include",
+        "updated_at",
+    )
+    list_filter = (
+        "listing_category",
+        "listing_board",
+        "listing_gender",
+        "listing_academic_year",
+        "robots",
+        "sitemap_include",
+    )
     search_fields = ("path", "title", "description")
+    autocomplete_fields = ("listing_board", "listing_academic_year")
+    readonly_fields = ("listing_live_preview_link", "updated_at")
+    fieldsets = (
+        (
+            "Public URL and metadata",
+            {
+                "fields": (
+                    "path",
+                    "listing_live_preview_link",
+                    "title",
+                    "description",
+                    "keywords",
+                    "canonical_url",
+                    "robots",
+                    "sitemap_include",
+                ),
+            },
+        ),
+        (
+            "School listing filters",
+            {
+                "fields": (
+                    "listing_category",
+                    "listing_board",
+                    "listing_gender",
+                    "listing_academic_year",
+                    "listing_ordering",
+                ),
+                "description": (
+                    "Optional targeting turns this URL into a school listing page. "
+                    "Choose a category, then optionally narrow by board, gender, or "
+                    "academic year. Use the URL field above to choose the public slug, "
+                    "for example /best-boys-boarding-schools-2026-27/. Changing a "
+                    "saved URL creates a permanent redirect."
+                ),
+            },
+        ),
+        (
+            "Social sharing and structured data",
+            {"fields": ("open_graph", "twitter_card", "structured_data")},
+        ),
+        ("Updated", {"fields": ("updated_at",)}),
+    )
+
+    def get_queryset(self, request):
+        return super().get_queryset(request).select_related(
+            "listing_board",
+            "listing_academic_year",
+        )
+
+    @admin.display(description="Live listing preview")
+    def listing_live_preview_link(self, obj):
+        if obj is None or not obj.path:
+            return "Save this listing URL to create a live preview."
+        from django.utils.html import format_html
+        from .services import build_live_preview_url
+
+        url = build_live_preview_url(obj.path)
+        if not url:
+            return "Set Site settings → Frontend base URL (or PUBLIC_FRONTEND_URL)."
+        return format_html(
+            '<a href="{}" target="_blank" rel="noopener">Open live listing</a>',
+            url,
+        )
+
+    def save_model(self, request, obj, form, change):
+        if obj.listing_category:
+            path = obj.path.strip()
+            if not path.startswith("/"):
+                path = f"/{path}"
+            if not path.endswith("/"):
+                path = f"{path}/"
+            obj.path = path
+        super().save_model(request, obj, form, change)
 
 
 @admin.register(RedirectRule)

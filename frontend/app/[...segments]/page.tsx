@@ -17,6 +17,7 @@ import {
 import {
   loadPublicWebsiteConfig,
   metadataFromWebsiteConfigForPath,
+  schoolListingSEOForPath,
 } from "@/lib/cms-metadata";
 import { schoolDetailUrlPattern } from "@/lib/cms-helpers";
 import {
@@ -447,6 +448,30 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
   const segments = params.segments ?? [];
   const listingSlugs = await loadListingSlugs();
   const siteConfig = await loadPublicWebsiteConfig();
+  const configuredListing = schoolListingSEOForPath(
+    siteConfig,
+    requestedSchoolPath(segments),
+  );
+  if (configuredListing) {
+    const listingSEO = siteConfig?.seo.items.find(
+      (item) => item.path === configuredListing.path,
+    );
+    return metadataFromWebsiteConfigForPath(
+      siteConfig,
+      configuredListing.path,
+      {
+        title: typeof listingSEO?.title === "string" ? listingSEO.title : undefined,
+        description:
+          typeof listingSEO?.description === "string"
+            ? listingSEO.description
+            : undefined,
+        keywords:
+          typeof listingSEO?.keywords === "string"
+            ? listingSEO.keywords.split(",").map((keyword) => keyword.trim()).filter(Boolean)
+            : undefined,
+      },
+    );
+  }
   const enquiryRoute = segments[segments.length - 1]?.toLowerCase() === "enquiry";
   if (segments[segments.length - 1]?.toLowerCase() === "sitemap.xml") {
     return { title: "Sitemap | BoardingEdu", robots: { index: false, follow: true } };
@@ -744,9 +769,62 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
 export default async function LocationRoute({ params, searchParams }: Props) {
   const segments = params.segments ?? [];
   const listingSlugs = await loadListingSlugs();
+  const routeConfig = await loadPublicWebsiteConfig();
   const enquiryRoute = segments[segments.length - 1]?.toLowerCase() === "enquiry";
   if (segments[segments.length - 1]?.toLowerCase() === "sitemap.xml") {
     redirect("/sitemap.xml");
+  }
+  const configuredListing = schoolListingSEOForPath(
+    routeConfig,
+    requestedSchoolPath(segments),
+  );
+  if (configuredListing) {
+    const listingTitle = routeConfig?.seo.items.find(
+      (item) => item.path === configuredListing.path,
+    )?.title;
+    const category =
+      configuredListing.listing_category === "DAY_SCHOOLS"
+        ? "day-school"
+        : configuredListing.listing_category === "BOARDING_SCHOOLS"
+          ? "residential-school"
+          : "day-boarding-school";
+    const types = await resolveListingTypes(category);
+    const breadcrumbs = [
+      { name: "Home", url: "/" },
+      { name: "School directory", url: schoolDirectoryPath() },
+      {
+        name: typeof listingTitle === "string" && listingTitle
+          ? listingTitle
+          : "School listings",
+        url: configuredListing.path,
+      },
+    ];
+    return (
+      <>
+        <JsonLd data={breadcrumbJsonLd(breadcrumbs)} />
+        <SchoolDiscovery
+          initialFilter={{
+            schoolTypes: types.map((type) => type.school_type_id),
+            ...(category === "day-boarding-school"
+              ? {}
+              : { homeCategory: category }),
+            ...(configuredListing.listing_board
+              ? { boardIds: [configuredListing.listing_board] }
+              : {}),
+            ...(configuredListing.listing_gender
+              ? { gender: configuredListing.listing_gender }
+              : {}),
+            ...(configuredListing.listing_academic_year_code
+              ? { academicYear: configuredListing.listing_academic_year_code }
+              : {}),
+            ...(configuredListing.listing_ordering
+              ? { ordering: configuredListing.listing_ordering }
+              : {}),
+          }}
+          breadcrumbs={breadcrumbs}
+        />
+      </>
+    );
   }
   const schoolRouteSegments = enquiryRoute ? segments.slice(0, -1) : segments;
   const legacyListingRedirect = canonicalTypedListingRedirect(schoolRouteSegments, listingSlugs);
@@ -829,7 +907,6 @@ export default async function LocationRoute({ params, searchParams }: Props) {
       );
     }
   }
-  const routeConfig = await loadPublicWebsiteConfig();
   if (isSchoolProfileSegmentPath(schoolSegments) || isLegacySchoolPathWithTypeSuffix(schoolSegments)) {
     const profileSegments = profileSegmentsWithoutTypeSuffix(schoolSegments);
     const school = await loadSchoolProfileForRequest(

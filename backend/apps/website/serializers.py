@@ -271,10 +271,23 @@ class LegalDocumentSerializer(serializers.ModelSerializer):
 
 
 class SEOSettingsSerializer(serializers.ModelSerializer):
+    listing_board_name = serializers.SerializerMethodField()
+    listing_academic_year_code = serializers.SerializerMethodField()
+
     class Meta:
         model = SEOSettings
         fields = "__all__"
         read_only_fields = ["seo_id", "updated_at"]
+
+    def get_listing_board_name(self, obj):
+        return obj.listing_board.board_name if obj.listing_board_id else ""
+
+    def get_listing_academic_year_code(self, obj):
+        return (
+            obj.listing_academic_year.year_code
+            if obj.listing_academic_year_id
+            else ""
+        )
 
 
 class RedirectRuleSerializer(serializers.ModelSerializer):

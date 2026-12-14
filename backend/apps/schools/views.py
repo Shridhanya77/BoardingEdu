@@ -160,13 +160,14 @@ class SchoolFilter(django_filters.FilterSet):
     )
     min_fee = django_filters.NumberFilter(method='filter_min_fee')
     max_fee = django_filters.NumberFilter(method='filter_max_fee')
+    academic_year = django_filters.CharFilter(method='filter_academic_year')
 
     class Meta:
         model = School
         fields = [
             'country', 'state', 'city', 'location',
             'gender', 'status', 'verification_status', 'boarding_required',
-            'is_featured', 'is_sponsored', 'promotion_placement',
+            'is_featured', 'is_sponsored', 'promotion_placement', 'academic_year',
         ]
 
     def filter_home_category(self, queryset, name, value):
@@ -174,6 +175,14 @@ class SchoolFilter(django_filters.FilterSet):
         if not matching_type_ids:
             return queryset.none()
         return queryset.filter(school_types__in=matching_type_ids).distinct()
+
+    def filter_academic_year(self, queryset, name, value):
+        return queryset.filter(
+            fee_structures__status=True,
+            fee_structures__published=True,
+            fee_structures__academic_year__status=True,
+            fee_structures__academic_year__year_code=value,
+        ).distinct()
 
     def filter_is_featured(self, queryset, name, value):
         from .querysets import featured_visibility_q
