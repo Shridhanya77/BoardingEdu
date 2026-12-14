@@ -14,7 +14,7 @@
     defer
   ></script>
 </head>
-<body class="be-panel-app">
+<body class="{% block bodyclass %}be-panel-app{% endblock %}">
   <div class="be-shell">
     <aside class="be-side">
       <a class="be-side__brand" href="{% url 'admin:index' %}">
@@ -69,37 +69,46 @@
           {% endif %}
         {% else %}
           <a
-            class="{% if request.resolver_match.url_name == 'school_workspace' %}is-active{% endif %}"
+            class="{% if request.resolver_match.url_name == 'school_workspace' or request.resolver_match.kwargs.section_slug == 'overview' %}is-active{% endif %}"
             href="{% url 'admin:school_workspace' %}"
-            {% if request.resolver_match.url_name == 'school_workspace' %}aria-current="page"{% endif %}
+            {% if request.resolver_match.url_name == 'school_workspace' or request.resolver_match.kwargs.section_slug == 'overview' %}aria-current="page"{% endif %}
           >Home</a>
-          <a
-            class="{% if request.resolver_match.url_name == 'records_index' %}is-active{% endif %}"
-            href="{% url 'admin:records_index' %}"
-            {% if request.resolver_match.url_name == 'records_index' %}aria-current="page"{% endif %}
-          >All records</a>
-          <a
-            class="{% if request.resolver_match.url_name == 'schools_school_changelist' %}is-active{% endif %}"
-            href="{% url 'admin:schools_school_changelist' %}"
-            {% if request.resolver_match.url_name == 'schools_school_changelist' %}aria-current="page"{% endif %}
-          >School profile</a>
-          <a
-            class="{% if request.resolver_match.url_name == 'admissions_admissionenquiry_changelist' %}is-active{% endif %}"
-            href="{% url 'admin:admissions_admissionenquiry_changelist' %}"
-            {% if request.resolver_match.url_name == 'admissions_admissionenquiry_changelist' %}aria-current="page"{% endif %}
-          >Leads</a>
-          <a
-            href="{% url 'admin:school_workspace' %}?section=facilities"
-          >Facilities</a>
-          <a
-            href="{% url 'admin:school_workspace' %}?section=grades"
-          >Grades</a>
-          <a
-            href="{% url 'admin:school_workspace' %}?section=fees"
-          >Fees</a>
-          <a href="{% url 'admin:school_workspace' %}?section=photographs">Photographs</a>
-          <a href="{% url 'admin:school_workspace' %}?section=documents">Brochure &amp; documents</a>
-          <a href="{% url 'admin:school_workspace' %}?section=reviews">Reviews</a>
+          <details class="be-side__group" {% if request.resolver_match.url_name == 'records_index' or request.resolver_match.url_name == 'schools_school_changelist' or request.resolver_match.kwargs.section_slug == 'overview' or request.resolver_match.kwargs.section_slug == 'facilities' or request.resolver_match.kwargs.section_slug == 'grades' or request.resolver_match.kwargs.section_slug == 'fees' or request.resolver_match.kwargs.section_slug == 'photographs' or request.resolver_match.kwargs.section_slug == 'documents' or request.GET.section == 'facilities' or request.GET.section == 'grades' or request.GET.section == 'fees' or request.GET.section == 'photographs' or request.GET.section == 'documents' %}open{% endif %}>
+            <summary>School profile</summary>
+            <a
+              class="{% if request.resolver_match.url_name == 'schools_school_changelist' %}is-active{% endif %}"
+              href="{% url 'admin:schools_school_changelist' %}"
+              {% if request.resolver_match.url_name == 'schools_school_changelist' %}aria-current="page"{% endif %}
+            >School details</a>
+            <a
+              class="{% if request.resolver_match.url_name == 'records_index' %}is-active{% endif %}"
+              href="{% url 'admin:records_index' %}"
+              {% if request.resolver_match.url_name == 'records_index' %}aria-current="page"{% endif %}
+            >All records</a>
+            <a href="{% url 'admin:school_workspace' %}?section=facilities">Facilities</a>
+            <a href="{% url 'admin:school_workspace' %}?section=grades">Grades</a>
+            <a href="{% url 'admin:school_workspace' %}?section=fees">Fees</a>
+            <a href="{% url 'admin:school_workspace' %}?section=photographs">Photographs</a>
+            <a href="{% url 'admin:school_workspace' %}?section=documents">Brochure &amp; documents</a>
+          </details>
+          <details class="be-side__group" {% if request.resolver_match.url_name == 'admissions_admissionenquiry_changelist' %}open{% endif %}>
+            <summary>Admissions</summary>
+            <a
+              class="{% if request.resolver_match.url_name == 'admissions_admissionenquiry_changelist' %}is-active{% endif %}"
+              href="{% url 'admin:admissions_admissionenquiry_changelist' %}"
+              {% if request.resolver_match.url_name == 'admissions_admissionenquiry_changelist' %}aria-current="page"{% endif %}
+            >Leads</a>
+          </details>
+          <details class="be-side__group" {% if request.resolver_match.kwargs.section_slug == 'reviews' or request.GET.section == 'reviews' %}open{% endif %}>
+            <summary>Reviews</summary>
+            <a href="{% url 'admin:school_workspace' %}?section=reviews">School reviews</a>
+          </details>
+          <details class="be-side__group" {% if request.resolver_match.url_name == 'school_subscription_section' or request.resolver_match.url_name == 'school_subscriptions' %}open{% endif %}>
+            <summary>Account &amp; billing</summary>
+            <a href="{% url 'admin:school_subscription_section' school_slug=user.school_admin_profile.school.slug section_slug='plans' %}">Subscription plans</a>
+            <a href="{% url 'admin:school_subscription_section' school_slug=user.school_admin_profile.school.slug section_slug='plan' %}">My plan</a>
+            <a href="{% url 'admin:school_subscription_section' school_slug=user.school_admin_profile.school.slug section_slug='payments' %}">Payment history</a>
+          </details>
         {% endif %}
       </nav>
     </aside>

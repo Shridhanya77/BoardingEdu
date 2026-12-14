@@ -19,6 +19,10 @@
     <section class="be-login__form">
       <h2>{% translate "Sign in" %}</h2>
       <p>{% translate "Use the username or email on the account." %}</p>
+      <p class="be-login__help">
+        School administrators can sign in after their school is verified or their claim is approved
+        and their account is assigned to that school.
+      </p>
 
       {% if form.non_field_errors %}
         {% for error in form.non_field_errors %}

@@ -23,7 +23,13 @@ OTP_ROLES = {
     User.ROLE_SCHOOL_CLAIMANT,
     User.ROLE_SCHOOL_ADMIN,
 }
-PURPOSES = {"register", "login", "password_reset", "email_change"}
+PURPOSES = {
+    "register",
+    "login",
+    "password_reset",
+    "email_change",
+    "school_change_review",
+}
 
 
 class OtpError(Exception):
@@ -145,16 +151,31 @@ def generate_code():
     return f"{secrets.randbelow(1_000_000):06d}"
 
 
-def _digest(user_id, purpose, code):
-    payload = f"{purpose}:{user_id}:{code}".encode()
-    return hmac.new(settings.SECRET_KEY.encode(), payload, hashlib.sha256).hexdigest()
+def _digest(user_id, purpose, code, context=""):
+    payload = f"{purpose}:{user_id}:{code}"
+    if context:
+        payload = f"{payload}:{context}"
+    return hmac.new(
+        settings.SECRET_KEY.encode(),
+        payload.encode(),
+        hashlib.sha256,
+    ).hexdigest()
 
 
-def _key(user_id, purpose):
-    return f"otp:{purpose}:{user_id}"
+def _key(user_id, purpose, context=""):
+    key = f"otp:{purpose}:{user_id}"
+    return f"{key}:{context}" if context else key
 
 
-def issue_otp(user, purpose, *, recipient=None, pending_email="", client_ip=""):
+def issue_otp(
+    user,
+    purpose,
+    *,
+    recipient=None,
+    pending_email="",
+    client_ip="",
+    context="",
+):
     if purpose not in PURPOSES:
         raise OtpError("invalid_purpose")
     store = get_store()
@@ -173,11 +194,12 @@ def issue_otp(user, purpose, *, recipient=None, pending_email="", client_ip=""):
         raise OtpError("rate_limited")
     code = generate_code()
     record = json.dumps({
-        "digest": _digest(user.pk, purpose, code),
+        "digest": _digest(user.pk, purpose, code, context),
         "attempts": 0,
         "pending_email": pending_email,
+        "context": context,
     })
-    store.set(_key(user.pk, purpose), record, settings.OTP_EXPIRY_SECONDS)
+    store.set(_key(user.pk, purpose, context), record, settings.OTP_EXPIRY_SECONDS)
     store.set(cooldown_key, "1", settings.OTP_RESEND_COOLDOWN)
     try:
         _send(address, purpose, code)
@@ -188,26 +210,30 @@ def issue_otp(user, purpose, *, recipient=None, pending_email="", client_ip=""):
     return None
 
 
-def verify_otp(user, purpose, code):
+def verify_otp(user, purpose, code, *, context=""):
     if purpose not in PURPOSES or not code or len(str(code)) != 6:
         raise OtpError("invalid_code")
     store = get_store()
-    raw = store.get(_key(user.pk, purpose))
+    raw = store.get(_key(user.pk, purpose, context))
     if not raw:
         raise OtpError("expired")
     record = json.loads(raw)
     if record.get("attempts", 0) >= settings.OTP_MAX_ATTEMPTS:
         store.delete(_key(user.pk, purpose))
         raise OtpError("too_many_attempts")
-    expected = _digest(user.pk, purpose, str(code))
+    expected = _digest(user.pk, purpose, str(code), context)
     if not hmac.compare_digest(expected, record.get("digest", "")):
         record["attempts"] = record.get("attempts", 0) + 1
-        store.set(_key(user.pk, purpose), json.dumps(record), settings.OTP_EXPIRY_SECONDS)
+        store.set(
+            _key(user.pk, purpose, context),
+            json.dumps(record),
+            settings.OTP_EXPIRY_SECONDS,
+        )
         if record["attempts"] >= settings.OTP_MAX_ATTEMPTS:
-            store.delete(_key(user.pk, purpose))
+            store.delete(_key(user.pk, purpose, context))
             raise OtpError("too_many_attempts")
         raise OtpError("invalid_code")
-    store.delete(_key(user.pk, purpose))
+    store.delete(_key(user.pk, purpose, context))
     return record
 
 
@@ -220,6 +246,7 @@ def _send(recipient, purpose, code):
         "login": "Your BoardingEdu sign-in code",
         "password_reset": "Your BoardingEdu password reset code",
         "email_change": "Confirm your new BoardingEdu email",
+        "school_change_review": "Confirm a school change in BoardingEdu",
     }
     subject = subjects[purpose]
     headings = {
@@ -227,6 +254,7 @@ def _send(recipient, purpose, code):
         "login": "Your sign-in code",
         "password_reset": "Reset your password",
         "email_change": "Confirm your new email",
+        "school_change_review": "Confirm your school change",
     }
     sender_name = ""
     sender_email = ""
@@ -239,6 +267,17 @@ def _send(recipient, purpose, code):
         "It expires in 5 minutes. If you did not request it, ignore this email."
     )
     html = f"<p>Your BoardingEdu verification code is <strong>{code}</strong>.</p><p>It expires in 5 minutes.</p>"
+    if purpose == "school_change_review":
+        text = (
+            f"Your school change verification code is {code}. "
+            "Enter it in your school admin workspace to confirm your pending submission. "
+            "It expires in 5 minutes. If you did not request it, ignore this email."
+        )
+        html = (
+            f"<p>Your school change verification code is <strong>{code}</strong>.</p>"
+            "<p>Enter it in your school admin workspace to confirm your pending submission. "
+            "It expires in 5 minutes.</p>"
+        )
     try:
         from apps.website.models import EmailTemplate, SiteSettings
         from apps.website.services import OTP_TEMPLATE_KEYS, render_email_template

@@ -1,9 +1,9 @@
-{% extends "admin/base_site.html" %}
+{% extends "admin/platform_base.html" %}
 {% load i18n %}
 
 {% block bodyclass %}{{ block.super }} dashboard be-dashboard be-school-admin{% endblock %}
 
-{% block content_title %}{% endblock %}
+{% block page_heading %}{% translate "School workspace" %}{% endblock %}
 
 {% block content %}
 <div id="content-main">
@@ -42,6 +42,33 @@
       <a href="{{ reviews_url }}"><strong>{% translate "Reviews" %}</strong><span>{{ review_stats.total }} {% translate "reviews" %}</span></a>
     </div>
   </section>
+  {% if pending_change_confirmations %}
+  <section class="be-panel be-panel--review" aria-labelledby="change-confirmation-heading">
+    <h3 id="change-confirmation-heading">{% translate "Confirm your pending changes" %}</h3>
+    <p>{% translate "A platform admin requested confirmation. Enter the one-time code sent to your registered account email before the change can be approved." %}</p>
+    {% for item in pending_change_confirmations %}
+    <div class="be-panel">
+      <strong>{{ item.label }}</strong>
+      <p>{% translate "Submitted" %} · {{ item.submitted_at|date:"M j, Y, H:i" }}</p>
+      <form method="post" action="{{ item.url }}">
+        {% csrf_token %}
+        <label for="verification-code-{{ item.change_id }}">{% translate "Email verification code" %}</label>
+        <input
+          id="verification-code-{{ item.change_id }}"
+          type="text"
+          name="verification_code"
+          inputmode="numeric"
+          pattern="[0-9]{6}"
+          maxlength="6"
+          autocomplete="one-time-code"
+          required
+        >
+        <button type="submit" class="be-btn">{% translate "Confirm submission" %}</button>
+      </form>
+    </div>
+    {% endfor %}
+  </section>
+  {% endif %}
   <nav class="be-school-workspace-nav" aria-label="{% translate 'School admin sections' %}">
     <a class="{% if active_section == 'overview' %}is-active{% endif %}" href="{% url 'admin:school_workspace' %}">{% translate "Overview" %}</a>
     <a class="{% if active_section == 'grades' %}is-active{% endif %}" href="{{ grades_url }}">{% translate "Grades" %}</a>

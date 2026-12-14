@@ -1,4 +1,4 @@
-{% extends "admin/base_site.html" %}
+{% extends "admin/platform_base.html" %}
 {% load i18n %}
 
 {% block content %}
@@ -24,13 +24,35 @@
           </tbody>
         </table>
       </div>
+      {% if item.change.verification_confirmed_at %}
+      <p class="be-panel be-panel--review">
+        {% translate "School admin confirmed this submission" %}
+        · {{ item.change.verification_confirmed_at|date:"M j, Y, H:i" }}
+      </p>
+      {% else %}
+      <p>
+        {% if item.change.verification_sent_at %}
+          {% translate "A code has been sent to the school admin's registered email." %}
+        {% else %}
+          {% translate "Send a code to the school admin before they can confirm this submission." %}
+        {% endif %}
+      </p>
+      <form method="post">
+        {% csrf_token %}
+        <input type="hidden" name="change_type" value="profile">
+        <input type="hidden" name="change_id" value="{{ item.change.pk }}">
+        <button type="submit" name="action" value="send_code" class="button">
+          {% if item.change.verification_sent_at %}{% translate "Resend verification code" %}{% else %}{% translate "Send verification code" %}{% endif %}
+        </button>
+      </form>
+      {% endif %}
       <form method="post">
         {% csrf_token %}
         <input type="hidden" name="change_id" value="{{ item.change.pk }}">
         <label for="review-note-{{ item.change.pk }}">{% translate "Review note (required when rejecting)" %}</label>
         <textarea id="review-note-{{ item.change.pk }}" name="review_note" rows="2" maxlength="1000"></textarea>
         <div class="be-review-actions">
-          <button type="submit" name="action" value="approve" class="button default">{% translate "Approve and publish" %}</button>
+          <button type="submit" name="action" value="approve" class="button default" {% if not item.change.verification_confirmed_at %}disabled{% endif %}>{% translate "Approve and publish" %}</button>
           <button type="submit" name="action" value="reject" class="button">{% translate "Reject" %}</button>
         </div>
       </form>
@@ -57,13 +79,35 @@
           </tbody>
         </table>
       </div>
+      {% if item.change.verification_confirmed_at %}
+      <p class="be-panel be-panel--review">
+        {% translate "School admin confirmed this submission" %}
+        · {{ item.change.verification_confirmed_at|date:"M j, Y, H:i" }}
+      </p>
+      {% else %}
+      <p>
+        {% if item.change.verification_sent_at %}
+          {% translate "A code has been sent to the school admin's registered email." %}
+        {% else %}
+          {% translate "Send a code to the school admin before they can confirm this submission." %}
+        {% endif %}
+      </p>
+      <form method="post">
+        {% csrf_token %}
+        <input type="hidden" name="change_type" value="content">
+        <input type="hidden" name="change_id" value="{{ item.change.pk }}">
+        <button type="submit" name="action" value="send_code" class="button">
+          {% if item.change.verification_sent_at %}{% translate "Resend verification code" %}{% else %}{% translate "Send verification code" %}{% endif %}
+        </button>
+      </form>
+      {% endif %}
       <form method="post">
         {% csrf_token %}
         <input type="hidden" name="content_change_id" value="{{ item.change.pk }}">
         <label for="content-review-note-{{ item.change.pk }}">{% translate "Review note (required when rejecting)" %}</label>
         <textarea id="content-review-note-{{ item.change.pk }}" name="review_note" rows="2" maxlength="1000"></textarea>
         <div class="be-review-actions">
-          <button type="submit" name="action" value="approve" class="button default">{% translate "Approve and publish" %}</button>
+          <button type="submit" name="action" value="approve" class="button default" {% if not item.change.verification_confirmed_at %}disabled{% endif %}>{% translate "Approve and publish" %}</button>
           <button type="submit" name="action" value="reject" class="button">{% translate "Reject" %}</button>
         </div>
       </form>

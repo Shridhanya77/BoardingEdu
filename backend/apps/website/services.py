@@ -265,6 +265,7 @@ OTP_TEMPLATE_KEYS = {
     "login": "login_otp",
     "password_reset": "forgot_password_otp",
     "email_change": "email_change_verification",
+    "school_change_review": "school_change_verification",
 }
 
 ALLOWED_HTML_TAGS = {"p", "br", "strong", "em", "ul", "ol", "li", "a", "h2", "h3", "h4", "blockquote"}

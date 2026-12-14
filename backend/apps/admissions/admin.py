@@ -69,6 +69,12 @@ class AdmissionEnquiryAdmin(AssignedSchoolAdminMixin, admin.ModelAdmin):
                 access_by_enquiry[obj.pk] = viewer_can_see_contacts(request.user, obj)
             return access_by_enquiry[obj.pk]
 
+        @admin.display(description="Parent")
+        def parent_detail(obj):
+            if contacts_open(obj):
+                return self.parent_name(obj)
+            return "Available with an eligible subscription"
+
         @admin.display(description="Contact")
         def contact_detail(obj):
             if contacts_open(obj):
@@ -77,7 +83,7 @@ class AdmissionEnquiryAdmin(AssignedSchoolAdminMixin, admin.ModelAdmin):
 
         return (
             self.list_display[0],
-            self.list_display[1],
+            parent_detail,
             contact_detail,
             *self.list_display[3:],
         )
@@ -140,8 +146,6 @@ class AdmissionEnquiryAdmin(AssignedSchoolAdminMixin, admin.ModelAdmin):
                         "fields": (
                             "enquiry_id",
                             "enquiry_code",
-                            "guest_full_name",
-                            "message",
                             "source",
                             "applying_for_grade",
                             "academic_year",

@@ -3,7 +3,13 @@ from unittest.mock import patch
 from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
 
-from apps.notifications.otp import MemoryOtpStore, get_store
+from apps.notifications.otp import (
+    MemoryOtpStore,
+    OtpError,
+    get_store,
+    issue_otp,
+    verify_otp,
+)
 from apps.users.models import User
 
 SETTINGS = dict(
@@ -67,6 +73,49 @@ class EmailOtpTests(TestCase):
             format="json",
         )
         self.assertEqual(again.status_code, 400)
+
+    def test_school_change_code_is_bound_to_its_submission(self):
+        school_admin = User.objects.create_user(
+            username="otp-school-admin",
+            email="otp-school-admin@example.test",
+            password="secret-pass",
+            role=User.ROLE_SCHOOL_ADMIN,
+        )
+        with patch("apps.notifications.otp.generate_code", return_value="654321"), patch(
+            "apps.notifications.email_provider.requests.post",
+            return_value=accepted(school_admin.email),
+        ) as send_email:
+            issue_otp(
+                school_admin,
+                "school_change_review",
+                context="profile:submission-one",
+            )
+            send_email.assert_called_once()
+            payload = send_email.call_args.kwargs["json"]
+            self.assertEqual(
+                payload["subject"],
+                "Confirm a school change in BoardingEdu",
+            )
+            self.assertIn(
+                "school admin workspace",
+                payload["text"],
+            )
+            with self.assertRaises(OtpError) as expired:
+                verify_otp(
+                    school_admin,
+                    "school_change_review",
+                    "654321",
+                    context="profile:submission-two",
+                )
+            verified = verify_otp(
+                school_admin,
+                "school_change_review",
+                "654321",
+                context="profile:submission-one",
+            )
+
+        self.assertEqual(expired.exception.code, "expired")
+        self.assertEqual(verified["context"], "profile:submission-one")
 
     def test_wrong_expired_attempts_cooldown_and_provider_failure(self):
         with patch("apps.notifications.otp.generate_code", return_value="222222"), patch(

@@ -111,6 +111,38 @@ class WebsiteControlCenterTests(TestCase):
             with self.subTest(model=model["object_name"]):
                 self.assertContains(response, model["name"])
 
+    @override_settings(
+        STORAGES={
+            "default": {"BACKEND": "django.core.files.storage.InMemoryStorage"},
+            "staticfiles": {
+                "BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage",
+            },
+        },
+    )
+    def test_category_changelist_requires_explicit_edit_action(self):
+        from .models import InstitutionCategoryConfig
+
+        category = InstitutionCategoryConfig.objects.get(category_key="DAY_SCHOOLS")
+        admin_client = Client()
+        admin_client.force_login(self.super_admin)
+
+        response = admin_client.get(
+            reverse("admin:website_institutioncategoryconfig_changelist")
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(
+            response,
+            reverse(
+                "admin:website_institutioncategoryconfig_change",
+                args=(category.pk,),
+            ),
+        )
+        self.assertContains(response, ">Edit</a>")
+        changelist = response.context["cl"]
+        self.assertEqual(changelist.list_display_links, ())
+        self.assertFalse(changelist.list_editable)
+
     def test_public_configuration_and_legal_document_are_readable(self):
         response = self.client.get("/api/website/public/config/")
         self.assertEqual(response.status_code, 200)

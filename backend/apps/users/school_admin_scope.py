@@ -92,8 +92,12 @@ class BoardingEduAdminAuthenticationForm(AdminAuthenticationForm):
             and not school_admin_is_approved(user)
         ):
             raise forms.ValidationError(
-                _("Your school application is awaiting admin approval."),
-                code="school_pending_approval",
+                _(
+                    "School admin access is not active yet. The school must be verified "
+                    "or its claim approved, and this account must have an active school "
+                    "assignment. Contact a platform administrator if this is already done."
+                ),
+                code="school_admin_access_inactive",
             )
         if (
             user.role == User.ROLE_STAFF_ADMIN

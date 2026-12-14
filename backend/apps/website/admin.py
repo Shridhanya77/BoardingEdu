@@ -2,8 +2,9 @@ from urllib.parse import urlsplit
 
 from django import forms
 from django.contrib import admin
+from django.urls import reverse
 from django.utils import timezone
-from django.utils.html import format_html_join
+from django.utils.html import format_html, format_html_join
 
 from .forms import ManagedTextAdminForm
 from .institution_forms import InstitutionCategoryAdminForm
@@ -18,6 +19,25 @@ from .models import (
 
 
 class SuperAdminOnlyMixin:
+    def get_list_display(self, request):
+        display = list(super().get_list_display(request))
+        if "row_edit_link" not in display:
+            display.append("row_edit_link")
+        return display
+
+    def get_list_display_links(self, request, list_display):
+        return ()
+
+    @admin.display(description="Actions")
+    def row_edit_link(self, obj):
+        if obj is None:
+            return ""
+        url = reverse(
+            f"admin:{obj._meta.app_label}_{obj._meta.model_name}_change",
+            args=(obj.pk,),
+        )
+        return format_html('<a href="{}">Edit</a>', url)
+
     def has_module_permission(self, request):
         return bool(request.user.is_active and (
             request.user.is_superuser or getattr(request.user, "role", None) == "SUPER_ADMIN"
@@ -617,7 +637,6 @@ class InstitutionSEOOverrideAdmin(SuperAdminOnlyMixin, admin.ModelAdmin):
 class InstitutionCategoryConfigAdmin(SuperAdminOnlyMixin, admin.ModelAdmin):
     form = InstitutionCategoryAdminForm
     list_display = ("display_name", "category_key", "contact_call_label", "contact_phone", "is_active", "display_order")
-    list_editable = ("contact_phone", "is_active", "display_order")
     search_fields = ("display_name", "category_key", "contact_phone", "contact_call_label")
     readonly_fields = (
         "category_key",

@@ -26,6 +26,7 @@ from django.utils.html import format_html, format_html_join
 from rest_framework.exceptions import APIException
 
 from apps.geography.models import City, State
+from apps.notifications.otp import OtpError
 from apps.users.models import User
 from apps.users.school_admin_scope import (
     AssignedSchoolAdminMixin,
@@ -109,10 +110,11 @@ class SchoolAdminForm(forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["slug"].help_text = (
-            "Profile URL segment ({slug} in the school detail template). "
-            "Changing it creates a redirect from the old public URL."
-        )
+        if "slug" in self.fields:
+            self.fields["slug"].help_text = (
+                "Profile URL segment ({slug} in the school detail template). "
+                "Changing it creates a redirect from the old public URL."
+            )
 
     def clean(self):
         cleaned_data = super().clean()
@@ -185,6 +187,7 @@ from .content_changes import (
     review_school_content_change,
     submit_school_content_change,
 )
+from .change_verification import send_school_change_code
 from .profile_changes import (
     PROFILE_CHANGE_FIELDS,
     profile_change_rows,
@@ -810,6 +813,39 @@ class SchoolAdmin(AssignedSchoolAdminMixin, admin.ModelAdmin):
             change_id = request.POST.get("change_id")
             content_change_id = request.POST.get("content_change_id")
             note = request.POST.get("review_note", "").strip()
+            if action == "send_code":
+                try:
+                    selected_change_id = forms.UUIDField().clean(change_id)
+                    send_school_change_code(
+                        request.POST.get("change_type", ""),
+                        selected_change_id,
+                    )
+                except ValidationError:
+                    messages.error(request, "Choose a valid school submission.")
+                except ValueError as error:
+                    messages.error(request, str(error))
+                except OtpError as error:
+                    if error.code == "cooldown":
+                        message = "Wait before requesting another verification code."
+                    elif error.code == "rate_limited":
+                        message = "Too many verification codes were requested. Try again later."
+                    elif error.code == "otp_store_unavailable":
+                        message = "Verification is temporarily unavailable. Try again later."
+                    elif error.code == "email_missing":
+                        message = "The school admin does not have an email address on the account."
+                    else:
+                        message = (
+                            "The verification code could not be sent. "
+                            f"Delivery error: {error.code}."
+                        )
+                    messages.error(request, message)
+                else:
+                    messages.success(
+                        request,
+                        "A verification code was sent to the school admin's registered email.",
+                    )
+                return redirect("admin:schools_school_profile_review_queue")
+
             if action not in {"approve", "reject"}:
                 messages.error(request, "Choose whether to approve or reject this submission.")
             elif action == "reject" and not note:

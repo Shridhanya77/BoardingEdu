@@ -798,6 +798,15 @@ class SchoolProfileChange(models.Model):
         related_name="submitted_school_profile_changes",
     )
     submitted_at = models.DateTimeField(auto_now_add=True)
+    verification_sent_at = models.DateTimeField(null=True, blank=True)
+    verification_confirmed_at = models.DateTimeField(null=True, blank=True)
+    verification_confirmed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="confirmed_school_profile_changes",
+    )
     reviewed_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.PROTECT,
@@ -888,6 +897,15 @@ class SchoolContentChange(models.Model):
         related_name="submitted_school_content_changes",
     )
     submitted_at = models.DateTimeField(auto_now_add=True)
+    verification_sent_at = models.DateTimeField(null=True, blank=True)
+    verification_confirmed_at = models.DateTimeField(null=True, blank=True)
+    verification_confirmed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="confirmed_school_content_changes",
+    )
     reviewed_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.PROTECT,

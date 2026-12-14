@@ -3,7 +3,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 from django.contrib import admin
-from django.test import SimpleTestCase, TestCase
+from django.test import SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
@@ -150,6 +150,12 @@ class PendingSchoolAdminLoginTests(TestCase):
 
 
 class SchoolAdminBackendLoginTests(TestCase):
+    @override_settings(
+        OTP_BACKEND="memory",
+        OTP_EXPIRY_SECONDS=300,
+        OTP_RESEND_COOLDOWN=60,
+        OTP_MAX_ATTEMPTS=5,
+    )
     def test_school_admin_enters_django_admin_for_their_school_only(self):
         country = Country.objects.create(country_code="IN", country_name="India", slug="india-backend-admin")
         state = State.objects.create(
@@ -231,7 +237,10 @@ class SchoolAdminBackendLoginTests(TestCase):
             {"username": pending_user.username, "password": "secret-pass"},
         )
         self.assertEqual(pending_login.status_code, 200)
-        self.assertContains(pending_login, "awaiting admin approval")
+        self.assertContains(pending_login, "School admin access is not active")
+        self.assertContains(pending_login, "school must be verified")
+        self.assertContains(pending_login, "active school assignment")
+        self.assertContains(pending_login, "after their school is verified")
 
         for identifier in (user.username, user.email):
             client.logout()
@@ -241,6 +250,25 @@ class SchoolAdminBackendLoginTests(TestCase):
             )
             self.assertEqual(signed_in.status_code, 302, identifier)
             self.assertEqual(signed_in.url, "/admin/")
+
+        workspace = client.get(reverse("admin:school_workspace"), follow=True)
+        self.assertEqual(workspace.status_code, 200)
+        for label in (
+            "School profile",
+            "School details",
+            "All records",
+            "Facilities",
+            "Grades",
+            "Fees",
+            "Photographs",
+            "Brochure &amp; documents",
+            "Admissions",
+            "Leads",
+            "Reviews",
+            "School reviews",
+        ):
+            with self.subTest(label=label):
+                self.assertContains(workspace, label)
 
         year = AcademicYear.objects.create(
             year_code="2026-27-admin",
@@ -271,6 +299,14 @@ class SchoolAdminBackendLoginTests(TestCase):
                 school=own,
                 status=SchoolContentChange.STATUS_PENDING,
             ).latest("submitted_at")
+            pending_change.verification_confirmed_at = timezone.now()
+            pending_change.verification_confirmed_by = pending_change.submitted_by
+            pending_change.save(
+                update_fields=[
+                    "verification_confirmed_at",
+                    "verification_confirmed_by",
+                ]
+            )
             return review_school_content_change(
                 pending_change.pk,
                 reviewer,
@@ -309,8 +345,9 @@ class SchoolAdminBackendLoginTests(TestCase):
         self.assertEqual(home.url, reverse("admin:school_workspace"))
         workspace = client.get(home.url, follow=True)
         self.assertEqual(workspace.status_code, 200)
-        self.assertContains(workspace, 'id="jazzy-sidebar"')
-        self.assertContains(workspace, 'id="jazzy-navigation"')
+        self.assertContains(workspace, 'class="be-side"')
+        self.assertContains(workspace, '<details class="be-side__group" open>')
+        self.assertContains(workspace, "School profile")
         self.assertContains(workspace, "Own Admin School")
         self.assertContains(workspace, own_lead.enquiry_code)
         self.assertContains(workspace, "Visible Parent")
@@ -318,9 +355,10 @@ class SchoolAdminBackendLoginTests(TestCase):
         self.assertNotContains(workspace, "visible-parent@example.test")
         self.assertNotContains(workspace, "Private Child")
         self.assertContains(workspace, "Available with an eligible subscription")
+        self.assertContains(workspace, "Subscription plans")
         self.assertNotContains(workspace, "Other Admin School")
         self.assertNotContains(workspace, "Hidden Parent")
-        self.assertContains(workspace, "Your school")
+        self.assertContains(workspace, "School details")
         self.assertContains(workspace, "Facilities")
         self.assertContains(workspace, "Subscription plans")
         self.assertContains(workspace, "Enquiries by status")
@@ -616,6 +654,40 @@ class SchoolAdminBackendLoginTests(TestCase):
         queue = reviewer_client.get(queue_url)
         self.assertEqual(queue.status_code, 200)
         self.assertContains(queue, "Pending from the Django profile editor")
+        from apps.notifications.otp import MemoryOtpStore, get_store
+
+        store = get_store()
+        if isinstance(store, MemoryOtpStore):
+            store.values.clear()
+        with patch(
+            "apps.notifications.otp.generate_code",
+            return_value="193804",
+        ), patch("apps.notifications.otp._send") as send_email:
+            sent = reviewer_client.post(
+                queue_url,
+                {
+                    "action": "send_code",
+                    "change_type": "profile",
+                    "change_id": str(pending_profile.pk),
+                },
+            )
+        self.assertEqual(sent.status_code, 302)
+        send_email.assert_called_once_with(
+            user.email,
+            "school_change_review",
+            "193804",
+        )
+        confirmed = client.post(
+            reverse(
+                "admin:school_change_confirmation",
+                kwargs={
+                    "change_type": "profile",
+                    "change_id": pending_profile.pk,
+                },
+            ),
+            {"verification_code": "193804"},
+        )
+        self.assertEqual(confirmed.status_code, 302)
         approved = reviewer_client.post(
             queue_url,
             {

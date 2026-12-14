@@ -4,6 +4,7 @@ from decimal import Decimal
 from django.db import transaction
 from django.utils import timezone
 
+from .change_verification import school_change_is_confirmed
 from .models import School, SchoolProfileChange
 
 
@@ -127,6 +128,8 @@ def review_school_profile_change(change_id, reviewer, approve, note=""):
 
     school = School.objects.select_for_update().get(pk=change.school_id)
     if approve:
+        if not school_change_is_confirmed(change):
+            raise ValueError("The school admin must confirm this submission before approval.")
         scalar_fields = []
         many_to_many_values = {}
         for field_name, value in change.changes.items():

@@ -15,6 +15,7 @@ from django.db import connection
 from django.http import QueryDict
 from django.urls import reverse
 from django.test import RequestFactory, SimpleTestCase, TestCase, override_settings
+from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 from rest_framework.test import APIClient
 from PIL import Image
@@ -46,6 +47,7 @@ from .models import (
     School,
     SchoolAdmissionResource,
     SchoolContentChange,
+    SchoolProfileChange,
     SchoolFacility,
     SchoolFAQ,
     SchoolGrade,
@@ -54,7 +56,7 @@ from .models import (
     SchoolVerificationEvent,
     SchoolVideo,
 )
-from .profile_changes import review_school_profile_change
+from .profile_changes import review_school_profile_change, submit_school_profile_changes
 from .content_changes import review_school_content_change, submit_school_content_change
 from .public_urls import public_school_url
 from .templatetags.school_cards import school_card
@@ -2107,6 +2109,13 @@ class SchoolProfileReviewWorkflowTests(TestCase):
             is_staff=True,
         )
 
+    def confirm_for_test(self, change):
+        change.verification_confirmed_at = timezone.now()
+        change.verification_confirmed_by = self.school_admin
+        change.save(
+            update_fields=["verification_confirmed_at", "verification_confirmed_by"]
+        )
+
     def test_api_submissions_stay_draft_until_approved_and_merge(self):
         client = APIClient()
         client.force_authenticate(user=self.school_admin)
@@ -2137,6 +2146,7 @@ class SchoolProfileReviewWorkflowTests(TestCase):
         self.assertEqual(pending.changes["about"], "Proposed profile")
         self.assertEqual(pending.changes["phone"], "919111111111")
 
+        self.confirm_for_test(pending)
         review_school_profile_change(
             pending.change_id,
             self.reviewer,
@@ -2191,6 +2201,7 @@ class SchoolProfileReviewWorkflowTests(TestCase):
         pending = self.school.profile_changes.get(status="PENDING")
         self.assertEqual(pending.changes["student_teacher_ratio"], 24)
 
+        self.confirm_for_test(pending)
         review_school_profile_change(
             pending.change_id,
             self.reviewer,
@@ -2207,7 +2218,15 @@ class SchoolProfileReviewWorkflowTests(TestCase):
         )
         self.assertEqual(invalid_response.status_code, 400)
 
+    @override_settings(
+        OTP_BACKEND="memory",
+        OTP_EXPIRY_SECONDS=300,
+        OTP_RESEND_COOLDOWN=60,
+        OTP_MAX_ATTEMPTS=5,
+    )
     def test_only_super_admin_can_approve_school_content_changes(self):
+        from apps.notifications.otp import MemoryOtpStore, get_store
+
         facility = Facility.objects.create(
             facility_code="REVIEW-LAB",
             category="ACADEMIC",
@@ -2241,6 +2260,33 @@ class SchoolProfileReviewWorkflowTests(TestCase):
         reviewer_client = APIClient()
         reviewer_client.force_login(self.reviewer)
         self.assertContains(reviewer_client.get(queue_url), "Review laboratory")
+        store = get_store()
+        if isinstance(store, MemoryOtpStore):
+            store.values.clear()
+        with patch(
+            "apps.notifications.otp.generate_code",
+            return_value="271904",
+        ), patch("apps.notifications.otp._send"):
+            sent = reviewer_client.post(
+                queue_url,
+                {
+                    "action": "send_code",
+                    "change_type": "content",
+                    "change_id": str(pending.pk),
+                },
+            )
+        self.assertEqual(sent.status_code, 302)
+        school_client = APIClient()
+        school_client.force_login(self.school_admin)
+        confirm_url = reverse(
+            "admin:school_change_confirmation",
+            kwargs={"change_type": "content", "change_id": pending.pk},
+        )
+        confirmed = school_client.post(
+            confirm_url,
+            {"verification_code": "271904"},
+        )
+        self.assertEqual(confirmed.status_code, 302)
         response = reviewer_client.post(
             queue_url,
             {
@@ -2255,6 +2301,84 @@ class SchoolProfileReviewWorkflowTests(TestCase):
             SchoolFacility.objects.get(school=self.school, facility=facility).description,
             "Two laboratories",
         )
+
+    @override_settings(
+        OTP_BACKEND="memory",
+        OTP_EXPIRY_SECONDS=300,
+        OTP_RESEND_COOLDOWN=60,
+        OTP_MAX_ATTEMPTS=5,
+    )
+    def test_school_admin_must_confirm_email_code_before_reviewer_can_approve(self):
+        from apps.notifications.otp import MemoryOtpStore, get_store
+
+        pending = submit_school_profile_changes(
+            self.school,
+            self.school_admin,
+            {"about": "Confirmed profile"},
+        )
+        self.client.force_login(self.reviewer)
+        queue_url = reverse("admin:schools_school_profile_review_queue")
+
+        blocked = self.client.post(
+            queue_url,
+            {"change_id": str(pending.pk), "action": "approve"},
+        )
+        self.assertEqual(blocked.status_code, 200)
+        self.school.refresh_from_db()
+        self.assertEqual(self.school.about, "Approved profile")
+
+        store = get_store()
+        if isinstance(store, MemoryOtpStore):
+            store.values.clear()
+        with patch(
+            "apps.notifications.otp.generate_code",
+            return_value="482615",
+        ), patch("apps.notifications.otp._send") as send_email:
+            sent = self.client.post(
+                queue_url,
+                {
+                    "action": "send_code",
+                    "change_type": "profile",
+                    "change_id": str(pending.pk),
+                },
+            )
+        self.assertEqual(sent.status_code, 302)
+        send_email.assert_called_once_with(
+            self.school_admin.email,
+            "school_change_review",
+            "482615",
+        )
+        pending.refresh_from_db()
+        self.assertIsNotNone(pending.verification_sent_at)
+
+        school_client = APIClient()
+        school_client.force_login(self.school_admin)
+        workspace = school_client.get(reverse("admin:school_workspace"), follow=True)
+        self.assertContains(workspace, "Confirm your pending changes")
+        self.assertContains(workspace, "Email verification code")
+        confirm_url = reverse(
+            "admin:school_change_confirmation",
+            kwargs={"change_type": "profile", "change_id": pending.pk},
+        )
+        confirmed = school_client.post(
+            confirm_url,
+            {"verification_code": "482615"},
+        )
+        self.assertEqual(confirmed.status_code, 302)
+        pending.refresh_from_db()
+        self.assertEqual(pending.verification_confirmed_by, self.school_admin)
+
+        approved = self.client.post(
+            queue_url,
+            {
+                "change_id": str(pending.pk),
+                "action": "approve",
+                "review_note": "Confirmed by school admin.",
+            },
+        )
+        self.assertEqual(approved.status_code, 302)
+        self.school.refresh_from_db()
+        self.assertEqual(self.school.about, "Confirmed profile")
 
     def test_django_video_inline_waits_for_super_admin_approval(self):
         video = SchoolVideo(
@@ -2281,6 +2405,7 @@ class SchoolProfileReviewWorkflowTests(TestCase):
             content_type=SchoolContentChange.TYPE_VIDEO,
             status=SchoolContentChange.STATUS_PENDING,
         )
+        self.confirm_for_test(pending)
         review_school_content_change(
             pending.pk,
             self.reviewer,

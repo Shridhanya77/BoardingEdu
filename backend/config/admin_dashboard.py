@@ -18,7 +18,7 @@ from django.db.models import Avg, Count, Max, Q
 from django.db.models.functions import TruncMonth
 from django.core.validators import URLValidator
 from django.core.paginator import Paginator
-from django.http import HttpResponseNotAllowed, JsonResponse
+from django.http import HttpResponseForbidden, HttpResponseNotAllowed, JsonResponse
 from django.shortcuts import redirect, render
 from django.urls import path, reverse
 from django.utils.http import urlencode
@@ -1425,6 +1425,7 @@ def school_workspace(request, school_slug=None, section_slug=None, subsection_sl
     from apps.admissions.models import AdmissionEnquiry
     from apps.reviews.models import Review
     from apps.schools.completeness import build_profile_completion
+    from apps.users.models import User
     from apps.schools.models import (
         Facility,
         Grade,
@@ -1729,11 +1730,13 @@ def school_workspace(request, school_slug=None, section_slug=None, subsection_sl
         approved=Count("pk", filter=Q(status=Review.STATUS_APPROVED)),
         pending=Count("pk", filter=Q(status=Review.STATUS_PENDING)),
         rejected=Count("pk", filter=Q(status=Review.STATUS_REJECTED)),
+        removed=Count("pk", filter=Q(status=Review.STATUS_REMOVED)),
     )
     review_status_counts = {
         Review.STATUS_APPROVED: review_stats["approved"],
         Review.STATUS_PENDING: review_stats["pending"],
         Review.STATUS_REJECTED: review_stats["rejected"],
+        Review.STATUS_REMOVED: review_stats["removed"],
     }
     max_review_status_total = max(review_status_counts.values(), default=0)
     review_statuses = [
@@ -1775,6 +1778,48 @@ def school_workspace(request, school_slug=None, section_slug=None, subsection_sl
     latest_content_change = school.content_changes.order_by(
         "-submitted_at", "-pk"
     ).first()
+    pending_change_confirmations = []
+    if request.user.role == User.ROLE_SCHOOL_ADMIN:
+        for change_type, queryset, label in (
+            (
+                "profile",
+                SchoolProfileChange.objects.filter(
+                    school=school,
+                    submitted_by=request.user,
+                    status=SchoolProfileChange.STATUS_PENDING,
+                    verification_sent_at__isnull=False,
+                    verification_confirmed_at__isnull=True,
+                ),
+                "School profile details",
+            ),
+            (
+                "content",
+                SchoolContentChange.objects.filter(
+                    school=school,
+                    submitted_by=request.user,
+                    status=SchoolContentChange.STATUS_PENDING,
+                    verification_sent_at__isnull=False,
+                    verification_confirmed_at__isnull=True,
+                ),
+                "School content",
+            ),
+        ):
+            pending_change_confirmations.extend(
+                {
+                    "change_type": change_type,
+                    "change_id": change.pk,
+                    "label": label,
+                    "submitted_at": change.submitted_at,
+                    "url": reverse(
+                        "admin:school_change_confirmation",
+                        kwargs={
+                            "change_type": change_type,
+                            "change_id": change.pk,
+                        },
+                    ),
+                }
+                for change in queryset.order_by("submitted_at", "pk")
+            )
     context = {
         **admin.site.each_context(request),
         "title": school.school_name,
@@ -1807,6 +1852,7 @@ def school_workspace(request, school_slug=None, section_slug=None, subsection_sl
             school=school,
             status=SchoolContentChange.STATUS_PENDING,
         ).count(),
+        "pending_change_confirmations": pending_change_confirmations,
         "latest_content_change": latest_content_change,
         "completion_score": completion["score"],
         "gaps": gaps,
@@ -1883,6 +1929,42 @@ def school_workspace(request, school_slug=None, section_slug=None, subsection_sl
         "review_statuses": review_statuses,
     }
     return render(request, "admin/school_workspace.html", context)
+
+
+def school_change_confirmation(request, change_type, change_id):
+    from apps.users.models import User
+
+    if request.method != "POST":
+        return HttpResponseNotAllowed(["POST"])
+    if request.user.role != User.ROLE_SCHOOL_ADMIN:
+        return HttpResponseForbidden("Only the assigned school admin can confirm this submission.")
+
+    from apps.notifications.otp import OtpError
+    from apps.schools.change_verification import confirm_school_change_code
+
+    code = (request.POST.get("verification_code") or "").strip()
+    try:
+        confirm_school_change_code(request.user, change_type, change_id, code)
+    except ValueError as error:
+        messages.error(request, str(error))
+    except OtpError as error:
+        if error.code == "invalid_code":
+            message = "That code does not match this submission. Check the email and try again."
+        elif error.code == "expired":
+            message = "The code expired. Ask the reviewer to send a new one."
+        elif error.code == "too_many_attempts":
+            message = "Too many incorrect attempts. Ask the reviewer to send a new code."
+        elif error.code == "otp_store_unavailable":
+            message = "Verification is temporarily unavailable. Try again later."
+        else:
+            message = f"Verification failed ({error.code}). Ask the reviewer to resend the code."
+        messages.error(request, message)
+    else:
+        messages.success(
+            request,
+            "Your submission is confirmed. A platform admin can now review it.",
+        )
+    return redirect("admin:school_workspace")
 
 
 def _grade_group(grade_name):
@@ -2383,6 +2465,11 @@ def install_admin_dashboard():
                 "logout-now/",
                 logout_view,
                 name="boardingedu_logout",
+            ),
+            path(
+                "school-workspace/confirm-change/<slug:change_type>/<uuid:change_id>/",
+                admin.site.admin_view(school_change_confirmation),
+                name="school_change_confirmation",
             ),
             path(
                 "school-workspace/select/<slug:section_slug>/",

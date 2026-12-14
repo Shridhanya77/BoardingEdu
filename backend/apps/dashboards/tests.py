@@ -3,6 +3,7 @@ from datetime import date
 from django.contrib.auth import get_user_model
 from django.http import QueryDict
 from django.test import TestCase
+from django.utils import timezone
 from rest_framework.test import APIClient
 
 from apps.fees.models import AcademicYear, FeeItem, FeeStructure
@@ -22,6 +23,14 @@ from apps.schools.models import (
 from apps.users.models import SchoolAdminProfile
 
 User = get_user_model()
+
+
+def confirm_content_change(change):
+    change.verification_confirmed_at = timezone.now()
+    change.verification_confirmed_by = change.submitted_by
+    change.save(
+        update_fields=["verification_confirmed_at", "verification_confirmed_by"]
+    )
 
 
 class ProfileCompletionTests(TestCase):
@@ -261,6 +270,7 @@ class SchoolAdminIsolationTests(TestCase):
         )
         from apps.schools.content_changes import review_school_content_change
 
+        confirm_content_change(pending)
         review_school_content_change(
             pending.change_id,
             reviewer,
@@ -366,6 +376,7 @@ class SchoolAdminIsolationTests(TestCase):
             password="secret",
             role=User.ROLE_SUPER_ADMIN,
         )
+        confirm_content_change(pending)
         review_school_content_change(pending.pk, reviewer, approve=True)
         item = FeeItem.objects.get(fee_structure=structure)
         self.assertEqual(item.stream, "SCIENCE")
@@ -383,6 +394,7 @@ class SchoolAdminIsolationTests(TestCase):
             content_type=SchoolContentChange.TYPE_FEE_ITEM,
             status=SchoolContentChange.STATUS_PENDING,
         )
+        confirm_content_change(pending)
         review_school_content_change(pending.pk, reviewer, approve=True)
         item.refresh_from_db()
         self.assertEqual(item.amount, 18000)
@@ -401,6 +413,7 @@ class SchoolAdminIsolationTests(TestCase):
             content_type=SchoolContentChange.TYPE_FEE_STRUCTURE,
             status=SchoolContentChange.STATUS_PENDING,
         )
+        confirm_content_change(pending)
         review_school_content_change(pending.pk, reviewer, approve=True)
         structure.refresh_from_db()
         self.assertTrue(structure.published)

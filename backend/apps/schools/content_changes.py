@@ -6,6 +6,7 @@ from django.utils import timezone
 
 from apps.fees.models import FeeItem, FeeStructure
 
+from .change_verification import school_change_is_confirmed
 from .models import (
     Facility,
     Grade,
@@ -78,6 +79,9 @@ def submit_school_content_change(
     pending.payload = payload
     pending.submitted_by = submitted_by
     pending.submitted_at = timezone.now()
+    pending.verification_sent_at = None
+    pending.verification_confirmed_at = None
+    pending.verification_confirmed_by = None
     pending.save(
         update_fields=[
             "content_type",
@@ -86,6 +90,9 @@ def submit_school_content_change(
             "payload",
             "submitted_by",
             "submitted_at",
+            "verification_sent_at",
+            "verification_confirmed_at",
+            "verification_confirmed_by",
         ]
     )
     return pending
@@ -102,6 +109,8 @@ def review_school_content_change(change_id, reviewer, approve, note=""):
         raise ValueError("This school content submission has already been reviewed.")
 
     if approve:
+        if not school_change_is_confirmed(change):
+            raise ValueError("The school admin must confirm this submission before approval.")
         _apply_school_content_change(change)
         change.status = SchoolContentChange.STATUS_APPROVED
     else:
